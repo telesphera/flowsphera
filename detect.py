@@ -249,7 +249,7 @@ def validate(body):
 CUSTOM_MEASURES = ('bytes', 'flows', 'addresses')
 CUSTOM_PER = ('all', 'host')
 CUSTOM_TRAFFIC = ('internet', 'internal', 'all')
-CUSTOM_KEYS = ('ip', 'net', 'dst', 'host', 'service', 'l7', 'country', 'city', 'port', 'device', 'asn', 'dir', 'proto', 'in_if',
+CUSTOM_KEYS = ('ip', 'net', 'dst', 'host', 'service', 'l7', 'country', 'city', 'port', 'site', 'device', 'asn', 'dir', 'proto', 'in_if',
                'out_if', 'iface', 'dscp', 'app', 'user')       # = the search box's (app.js FILTER_KEYS)
 CUSTOM_MAX = 50
 

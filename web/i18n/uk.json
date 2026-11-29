@@ -2371,5 +2371,19 @@
  "done": "виконано",
  "receiving flows": "приймає потоки",
  "waiting for ClickHouse": "чекає на ClickHouse",
- "flows": "потоки"
+ "flows": "потоки",
+ "Kyiv office": "Київський офіс",
+ "No site named {v}": "Немає сайту з назвою {v}",
+ "No sites yet: make them in Settings → Devices → Sites": "Сайтів ще немає: створіть їх у Налаштування → Пристрої → Сайти",
+ "Not in a site": "Не в сайті",
+ "Whole site {name} ({n})": "Увесь сайт {name} ({n})",
+ "at most {n} sites": "щонайбільше {n} сайтів",
+ "no site named {name}": "немає сайту з назвою {name}",
+ "site": "сайт",
+ "site name: 1–{n} characters, no «:»": "назва сайту: 1–{n} символів, без «:»",
+ "site: its devices together": "сайт: його пристрої разом",
+ "two sites are named {name}": "два сайти мають назву {name}",
+ "{ip} is in two sites: {a} and {b}": "{ip} є у двох сайтах: {a} і {b}",
+ "{k}: a number": "{k}: має бути число",
+ "{k}: out of range": "{k}: поза межами"
 }

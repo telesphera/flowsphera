@@ -41,8 +41,8 @@ const isAdmin = () => ME && ME.role === 'admin';
 const isInternal = () => state.traffic === 'internal';
 // a record whose packets went to int_ip: from the internet, or a server's answer to an inside client
 const isBack = f => f.dir === 'down' || f.dir === 'internal_back';
-const FILTER_KEYS = ['ip', 'net', 'dst', 'service', 'l7', 'country', 'city', 'port', 'device', 'asn', 'dir', 'proto', 'in_if', 'out_if', 'iface', 'dscp', 'app', 'user'];
-const FILTER_LABEL = {app:T('application'), user:T('user'), net:T('network'), iface:T('interface'), dscp:'DSCP', in_if:T('in via'), out_if:T('out via'), ip:T('host'), dst:T('ext. IP'), service:T('service'), l7:T('protocol'), country:T('country'), city:T('city'), port:T('port'), device:T('device'), asn:'ASN', dir:T('direction'), proto:'L4'};
+const FILTER_KEYS = ['ip', 'net', 'dst', 'service', 'l7', 'country', 'city', 'port', 'site', 'device', 'asn', 'dir', 'proto', 'in_if', 'out_if', 'iface', 'dscp', 'app', 'user'];
+const FILTER_LABEL = {site:T('site'), app:T('application'), user:T('user'), net:T('network'), iface:T('interface'), dscp:'DSCP', in_if:T('in via'), out_if:T('out via'), ip:T('host'), dst:T('ext. IP'), service:T('service'), l7:T('protocol'), country:T('country'), city:T('city'), port:T('port'), device:T('device'), asn:'ASN', dir:T('direction'), proto:'L4'};
 let renderSeq = 0;
 
 // widgets of one page often ask the same thing (Overview: the trend and the KPI sparklines, the map overlay and the
@@ -131,7 +131,7 @@ function openSets(){
   const inp = document.getElementById('fsName'); if (inp) inp.focus();
 }
 // a filter as it is typed in the search box (device by name, a named network with its spaces as typed)
-const filterText = f => `${f.neg ? '-' : ''}${f.k}:${f.k === 'net' ? netTyped(f.v) : f.v}`;     // device: by its address (qParse takes it)
+const filterText = f => `${f.neg ? '-' : ''}${f.k}:${f.k === 'net' || f.k === 'site' ? netTyped(f.v) : f.v}`;     // device: by its address (qParse takes it)
 function addFilter(k, v, neg){ putFilter({k, v, neg}); state.sel = null; render(); }
 // (2.12.0, forum #54) a click on a city on the map filters by it — with its country, so Paris, France is not Paris, Texas;
 // a place without a city name (only the country is known) filters by the country
@@ -5509,10 +5509,15 @@ function renderShell(){
   const cf = document.getElementById('clearF'); if (cf) cf.onclick = () => { state.filters = []; render(); };
   const px = document.getElementById('periodX'); if (px) px.onclick = () => { state.range = state.prevRange || '24h'; render(); };
   const pe = document.getElementById('periodEdit'); if (pe) pe.onclick = openPeriod;
-  const ds = document.getElementById('devSel'), dfs = state.filters.filter(f => f.k === 'device' && !f.neg);
+  // (2.13.0) sites first, each with its devices under it (a site = the filter site:, the records of its edge devices);
+  // devices in no site after them
+  const ds = document.getElementById('devSel'), dfs = state.filters.filter(f => (f.k === 'device' || f.k === 'site') && !f.neg);
+  const devOpt = d => `<option value="${esc(d.ip)}">${esc(d.name)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</option>`;
+  const sites = META.sites || [], inSite = new Set(sites.flatMap(x => x.devices));
   ds.innerHTML = `<option value="">${T('All devices ({n})', {n: META.devices.length})}</option>` + (dfs.length > 1 ? `<option value="*" disabled>${T('{n} devices', {n: dfs.length})}</option>` : '')
-    + META.devices.map(d => `<option value="${esc(d.ip)}">${esc(d.name)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</option>`).join('');
-  ds.value = dfs.length > 1 ? '*' : dfs.length ? dfs[0].v : '';
+    + sites.map(x => `<optgroup label="${esc(x.name)}"><option value="site:${esc(x.name)}">${esc(T('Whole site {name} ({n})', {name:x.name, n:x.devices.length}))}</option>${META.devices.filter(d => x.devices.includes(d.ip)).map(devOpt).join('')}</optgroup>`).join('')
+    + (sites.length ? `<optgroup label="${esc(T('Not in a site'))}">${META.devices.filter(d => !inSite.has(d.ip)).map(devOpt).join('')}</optgroup>` : META.devices.map(devOpt).join(''));
+  ds.value = dfs.length > 1 ? '*' : dfs.length ? (dfs[0].k === 'site' ? 'site:' + dfs[0].v : dfs[0].v) : '';
   editionBadge();
   const fv = document.getElementById('ftVer'); if (fv && META.version) fv.textContent = 'FlowSphera ' + verText(META.version, META.build);
   const rs = document.getElementById('rangeSel');
@@ -5620,7 +5625,8 @@ function softRender(){
   setTimeout(check, 200);
 }
 
-document.getElementById('devSel').onchange = e => { state.filters = state.filters.filter(f => f.k !== 'device'); if (e.target.value) putFilter({k:'device', v:e.target.value, neg:false}); render(); };
+document.getElementById('devSel').onchange = e => { const v = e.target.value; state.filters = state.filters.filter(f => f.k !== 'device' && f.k !== 'site');
+  if (v.startsWith('site:')) putFilter({k:'site', v:v.slice(5), neg:false}); else if (v) putFilter({k:'device', v, neg:false}); render(); };
 document.getElementById('rangeSel').onchange = e => { const v = e.target.value; if (v === 'pick') { e.target.value = state.range; openPeriod(); return; } if (v !== 'custom') { state.range = v; render(); } };
 const presetLabel = r => ({'15m':T('Last 15 minutes'), '1h':T('Last hour'), '6h':T('Last 6 hours'), '24h':T('Last 24 hours'), '7d':T('Last 7 days'), '30d':T('Last 30 days')})[r] || r;
 // the custom period dialog: from / to to the minute, within the 30 days of detailed data
@@ -5671,13 +5677,15 @@ const QHELP = () => [
   [T('What'), [['service', T('service by address'), 'Telegram · YouTube'], ['l7', T('protocol by port'), 'HTTPS · DNS'], ['port', T('port of the server'), '443 · 3389'],
     ['proto', T('L4 protocol number'), T('6 = TCP · 17 = UDP · 1 = ICMP')], ['dscp', T('QoS class: name or number'), 'EF · AF41 · 46'],
     ['app', T('application named by the firewall (Palo Alto App-ID)'), 'ssl · ms-teams']]],
-  [T('Where'), [['device', T('device: name or address'), (META.devices && META.devices[0] || {}).name || 'fw-main'], ['iface', T('interface: name or number, in or out'), 'wan'],
+  [T('Where'), [['site', T('site: its devices together'), (META.sites || []).slice(0, 2).map(x => netTyped(x.name)).join(' · ') || T('Kyiv office')], ['device', T('device: name or address'), (META.devices && META.devices[0] || {}).name || 'fw-main'], ['iface', T('interface: name or number, in or out'), 'wan'],
     ['in_if', T('input interface number'), '5'], ['out_if', T('output interface number'), '1'], ['dir', T('direction: up · down · internal'), 'up']]]];
 const QKEY_INFO = () => Object.fromEntries(QHELP().flatMap(([, rows]) => rows.map(r => [r[0], r])));
 // (1.8.7) a named network as typed: spaces of its name as _ (a word of the box has none), any case
 const netTyped = name => name.replace(/ /g, '_');
 const netFind = v => { const w = v.toLowerCase(); return (META.networks || []).find(n => n.name.toLowerCase() === w || n.name.toLowerCase() === w.replace(/_/g, ' ')); };
 const netNames = () => [...new Set((META.networks || []).map(n => n.name))];
+// (2.13.0) a site as typed: like a named network, spaces as _, any case
+const siteFind = v => { const w = String(v).toLowerCase(); return (META.sites || []).find(x => x.name.toLowerCase() === w || x.name.toLowerCase() === w.replace(/_/g, ' ')); };
 const isPrivate = v => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|f[cd][0-9a-f]{2}:)/i.test(v);
 // an address or a network as typed -> {ok, v (normalised), net, msg}
 function addrCheck(v){
@@ -5709,6 +5717,7 @@ function qParse(t){
     if (key === 'device') { const d = (META.devices || []).find(x => x.ip === v || (x.name || '').toLowerCase() === v.toLowerCase()); if (d) v = d.ip; }   // by name too
     if (key === 'ip' || key === 'dst') { const c = addrCheck(v); if (!c.ok) return {err:c.msg}; v = c.v; }
     if (key === 'net' && !netFind(v) && v.includes('/')) { const c = addrCheck(v); if (!c.ok) return {err:c.msg}; return {f:{k:key, v:c.v, neg}}; }   // (2.6.0) a network nobody named
+    if (key === 'site') { const st = siteFind(v); if (!st) return {err:(META.sites || []).length ? T('No site named {v}', {v}) : T('No sites yet: make them in Settings → Devices → Sites')}; v = st.name; }
     if (key === 'net') { const n = netFind(v); if (!n) return {err:(META.networks || []).length ? T('No network named {v}: name networks in Settings → Flow configuration', {v}) : T('No named networks yet: name them in Settings → Flow configuration')}; v = n.name; }
     if (['port', 'proto', 'in_if', 'out_if'].includes(key) && !/^\d+$/.test(v)) return {err:T('{key} takes a number: {v}', {key, v})};
     if (key === 'iface' && !/^\d+$/.test(v) && !/^[\w.\/:-]{1,60}$/.test(v)) return {err:T('{key} takes a number or a name: {v}', {key, v})};      // (1.13.0) iface:wan
@@ -5784,9 +5793,12 @@ function qSuggest(word, redraw){
       .forEach(d => out.push({text:`${pre}device:${d.name}`, label:d.name, note:d.ip, apply:true}));
     else if (key === 'dir') [['up', T('to the internet')], ['down', T('from the internet')], ['internal', T('between inside hosts')]].filter(([v]) => v.startsWith(val))
       .forEach(([v, l]) => out.push({text:`${pre}dir:${v}`, label:`dir:${v}`, note:l, apply:true}));
+    else if (key === 'site') (META.sites || []).filter(x => !val || x.name.toLowerCase().includes(val.replace(/_/g, ' ').toLowerCase())).slice(0, 8)
+      .forEach(x => out.push({text:`${pre}site:${netTyped(x.name)}`, label:`${pre}site:${netTyped(x.name)}`, note:Tn(x.devices.length, '{n} device', '{n} devices'), apply:true}));
     else if (key === 'net') netNames().filter(n => !val || n.toLowerCase().includes(val.replace(/_/g, ' ').toLowerCase())).slice(0, 8)
       .forEach(n => out.push({text:`${pre}net:${netTyped(n)}`, label:`${pre}net:${netTyped(n)}`, note:(META.networks || []).filter(x => x.name === n).map(x => x.net).join(', '), apply:true}));
     if (key === 'net' && !out.length && (val || !netNames().length)) out.push({err:qParse(`net:${val || '?'}`).err});
+    if (key === 'site' && !out.length) out.push({err:qParse(`site:${val || '?'}`).err});
     else if (key === 'user' && val) { userFind(val, redraw).forEach(u => out.push({text:`${pre}user:${u}`, label:`${pre}user:${u}`, note:info[key][1], apply:true}));
       if (!userHits.get(val.trim().toLowerCase())?.list?.some(u => u.toLowerCase() === val.trim().toLowerCase())) out.push({text:word, label:`${pre}user:${val}`, note:T('exactly this name'), apply:true}); }
     else if (key === 'proto') [['6', 'TCP'], ['17', 'UDP'], ['1', 'ICMP'], ['47', 'GRE'], ['50', 'ESP']].filter(([v]) => v.startsWith(val))
@@ -5812,6 +5824,7 @@ function qSuggest(word, redraw){
     out.push({text:`${pre}${r.f.k}:${tv}`, label:`${pre}${r.f.k}:${tv}`, note:note(r.f), apply:true});
     if (alt) out.push({text:`${pre}${alt}:${r.f.v}`, label:`${pre}${alt}:${r.f.v}`, note:note({k:alt, v:r.f.v}), apply:true});
     if (r.f.k === 'service') { netNames().filter(n => n.toLowerCase().includes(w.replace(/_/g, ' ').toLowerCase())).slice(0, 3).forEach(n => out.push({text:`${pre}net:${netTyped(n)}`, label:`${pre}net:${netTyped(n)}`, note:T('named network'), apply:true}));
+      (META.sites || []).filter(x => x.name.toLowerCase().includes(w.replace(/_/g, ' ').toLowerCase())).slice(0, 3).forEach(x => out.push({text:`${pre}site:${netTyped(x.name)}`, label:`${pre}site:${netTyped(x.name)}`, note:T('site'), apply:true}));
       (META.devices || []).filter(d => (d.name || '').toLowerCase().includes(w.toLowerCase())).slice(0, 3).forEach(d => out.push({text:`${pre}device:${d.name}`, label:`${pre}device:${d.name}`, note:T('device'), apply:true}));
       ['l7', 'city', 'asn'].forEach(k => out.push({text:`${pre}${k}:${w}`, label:`${pre}${k}:${w}`, note:info[k][1], apply:true})); }
     if (r.f.k === 'l7') out.push({text:`${pre}service:${w}`, label:`${pre}service:${w}`, note:info.service[1], apply:true});

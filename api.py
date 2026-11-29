@@ -580,6 +580,13 @@ def scope(q):
                                  else f'(exporter = {{f{i}d{n}:String}} AND (in_if = {{f{i}i{n}:UInt32}} OR out_if = {{f{i}i{n}:UInt32}}))')
                 cond = '(' + ' OR '.join(parts) + ')'
                 fcols |= {'exporter', 'in_if', 'out_if'}
+        elif k == 'site':         # (2.13.0) a site: the records of its edge devices (all its devices when none is chosen)
+            st = common.site_named(v)
+            if not st:
+                raise BadRequest(tr('no site named {name}', name=v[:50]))
+            params[f'f{i}s'] = [a for d in common.site_counted(st) for a in device_ips(d)] or ['']
+            cond = f'exporter IN {{f{i}s:Array(String)}}'
+            fcols.add('exporter')
         elif k == 'country' and v.lower() in ('unknown', '--'):
             # (2.12.5, forum #98) «Local / unknown» in a countries list is a filter too: the records with no country
             cond = "country = ''"
@@ -885,7 +892,8 @@ def api_meta(q):
     return {'devices': devices, 'now': int(time.time()), 'oldest': int(oldest[0]['t']) if oldest else 0, 'listen': listen_info(),
             'ranges': list(RANGES), 'geo_attribution': 'IP Geolocation by DB-IP (db-ip.com), CC BY 4.0', 'edition': edition_info(), 'version': VERSION, 'build': BUILD,
             'langs': languages(), 'networks': [{'net': x['net'], 'name': x['name']} for x in common.load_networks()],
-            'l7': common.l7_names(), 'apps': has_apps()}      # (2.3.0) the menu shows Applications only when any device named one
+            'l7': common.l7_names(), 'apps': has_apps(),      # (2.3.0) the menu shows Applications only when any device named one
+            'sites': sites_public()}                          # (2.13.0) for the top bar, the search box and the map
 
 
 def edition_info(admin=False):
@@ -2787,6 +2795,9 @@ def _event_match(a, f):
         return any(common.network_of(x).lower() == v.lower() for x in addrs if x)
     if k == 'device':
         return v == (a.get('exporter') or a.get('device'))
+    if k == 'site':           # (2.13.0) an event of any device of the site (not only its edge devices: an event is per device)
+        st = common.site_named(v)
+        return bool(st) and (a.get('exporter') or a.get('device')) in [x for d in st.get('devices') or [] for x in device_ips(d)]
     if k == 'country':          # (2.12.6) «Local / unknown» (unknown or --) = no country, as scope() reads it
         return not a.get('country') if v.lower() in ('unknown', '--') else v == a.get('country')
     if k == 'asn':
@@ -3023,6 +3034,65 @@ def api_networks(q):
     except (OSError, ValueError):
         raw = []
     return {'items': [{'net': str(x.get('net', '')), 'name': str(x.get('name', ''))} for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []}
+
+
+def sites_public():
+    """(2.13.0) The sites as the pages use them: name, place (coordinates from City + Country when none are set), devices, edge."""
+    out = []
+    for x in common.load_sites():
+        lat, lon, src = common.device_site({'city': x.get('city', ''), 'country': x.get('country', ''), 'lat': x.get('lat'), 'lon': x.get('lon')})
+        out.append({'id': x.get('id', ''), 'name': x['name'], 'city': x.get('city', ''), 'country': x.get('country', ''), 'lat': lat, 'lon': lon,
+                    'geo_src': src, 'devices': list(x.get('devices') or []), 'edge': list(x.get('edge') or [])})
+    return out
+
+
+def api_sites(q):
+    return {'sites': sites_public()}
+
+
+def post_sites(body):
+    """(2.13.0) The whole list of sites from Settings → Devices → Sites: [{id?, name, city, country, lat?, lon?, devices, edge}].
+    A device in at most one site; edge devices are some of the site's own; names unique (any case)."""
+    items = body.get('sites')
+    if not isinstance(items, list) or len(items) > common.SITES_MAX:
+        raise BadRequest(tr('at most {n} sites', n=common.SITES_MAX))
+    out, names, owner = [], set(), {}
+    for it in items:
+        if not isinstance(it, dict):
+            raise BadRequest('sites')
+        name = ' '.join(str(it.get('name') or '').split())
+        if not name or len(name) > common.SITE_NAME_MAX or ':' in name:
+            raise BadRequest(tr('site name: 1–{n} characters, no «:»', n=common.SITE_NAME_MAX))
+        if name.lower() in names:
+            raise BadRequest(tr('two sites are named {name}', name=name))
+        names.add(name.lower())
+        devs = []
+        for d in it.get('devices') or []:
+            try:
+                d = str(ipaddress.ip_address(str(d).strip()))
+            except ValueError:
+                raise BadRequest(tr('not an IP address: {value}', value=str(d)[:60])) from None
+            if d in owner and owner[d] != name:
+                raise BadRequest(tr('{ip} is in two sites: {a} and {b}', ip=d, a=owner[d], b=name))
+            owner[d] = name
+            if d not in devs:
+                devs.append(d)
+        edge = [str(e) for e in (it.get('edge') or []) if str(e) in devs]
+        site = {'id': it['id'] if isinstance(it.get('id'), str) and re.fullmatch(r'[0-9a-f]{8}', it['id']) else os.urandom(4).hex(),
+                'name': name, 'city': ' '.join(str(it.get('city') or '').split())[:80], 'country': str(it.get('country') or '').strip().upper()[:2],
+                'devices': devs, 'edge': edge}
+        for k in ('lat', 'lon'):
+            if it.get(k) not in (None, ''):
+                try:
+                    v = float(it[k])
+                except (TypeError, ValueError):
+                    raise BadRequest(tr('{k}: a number', k=k)) from None
+                if not (-90 <= v <= 90 if k == 'lat' else -180 <= v <= 180):
+                    raise BadRequest(tr('{k}: out of range', k=k))
+                site[k] = v
+        out.append(site)
+    common.save_sites(out)
+    return api_sites({})
 
 
 def post_networks(body):
@@ -3665,7 +3735,7 @@ class Cache:
 
 
 CACHE = Cache()
-ROUTES = {'/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
+ROUTES = {'/api/sites': api_sites, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
           '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
           '/api/alerts': api_alerts, '/api/ifload': api_ifload, '/api/ingest': api_ingest, '/api/apps': api_apps,
           '/api/capacity': api_capacity, '/api/capacity/iface': api_capacity_iface, '/api/usage': api_usage, '/api/qos': api_qos, '/api/conversations': api_conversations}
@@ -3982,6 +4052,7 @@ class H(BaseHTTPRequestHandler):
                 '/api/events/custom/test': lambda: post_custom_test(body),      # (2.10.0)
                 '/api/hosts/names': lambda: post_host_names(body),
                 '/api/networks': lambda: post_networks(body),
+                '/api/sites/save': lambda: post_sites(body),        # (2.13.0)
                 '/api/ports': lambda: post_ports(body),
                 '/api/hosts/names/add': lambda: post_names_add('hosts', body),           # (2.7.0, issue #7)
                 '/api/hosts/names/delete': lambda: post_names_delete('hosts', body),

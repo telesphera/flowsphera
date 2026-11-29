@@ -154,6 +154,54 @@ def load_ui_exporter(ip):
 IGNORED_SOURCES = os.path.join(STATE_DIR, 'ignored_sources.json')
 
 
+# (2.13.0) Sites: a name, a place (city + country, or coordinates) and the devices there; a device is in at most one
+# site. `edge` = the site's devices whose records make its totals (a firewall and the router behind it would count
+# the same traffic twice); none chosen = all of them. STATE_DIR/sites.json {"sites": [{id, name, city, country, lat,
+# lon, devices: [ip], edge: [ip]}]}; read again when the file changed.
+SITES_FILE = os.path.join(STATE_DIR, 'sites.json')
+SITES_MAX, SITE_NAME_MAX = 200, 40
+_sites = [None, []]
+
+
+def load_sites():
+    try:
+        mt = os.path.getmtime(SITES_FILE)
+    except OSError:
+        return []
+    if _sites[0] != mt:
+        try:
+            with open(SITES_FILE) as f:
+                data = json.load(f)
+            _sites[:] = [mt, [x for x in (data.get('sites') or []) if isinstance(x, dict) and x.get('name')]]
+        except (OSError, ValueError, AttributeError):
+            _sites[:] = [mt, []]
+    return _sites[1]
+
+
+def save_sites(sites):
+    tmp = SITES_FILE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump({'sites': sites}, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, SITES_FILE)
+    _sites[0] = None
+
+
+def site_named(name):
+    """The site of this name (any case, spaces trimmed) or None."""
+    v = ' '.join(str(name or '').split()).lower()
+    return next((x for x in load_sites() if x['name'].lower() == v), None)
+
+
+def site_counted(site):
+    """The devices whose records make a site's totals: its edge devices, else all of them."""
+    return list(site.get('edge') or []) or list(site.get('devices') or [])
+
+
+def site_of(ip):
+    """The site a device belongs to, or None."""
+    return next((x for x in load_sites() if ip in (x.get('devices') or [])), None)
+
+
 def load_ignored():
     try:
         with open(IGNORED_SOURCES) as f:
