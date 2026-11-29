@@ -107,13 +107,14 @@ class Sites(unittest.TestCase):
         from unittest import mock
         import topology
         L = lambda a, b, st, n: {'a': a, 'b': b, 'state': st, 'a_out': n, 'a_in': 0, 'b_out': 0, 'b_in': 0}      # noqa: E731
-        topo = {'nodes': {'10.0.0.1': {}, '10.0.0.2': {}, '10.1.0.1': {}, '10.7.0.1': {}, topology.INTERNET: {}},
+        topo = {'nodes': {'10.0.0.1': {}, '10.0.0.2': {}, '10.1.0.1': {}, '10.7.0.1': {}, '10.8.0.1': {}, topology.INTERNET: {}},
                 'links': [L('10.0.0.1', '10.0.0.2', 'observed', 50),        # inside Kyiv office: no line
                           L('10.0.0.1', '10.1.0.1', 'observed', 100),       # Kyiv office - Lviv
                           L('10.1.0.1', '10.0.0.2', 'gap', 30),             # Lviv - Kyiv office again: summed, worst state
                           L('10.1.0.1', '10.7.0.1', 'observed', 5),         # Lviv - a device of no site, placed by its own city
+                          L('10.0.0.1', '10.8.0.1', 'observed', 7),         # a device of no site in the same city as the site: no line
                           L('10.0.0.1', topology.INTERNET, 'observed', 999)]}
-        cfg = {'10.7.0.1': {'name': 'far', 'lat': 46.48, 'lon': 30.72}}
+        cfg = {'10.7.0.1': {'name': 'far', 'lat': 46.48, 'lon': 30.72}, '10.8.0.1': {'name': 'near', 'lat': 50.4547, 'lon': 30.5238}}
         with mock.patch.object(api, 'network_topology', lambda q: (topo, cfg, '', {}, False, 86400)), \
                 mock.patch.object(api, 'exporters_cfg', lambda raw=False: cfg), \
                 mock.patch.object(common, 'device_site', lambda c: (c.get('lat'), c.get('lon'), 'manual') if c.get('lat') is not None else

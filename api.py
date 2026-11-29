@@ -3102,6 +3102,9 @@ def api_sites_summary(q):
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}}
 
 
+SAME_POINT = 0.02        # (2.13.0) degrees (~2 km): places closer than this are one point on the map
+
+
 def api_sites_links(q):
     """(2.13.0, forum #81) The links between your devices for the Overview map, as Path analysis finds them (LLDP, a
     shared subnet, set by hand, or seen in the flows), drawn from place to place: a device in a site stands at the site's
@@ -3127,8 +3130,8 @@ def api_sites_links(q):
         a, b = where_of.get(lk['a']), where_of.get(lk['b'])
         if not a or not b or a[0] == b[0] or topology.INTERNET in (lk['a'], lk['b']):
             continue
-        if (round(a[2], 3), round(a[3], 3)) == (round(b[2], 3), round(b[3], 3)):
-            continue                       # two places at one point of the map: no line to draw
+        if abs(a[2] - b[2]) < SAME_POINT and abs(a[3] - b[3]) < SAME_POINT:
+            continue                       # two places at one point of the map (a site and a device of the same city): no line
         key = tuple(sorted((a[0], b[0])))
         one, two = (a, b) if key[0] == a[0] else (b, a)
         bts = max(int(lk['a_out']) + int(lk['a_in']), int(lk['b_out']) + int(lk['b_in']))
