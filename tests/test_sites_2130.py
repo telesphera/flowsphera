@@ -76,6 +76,32 @@ class Sites(unittest.TestCase):
         r = api.post_sites({'sites': [{'name': ' Two  words ', 'devices': ['10.0.0.9'], 'edge': ['10.0.0.9', '10.9.9.9']}]})['sites']
         self.assertEqual((r[0]['name'], r[0]['edge']), ('Two words', ['10.0.0.9']))     # an edge device must be the site's
 
+    def test_summary_counts_edge_devices_and_ignores_site_filters(self):
+        from unittest import mock
+        now = __import__('time').time()
+        seen = []
+
+        def fake_ch(sql, params=None, fmt=None, **k):
+            seen.append(sql)
+            if 'exporter_stats' in sql:
+                return [{'exporter': '10.0.0.1', 'lu': str(int(now) - 30)}, {'exporter': '10.0.0.2', 'lu': str(int(now) - 3600)}]
+            if 'service' in sql and 'GROUP BY exporter, service' in sql:
+                return [{'exporter': '10.0.0.1', 'service': 'Zoom', 'b': '700'}, {'exporter': '10.0.0.2', 'service': 'Netflix', 'b': '9000'}]
+            if 'toStartOfInterval' in sql:
+                return [{'t': '100', 'exporter': '10.0.0.1', 'b': '5'}, {'t': '100', 'exporter': '10.0.0.2', 'b': '50'}]
+            return [{'exporter': '10.0.0.1', 'up': '10', 'down': '20', 'flows': '3'}, {'exporter': '10.0.0.2', 'up': '1000', 'down': '2000', 'flows': '9'},
+                    {'exporter': '10.1.0.1', 'up': '7', 'down': '8', 'flows': '1'}]
+        ev = [{'exporter': '10.0.0.2', 'sev': 'crit'}, {'exporter': '10.9.9.9', 'sev': 'warn'}]
+        with mock.patch.object(api, 'ch', fake_ch), mock.patch.object(api.detect, 'recent', lambda *a, **k: ev), \
+                mock.patch.object(api, 'api_meta', lambda q: {'devices': [{'ip': '10.0.0.1'}, {'ip': '10.0.0.2'}, {'ip': '10.1.0.1'}, {'ip': '10.5.0.1'}]}):
+            r = api.api_sites_summary({'range': ['24h'], 'f': [json.dumps([{'k': 'site', 'v': 'Lviv'}, {'k': 'device', 'v': '10.1.0.1'}])]})
+        kyiv = r['sites'][0]
+        self.assertEqual((kyiv['up'], kyiv['down'], kyiv['top_service'], kyiv['series']), (10, 20, 'Zoom', [(100, 5)]))   # edge only
+        self.assertEqual((kyiv['online'], kyiv['events'], kyiv['events_crit']), (1, 1, 1))     # events: any device of the site
+        self.assertEqual((r['sites'][1]['up'], r['sites'][1]['down']), (7, 8))
+        self.assertEqual(r['unassigned']['devices'], ['10.5.0.1'])
+        self.assertFalse(any("'Lviv'" in x for x in seen))                    # the site: filter was not applied
+
     def test_meta_and_own_rules_know_sites(self):
         self.assertIn('site', detect.CUSTOM_KEYS)
         js = open(os.path.join(ROOT, 'web', 'app.js')).read()

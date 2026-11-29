@@ -1052,3 +1052,16 @@ html.kiosk .updpill{display:none}
 .stdev{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid rgba(110,160,255,.1)}
 .stdev.off{opacity:.55}
 .stdev .edgechk{white-space:nowrap}
+/* (2.13.0) Sites page */
+.sitecards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.sitecard{display:grid;grid-template-columns:14px 1fr;gap:4px 10px;padding:14px 16px;border-radius:16px;text-align:left;color:inherit;font:inherit;cursor:pointer;border:1px solid rgba(110,160,255,.16)}
+.sitecard:hover{border-color:rgba(110,160,255,.45)}
+.sitecard.rest{cursor:default;grid-template-columns:1fr;opacity:.8}
+.sitecard .sdot{align-self:center}
+.sitecard .sc-name{font-weight:700;font-size:16px}
+.sitecard .sc-place,.sitecard .sc-v,.sitecard .spark,.sitecard .sc-meta{grid-column:2}
+.sitecard.rest .sc-v{grid-column:1}
+.sitecard .sc-v{display:flex;gap:14px;font-family:var(--mono,monospace);font-size:15px}
+.sitecard .sc-v .d{color:var(--down,#27D3F5)}.sitecard .sc-v .u{color:var(--up,#FF9F43)}
+.sitecard .spark{width:100%;height:30px}
+.sitecard .sc-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2)}

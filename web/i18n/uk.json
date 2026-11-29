@@ -2405,5 +2405,19 @@
  "its devices are one filter, one card on the Sites page, one place on the map": "його пристрої — один фільтр, одна картка на сторінці «Сайти», одне місце на карті",
  "not on the map": "не на карті",
  "{names} stand in {city}: one site for them?": "{names} стоять у місті {city}: об'єднати їх в один сайт?",
- "★ Edge: the device whose records make the site's totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.": "★ На краю: пристрій, чиї записи складають підсумки сайту, — фаєрвол, що бачить увесь його трафік. Маршрутизатор за ним порахував би той самий трафік ще раз. Не позначено жодного — враховуються всі пристрої сайту."
+ "★ Edge: the device whose records make the site's totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.": "★ На краю: пристрій, чиї записи складають підсумки сайту, — фаєрвол, що бачить увесь його трафік. Маршрутизатор за ним порахував би той самий трафік ще раз. Не позначено жодного — враховуються всі пристрої сайту.",
+ "Click: open this site": "Клік: відкрити цей сайт",
+ "Devices on air": "Пристрої на зв'язку",
+ "Make the first site": "Створити перший сайт",
+ "No site is on the map: give a site its City and Country in Settings → Devices → Sites.": "Жодного сайту на карті: вкажіть сайту місто й країну в Налаштування → Пристрої → Сайти.",
+ "On air": "На зв'язку",
+ "Sites on the map": "Сайти на карті",
+ "every device sends": "усі пристрої надсилають",
+ "the size of a mark is the site's traffic · click a site to open it": "розмір позначки — трафік сайту · клік відкриває сайт",
+ "top": "головний",
+ "{n} devices in them": {"one": "у них {n} пристрій", "few": "у них {n} пристрої", "many": "у них {n} пристроїв", "other": "у них {n} пристрою"},
+ "{n} silent for over 3 minutes": "{n} мовчать понад 3 хвилини",
+ "{n} sites": {"one": "{n} сайт", "few": "{n} сайти", "many": "{n} сайтів", "other": "{n} сайту"},
+ "{on} of {n} on air": "{on} з {n} на зв'язку",
+ "All sites": "Усі сайти"
 }

@@ -3046,6 +3046,60 @@ def sites_public():
     return out
 
 
+def api_sites_summary(q):
+    """(2.13.0) The Sites page: for every site over the period its totals (its edge devices, all its devices when none is
+    chosen), a series for the card, the top service, its devices on air and its events; then the devices in no site.
+    A site: or device: filter does not narrow this page (it shows every site); the others do (period, traffic, …)."""
+    try:
+        flt = [f for f in json.loads(q.get('f', ['[]'])[0]) if isinstance(f, dict) and f.get('k') not in ('site', 'device')]
+    except (ValueError, TypeError):
+        raise BadRequest('bad filter JSON')
+    q = {**q, 'f': [json.dumps(flt)]}
+    where, p, rng, step = scope(q)
+    up = "dir IN ('up', 'internal')"
+    tot = ch(f"SELECT exporter, sumIf(bytes, {up}) AS up, sumIf(bytes, NOT ({up})) AS down, sum(flows) AS flows FROM {src(p, [])} GROUP BY exporter", p, fmt='JSON')
+    svc = ch(f"SELECT exporter, service, sum(bytes) AS b FROM {src(p, ['service'])} GROUP BY exporter, service", p, fmt='JSON')
+    p['step'] = step
+    ser = ch(f"SELECT toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({{step:UInt32}}))) AS t, exporter, sum(bytes) AS b "
+             f"FROM {src(p, [], bucketed=True)} GROUP BY t, exporter ORDER BY t", p, fmt='JSON')
+    last = {r['exporter']: int(r['lu']) for r in ch("SELECT exporter, toUnixTimestamp(max(ts)) AS lu FROM exporter_stats "
+                                                     "WHERE ts > now() - INTERVAL 1 DAY GROUP BY exporter", fmt='JSON')}
+    cfg = detect.load_config()
+    try:
+        evs = detect.recent(cfg, p['t0'], p['t1'])
+    except CHError:
+        evs = []
+    now = int(time.time())
+
+    def part(devices, counted):
+        ips = {a: d for d in devices for a in device_ips(d)}
+        cnt = {a for d in counted for a in device_ips(d)}
+        t = [r for r in tot if r['exporter'] in cnt]
+        tops = {}
+        for r in svc:
+            if r['exporter'] in cnt:
+                tops[r['service']] = tops.get(r['service'], 0) + int(r['b'])
+        series = {}
+        for r in ser:
+            if r['exporter'] in cnt:
+                series[int(r['t'])] = series.get(int(r['t']), 0) + int(r['b'])
+        seen = {d: max([last.get(a, 0) for a in device_ips(d)] or [0]) for d in devices}
+        ev = [e for e in evs if (e.get('exporter') or e.get('device')) in ips]
+        top = max(tops.items(), key=lambda x: x[1]) if tops else None
+        return {'up': sum(int(r['up']) for r in t), 'down': sum(int(r['down']) for r in t), 'flows': sum(int(r['flows']) for r in t),
+                'top_service': top[0] if top else '', 'top_bytes': top[1] if top else 0,
+                'series': sorted(series.items()), 'online': sum(1 for d in devices if now - seen[d] < 180),
+                'last': max(seen.values() or [0]) or None,
+                'events': len(ev), 'events_crit': sum(1 for e in ev if e.get('sev') == 'crit'), 'events_warn': sum(1 for e in ev if e.get('sev') == 'warn')}
+
+    out = []
+    for x in sites_public():
+        out.append({**x, **part(x['devices'], common.site_counted(x))})
+    inside = {d for x in common.load_sites() for d in x.get('devices') or []}
+    rest = [d['ip'] for d in api_meta({}).get('devices', []) if d['ip'] not in inside]
+    return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step}
+
+
 def api_sites(q):
     return {'sites': sites_public()}
 
@@ -3735,7 +3789,7 @@ class Cache:
 
 
 CACHE = Cache()
-ROUTES = {'/api/sites': api_sites, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
+ROUTES = {'/api/sites': api_sites, '/api/sites/summary': api_sites_summary, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
           '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
           '/api/alerts': api_alerts, '/api/ifload': api_ifload, '/api/ingest': api_ingest, '/api/apps': api_apps,
           '/api/capacity': api_capacity, '/api/capacity/iface': api_capacity_iface, '/api/usage': api_usage, '/api/qos': api_qos, '/api/conversations': api_conversations}

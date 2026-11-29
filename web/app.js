@@ -680,8 +680,9 @@ const QOS_ICON = 'M3 14h12M3 10h9M3 6h6M13 4l2 2-2 2';
 const USAGE_ICON = 'M3 15V9M7 15V5M11 15V8M15 15V3M2 15.5h14';
 // (1.13.0) a gauge
 const CAP_ICON = 'M2.5 13.5a6.5 6.5 0 1 1 13 0M9 13.5l3.2-4.2M4.6 9.6l.9.6M13.4 9.6l-.9.6M9 7v1';
+const SITE_ICON = 'M9 16s-5-4.6-5-8.5a5 5 0 0 1 10 0C14 11.4 9 16 9 16zM9 9.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4z';
 const NAV = [
-  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
+  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['sites',T('Sites'),SITE_ICON], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
   ['usage',T('Usage'),USAGE_ICON], ['apps',T('Services'),'M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z'], ['applications',T('Applications'),'M4 2h10v14H4zM7 5h4M7 8h4M7 11h2','apps'], ['ports',T('Ports'),'M6 2v4M12 2v4M4 6h10v3a5 5 0 0 1-10 0zM9 14v3'], ['geo',T('Geolocation'),'M9 16.2s5.2-4.6 5.2-8.7A5.2 5.2 0 0 0 3.8 7.5c0 4.1 5.2 8.7 5.2 8.7zM7.2 7.4a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0'],
   ['capacity',T('page::Capacity'),CAP_ICON], ['qos',T('QoS'),QOS_ICON],
   ['threats',T('Events'),'M9 2l6 2.5V9c0 3.5-2.6 6-6 7-3.4-1-6-3.5-6-7V4.5z'],
@@ -1650,6 +1651,64 @@ function usageDelta(cur, prev, big){        // ↑ 12% against the period before
   if (ch == null) return cur ? `<span class="udelta up">${T('new')}</span>` : '';
   const col = Math.abs(ch) < 5 ? 'var(--ink2)' : ch > 0 ? 'var(--warn)' : 'var(--ok)';
   return `<span class="udelta${big ? ' big' : ''}" style="color:${col}">${ch > 0 ? '↑' : ch < 0 ? '↓' : '='} ${ch > 300 ? '×' + Math.round(cur / prev).toLocaleString(LOC) : Math.abs(ch) + '%'}</span>`;
+}
+// (2.13.0) Sites: every site at a glance — the cards and the map first, the table last (Yegor's rule); a click on a
+// site opens the Overview narrowed to it (filter site:). The totals are its edge devices' (all of them when none is marked)
+function vSites(){
+  const v = document.getElementById('view');
+  if (!(META.sites || []).length) {
+    v.innerHTML = `<div class="grid"><section class="glass panel s12">${ph(SITE_ICON, T('Sites'), T('devices of one place together: a filter, a page of their own, a place on the map'))}
+      <div class="empty" style="padding:28px 8px">${T('No sites yet.')} ${T('A site puts the devices of one place together — a branch, a data center, a client: pick it at the top like a device.')}
+      ${isAdmin() ? `<p><button class="btn primary" id="toSites">${T('Make the first site')}</button></p>` : ''}</div></section></div>`;
+    const b = document.getElementById('toSites'); if (b) b.onclick = () => { state.view = 'settings'; state.setTab = 'devices'; render(); setTimeout(() => document.getElementById('siteSec')?.scrollIntoView({block:'start'}), 600); };
+    return;
+  }
+  v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
+    <div id="stCards" class="s12 sitecards"></div>
+    <section class="glass panel s12" id="stMapSec">${ph('globe', T('Sites on the map'), T('the size of a mark is the site\'s traffic · click a site to open it'))}<div id="stMap" class="loading" data-wait="map" style="height:380px"></div></section>
+    <section class="glass panel s12">${ph('list', T('All sites'), `<span id="stSub"></span>`)}<div id="stTable" class="loading"></div></section></div>`;
+  const seq = renderSeq;
+  (async () => {
+    let d; try { d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`); }
+    catch (e) { fill('stCards', errBox(e)); return; }
+    if (seq !== renderSeq) return;
+    const sites = d.sites, open = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
+    const devs = sites.reduce((a, x) => a + x.devices.length, 0), on = sites.reduce((a, x) => a + x.online, 0);
+    const kc = (ic, k, val, sub, col) => `<section class="glass panel kcard s3" style="grid-template-columns:auto 1fr"><span class="ico">${icon(ICO[ic] || ic, 22)}</span><span class="k">${k}</span><span class="v"${col ? ` style="color:${col}"` : ''}>${val}</span><span class="nat" style="grid-column:2">${sub}</span></section>`;
+    fill('stKpi', kc(SITE_ICON, T('Sites'), sites.length, Tn(devs, '{n} device in them', '{n} devices in them'))
+      + kc(DEV_ICON, T('Devices on air'), `${on} / ${devs}`, on === devs ? T('every device sends') : T('{n} silent for over 3 minutes', {n:devs - on}), on === devs ? '' : '#FFB84D')
+      + kc('pulse', T('Downloaded'), fmtB(sites.reduce((a, x) => a + x.down, 0)), rangeLabel(), C.down)
+      + kc('pulse', T('Uploaded'), fmtB(sites.reduce((a, x) => a + x.up, 0)), rangeLabel(), C.up));
+    const dot = x => !x.devices.length ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.country ? esc(ccName(x.country)) : '';
+    const card = x => `<button type="button" class="glass sitecard" data-open="${esc(x.name)}"><span class="sdot ${dot(x)}"></span>
+      <span class="sc-name">${esc(x.name)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
+      <span class="sc-v"><b class="d">↓ ${fmtB(x.down)}</b><b class="u">↑ ${fmtB(x.up)}</b></span>
+      ${sparkSvg(x.series.map(r => r[1]), C.down)}
+      <span class="sc-meta">${x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
+    const un = d.unassigned;
+    fill('stCards', sites.map(card).join('') + (un ? `<div class="glass sitecard rest"><span class="sc-name">${T('Not in a site')}</span><span class="nat">${Tn(un.devices.length, '{n} device', '{n} devices')}: ${esc(un.devices.map(devLabel).join(', '))}</span><span class="sc-v"><b class="d">↓ ${fmtB(un.down)}</b><b class="u">↑ ${fmtB(un.up)}</b></span></div>` : ''));
+    document.querySelectorAll('#stCards [data-open]').forEach(b => b.onclick = () => open(b.dataset.open));
+    // the map: a mark per placed site, its size the site's traffic
+    const mapEl = document.getElementById('stMap'), placed = sites.filter(x => x.lat != null);
+    mapEl.classList.remove('loading');
+    if (!placed.length) mapEl.innerHTML = `<div class="empty">${T('No site is on the map: give a site its City and Country in Settings → Devices → Sites.')}</div>`;
+    else { const c = mkChart(mapEl), big = Math.max(1, ...placed.map(x => x.up + x.down));
+      c.setOption({animation:false, tooltip:{...tipBase(), trigger:'item', formatter:pt => pt.data ? `<b>${esc(pt.data.name)}</b><br>↓ ${fmtB(pt.data.down)} · ↑ ${fmtB(pt.data.up)}<br><span style="opacity:.7">${T('Click: open this site')}</span>` : ''},
+        geo:{map:'world', roam:true, zoom:1.2, center:[15, 35], scaleLimit:{min:1, max:60}, label:{show:false}, itemStyle:{areaColor:'rgba(30,56,120,.38)', borderColor:'rgba(110,160,255,.38)', borderWidth:.5}, emphasis:{label:{show:false}, itemStyle:{areaColor:'rgba(47,123,255,.45)'}}},
+        series:[{type:'scatter', coordinateSystem:'geo', data:placed.map(x => ({name:x.name, value:[x.lon, x.lat], up:x.up, down:x.down, symbolSize:10 + 26 * Math.sqrt((x.up + x.down) / big)})),
+          itemStyle:{color:C.down, shadowBlur:12, shadowColor:hexA(C.down, .8)}, label:{show:true, position:'right', formatter:'{b}', color:'#F2F6FF', fontFamily:'Manrope', fontWeight:700, textBorderColor:'rgba(4,10,28,.95)', textBorderWidth:3}}]});
+      c.on('click', pt => { if (pt.data && pt.data.name) open(pt.data.name); });
+      const lo = Math.min(...placed.map(x => x.lon)), hi = Math.max(...placed.map(x => x.lon)), la0 = Math.min(...placed.map(x => x.lat)), la1 = Math.max(...placed.map(x => x.lat));
+      c.setOption({geo:{center:[(lo + hi) / 2, (la0 + la1) / 2], zoom:Math.min(40, Math.max(1.2, 160 / Math.max(hi - lo + 6, (la1 - la0 + 4) * 1.6)))}}); }
+    // the table
+    fill('stSub', Tn(sites.length, '{n} site', '{n} sites'));
+    const t = document.getElementById('stTable'); t.classList.remove('loading');
+    t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Site')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('download')}</th><th class="num">${T('upload')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
+      ${sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
+        <td class="num">${x.online}/${x.devices.length}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    t.querySelectorAll('[data-open]').forEach(r => r.onclick = () => open(r.dataset.open));
+  })();
 }
 function vUsage(){
   // (1.18.0) the shared period at the top, as on every page: no head panel and no period switch of its own (Yegor)
@@ -5543,7 +5602,7 @@ function vConversations(){
   })();
 }
 
-const VIEWS = {overview:vOverview, flows:vFlows, conversations:vConversations, paths:vPaths, network:vNetwork, capacity:vCapacity, usage:vUsage, qos:vQos, talkers:vTalkers, apps:vApps, applications:vApplications, ports:vPorts, geo:vGeo, threats:vThreats, events:vEvents, settings:vSettings};
+const VIEWS = {overview:vOverview, sites:vSites, flows:vFlows, conversations:vConversations, paths:vPaths, network:vNetwork, capacity:vCapacity, usage:vUsage, qos:vQos, talkers:vTalkers, apps:vApps, applications:vApplications, ports:vPorts, geo:vGeo, threats:vThreats, events:vEvents, settings:vSettings};
 function renderShell(){
   document.getElementById('nav').innerHTML = NAV.filter(n => (n[3] !== 'admin' || isAdmin()) && (n[3] !== 'apps' || (META && META.apps))).map(([k, l, d]) => `<button data-view="${k}" ${state.view === k || (k === 'threats' && state.view === 'events') ? 'aria-current="page"' : ''}>${icon(d)}${l}</button>`).join('');
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { state.view = b.dataset.view; state.sel = null; state.openFlow = null; render(); });
@@ -5626,7 +5685,7 @@ function render(){ if (state.view === 'devices' || state.view === 'users') { sta
 // Pages with their own refresh (Overview, Events) and the long-period ones (Usage, Capacity, Settings) are not in it;
 // pages with a live or animated map (Flows, Through device, Path analysis, Geolocation) reload their parts in place
 // (pageEvery): drawing them again would restart the map, its particles and the Live connections list.
-const SOFT_VIEWS = new Set(['conversations', 'qos', 'talkers', 'apps', 'applications', 'ports']);
+const SOFT_VIEWS = new Set(['sites', 'conversations', 'qos', 'talkers', 'apps', 'applications', 'ports']);
 let SOFT_BUSY = false, MOUSE_DOWN = false;
 // (2.12.2) a press counts only while the browser says a button is held: it does not always tell the release (a right-click
 // menu, the scrollbar, a release outside the window) — any move without a button, leaving the window or 15 s end it
