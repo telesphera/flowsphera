@@ -1577,7 +1577,7 @@ function capChart(x, d){
   const tr = s.trend, fc = s.forecast, today = CAP.today;
   const t0 = rows.length ? rows[0][0] : today, lastT = tr ? tr.last_day : rows.length ? rows[rows.length - 1][0] : today;
   const ahead = fc && cap ? Math.min(fc.horizon, Math.max(14, (fc.over_in != null ? fc.over_in : fc.full_in != null ? fc.full_in : 0) + 7)) : 0;
-  const t1 = Math.max(today, lastT + ahead * 86400);
+  const t1 = Math.max(today + 86400, lastT + ahead * 86400);      // (2.12.7) to the END of today: today's dot sat past the right edge
   const W = 900, H = 280, L = 86, R = 16, Tp = 14, B = 30;
   const busyAt = t => tr ? tr.busy + tr.slope * (t - lastT) / 86400 : 0;
   const top = Math.max(1, cap || 0, ...rows.map(r => r[k + 2]), tr ? busyAt(t1) : 0) * 1.08;
@@ -1588,7 +1588,7 @@ function capChart(x, d){
   const nDays = Math.round(Math.max(86400, t1 - t0) / 86400);
   if (nDays <= 7) for (let i = 0; i < nDays; i++) { const t = t0 + i * 86400 + 43200; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="middle">${esc(dMon(t))}</text>`; }
   else { const nT = Math.min(6, Math.max(2, Math.round(nDays / 7))); for (let i = 0; i <= nT; i++) { const t = t0 + (t1 - t0) * i / nT; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="${i === 0 ? 'start' : i === nT ? 'end' : 'middle'}">${esc(dMon(t))}</text>`; } }
-  if (t1 > today) g += `<rect x="${X(today + 86400).toFixed(1)}" y="${Tp}" width="${(X(t1) - X(today + 86400)).toFixed(1)}" height="${H - Tp - B}" class="cfuture"/><text x="${(X(today + 86400) + 6).toFixed(1)}" y="${Tp + 14}" class="caxis">${T('forecast')}</text>`;
+  if (t1 > today + 86400) g += `<rect x="${X(today + 86400).toFixed(1)}" y="${Tp}" width="${(X(t1) - X(today + 86400)).toFixed(1)}" height="${H - Tp - B}" class="cfuture"/><text x="${(X(today + 86400) + 6).toFixed(1)}" y="${Tp + 14}" class="caxis">${T('forecast')}</text>`;
   if (cap) g += `<line x1="${L}" x2="${W - R}" y1="${Y(cap).toFixed(1)}" y2="${Y(cap).toFixed(1)}" class="ccap"/><text x="${L + 6}" y="${(Y(cap) - 6).toFixed(1)}" class="caxis ccapt">${T('capacity')} ${esc(fmtR(cap))}</text>`
     + `<line x1="${L}" x2="${W - R}" y1="${Y(cap * CAP.full_pct / 100).toFixed(1)}" y2="${Y(cap * CAP.full_pct / 100).toFixed(1)}" class="cfull"/><text x="${L + 6}" y="${(Y(cap * CAP.full_pct / 100) - 6).toFixed(1)}" class="caxis cfullt">${CAP.full_pct}%</text>`;
   g += `<polyline points="${rows.map(r => `${X(r[0] + 43200).toFixed(1)},${Y(r[k + 2]).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-opacity=".35" stroke-width="1.3"/>`;
