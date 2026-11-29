@@ -4936,7 +4936,7 @@ function sitesPanel(){
   const offers = Object.entries(groups).filter(([, ds]) => ds.length > 1);
   const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.lat != null ? `${(+x.lat).toFixed(2)}, ${(+x.lon).toFixed(2)}` : `<span class="nat">${T('not on the map')}</span>`;
   box.innerHTML = (offers.length && isAdmin() ? offers.map(([k, ds], i) => `<div class="siteoffer"><span>${T('{names} stand in {city}: one site for them?', {names:esc(ds.map(d => d.name).join(', ')), city:esc(ds[0].city)})}</span><button class="btn tiny" data-offer="${i}">${T('Make a site')}</button></div>`).join('') : '')
-    + (sites.length ? `<div class="tw"><table><thead><tr><th>${T('Site')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th></th></tr></thead><tbody>${sites.map((x, i) => `<tr><td><b>${esc(x.name)}</b></td><td>${place(x)}</td>
+    + (sites.length ? `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th></th></tr></thead><tbody>${sites.map((x, i) => `<tr><td><b>${esc(x.name)}</b></td><td>${place(x)}</td>
         <td>${x.devices.map(ip => `<span class="tag${x.edge.includes(ip) ? ' edge' : ''}" title="${x.edge.includes(ip) ? T('edge device: its records make the site\'s totals') : ''}">${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}</span>`).join(' ') || '—'}</td>
         <td>${isAdmin() ? `<button class="btn tiny" data-site="${i}">${T('Edit')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="empty">${T('No sites yet.')} ${T('A site puts the devices of one place together — a branch, a data center, a client: pick it at the top like a device.')}</div>`);
