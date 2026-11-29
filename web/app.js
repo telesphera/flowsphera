@@ -1700,11 +1700,11 @@ function vSites(){
           itemStyle:{color:C.down, shadowBlur:12, shadowColor:hexA(C.down, .8)}, label:{show:true, position:'right', formatter:'{b}', color:'#F2F6FF', fontFamily:'Manrope', fontWeight:700, textBorderColor:'rgba(4,10,28,.95)', textBorderWidth:3}}]});
       c.on('click', pt => { if (pt.data && pt.data.name) open(pt.data.name); });
       const lo = Math.min(...placed.map(x => x.lon)), hi = Math.max(...placed.map(x => x.lon)), la0 = Math.min(...placed.map(x => x.lat)), la1 = Math.max(...placed.map(x => x.lat));
-      c.setOption({geo:{center:[(lo + hi) / 2, (la0 + la1) / 2], zoom:Math.min(40, Math.max(1.2, 160 / Math.max(hi - lo + 6, (la1 - la0 + 4) * 1.6)))}}); }
+      c.setOption({geo:{center:[(lo + hi) / 2, (la0 + la1) / 2], zoom:Math.min(placed.length > 1 ? 40 : 6, Math.max(1.2, 160 / Math.max(hi - lo + 6, (la1 - la0 + 4) * 1.6)))}}); }
     // the table
     fill('stSub', Tn(sites.length, '{n} site', '{n} sites'));
     const t = document.getElementById('stTable'); t.classList.remove('loading');
-    t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Site')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('download')}</th><th class="num">${T('upload')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
+    t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('Downloaded')}</th><th class="num">${T('Uploaded')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
       ${sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
         <td class="num">${x.online}/${x.devices.length}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
     t.querySelectorAll('[data-open]').forEach(r => r.onclick = () => open(r.dataset.open));
