@@ -784,12 +784,12 @@ def _unit_state(name):
     """systemd's view of a unit (works unprivileged); None where there is no systemd (tests, a laptop)."""
     import subprocess
     try:
-        out = subprocess.run(['systemctl', 'show', '-p', 'ActiveState,SubState,ActiveEnterTimestampMonotonic,NRestarts,StatusText', name],
+        out = subprocess.run(['systemctl', 'show', '-p', 'LoadState,ActiveState,SubState,ActiveEnterTimestampMonotonic,NRestarts,StatusText', name],
                              capture_output=True, text=True, timeout=3).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     kv = dict(x.split('=', 1) for x in out.splitlines() if '=' in x)
-    if not kv.get('ActiveState'):
+    if not kv.get('ActiveState') or kv.get('LoadState') == 'not-found':      # no such unit here (a demo, a test VM): not «stopped»
         return None
     since = None
     try:

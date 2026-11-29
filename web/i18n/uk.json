@@ -2359,7 +2359,7 @@
  "Database (ClickHouse)": "База даних (ClickHouse)",
  "answers in {n} ms": "відповідає за {n} мс",
  "does not answer": "не відповідає",
- "no systemd here": "тут немає systemd",
+ "no collector service here": "тут немає служби колектора",
  "restarted {n} times": {"one": "перезапускався {n} раз", "few": "перезапускався {n} рази", "many": "перезапускався {n} разів", "other": "перезапускався {n} разу"},
  "Last record": "Останній запис",
  "none in the last 24 hours": "жодного за останні 24 години",

@@ -5968,7 +5968,7 @@ function srvCard(el, st){
   const rows = [
     [dot('ok'), T('Web interface'), `FlowSphera ${esc(st.web.version)}`, T('started {t}', {t:agoT(st.web.since)})],
     [dot(c.ok ? 'ok' : 'crit'), T('Database (ClickHouse)'), c.ok ? `${esc(c.version)} · ${T('answers in {n} ms', {n:c.ms})}` : `<span class="err">${esc(c.error || T('does not answer'))}</span>`, c.ok ? T('started {t}', {t:agoT(c.since)}) : ''],
-    [dot(!col ? 'off' : col.active ? (st.problems.includes('no_data') ? 'warn' : 'ok') : 'crit'), T('Collector'), !col ? T('no systemd here') : col.active ? esc(({'receiving flows':T('receiving flows'), 'waiting for ClickHouse':T('waiting for ClickHouse')})[col.status] || col.status || col.state) : `<span class="err">${esc(col.state)}</span>`,
+    [dot(!col ? 'off' : col.active ? (st.problems.includes('no_data') ? 'warn' : 'ok') : 'crit'), T('Collector'), !col ? T('no collector service here') : col.active ? esc(({'receiving flows':T('receiving flows'), 'waiting for ClickHouse':T('waiting for ClickHouse')})[col.status] || col.status || col.state) : `<span class="err">${esc(col.state)}</span>`,
       col ? [col.since ? T('started {t}', {t:agoT(col.since)}) : '', col.restarts ? Tn(col.restarts, 'restarted {n} time', 'restarted {n} times') : ''].filter(Boolean).join(' · ') : ''],
     [dot(!st.last_record ? 'warn' : st.now - st.last_record > 600 ? 'warn' : 'ok'), T('Last record'), st.last_record ? agoT(st.last_record) : T('none in the last 24 hours'), ''],
     [dot(diskP == null ? 'off' : diskP >= 90 ? 'crit' : diskP >= 80 ? 'warn' : 'ok'), T('Disk with the data'), diskP == null ? '—' : T('{p}% used · {free} free of {total}', {p:diskP, free:fmtB(c.disk_free), total:fmtB(c.disk_total)}), ''],
