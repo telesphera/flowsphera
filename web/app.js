@@ -69,8 +69,9 @@ const NEVER = () => new Promise(() => {});
 async function apiFetch(url){
   let r; const page = PAGE_ID; waitBegin(page);
   try { r = await fetch(url, {headers:{'X-FT-Tab':TAB_ID, 'X-FT-Page':PAGE_ID}, signal:PAGE_AC.signal}); }
-  catch (e) { if (e.name === 'AbortError') return NEVER(); throw e; }
+  catch (e) { if (e.name === 'AbortError') return NEVER(); srvLost(); throw new Error(T('the server does not answer')); }
   finally { waitEnd(page); }
+  if (r.status === 502) srvCheck();          // (2.12.7) «database error»: the status says whether the database is down
   if (r.status === 401) { showLogin(T('Session ended — sign in again')); throw new Error(T('login required')); }
   const body = await r.json().catch(() => ({}));
   if (r.status === 409) return NEVER();          // cancelled by the server: the page changed
@@ -102,6 +103,33 @@ function recentFilters(){ try { const a = JSON.parse(localStorage.getItem('ft-re
   return Array.isArray(a) ? a.filter(f => f && FILTER_KEYS.includes(f.k) && f.v).slice(0, RECENT_MAX) : []; } catch (e) { return []; } }
 function rememberFilter(f){ try { const a = recentFilters().filter(x => !(x.k === f.k && String(x.v) === f.v && !!x.neg === f.neg));
   localStorage.setItem('ft-recent-filters', JSON.stringify([{k:f.k, v:f.v, neg:f.neg}, ...a].slice(0, RECENT_MAX))); } catch (e) {} }
+// (2.12.7, forum #112) saved filter sets: the user's own, kept on the server (users.json prefs) — the same in every browser;
+// offered in the empty search box above the recent ones, a click puts the whole set in place of the filters in use
+const SETS_MAX = 20;
+const savedSets = () => { const a = ((ME && ME.prefs) || {}).filter_sets; return Array.isArray(a) ? a : []; };
+const setLabel = st => st.f.map(f => f.k === 'device' ? `${f.neg ? '-' : ''}device:${devName(f.v)}` : filterText(f)).join(' ');
+async function storeSets(list){ ME = await apiPost('me/prefs', {prefs:{filter_sets:list}}); }
+function useSet(st){ state.filters = st.f.filter(f => FILTER_KEYS.includes(f.k) && f.v).map(f => ({k:f.k, v:String(f.v), neg:!!f.neg})); state.sel = null; render(); }
+function openSets(){
+  const cur = state.filters.map(f => ({k:f.k, v:String(f.v), neg:!!f.neg}));
+  const md = openModal(T('Saved filters'), T('your own sets of filters, one click away in the search box'), `<form class="form" id="fsForm" novalidate style="padding:4px 2px">
+    ${cur.length ? `<label>${T('Save the filters in use as')}<input id="fsName" maxlength="40" autocomplete="off" placeholder="${T('e.g. Office without backups')}"></label>
+      <p class="note" style="margin:0"><code>${esc(setLabel({f:cur}))}</code></p>
+      <div><button class="btn primary" type="submit">${T('Save')}</button></div>` : `<p class="note" style="margin:0">${T('Put filters in place first: then they can be saved here under a name.')}</p>`}
+    <p class="err" id="fsErr" hidden></p><div id="fsList"></div></form>`);
+  const draw = () => { const box = document.getElementById('fsList'); if (!box) return; const l = savedSets();
+    box.innerHTML = l.length ? `<h4 style="margin:6px 0">${T('Saved')}</h4>` + l.map((st, i) => `<div class="fsrow"><b>${esc(st.n)}</b><code>${esc(setLabel(st))}</code><button type="button" class="btn tiny" data-fsuse="${i}">${T('Apply')}</button><button type="button" class="btn tiny" data-fsdel="${i}">${T('Delete')}</button></div>`).join('') : ''; };
+  draw();
+  md.root.querySelector('#fsList').addEventListener('click', async e => { const u = e.target.closest('[data-fsuse]'), d = e.target.closest('[data-fsdel]');
+    if (u) { const st = savedSets()[+u.dataset.fsuse]; md.close(); if (st) useSet(st); return; }
+    if (d) { const l = savedSets().slice(); l.splice(+d.dataset.fsdel, 1); try { await storeSets(l); formErr('fsErr', ''); draw(); } catch (err) { formErr('fsErr', err.message); } } });
+  document.getElementById('fsForm').addEventListener('submit', async e => { e.preventDefault(); const inp = document.getElementById('fsName'); if (!inp) return;
+    const n = inp.value.trim(); if (!n) { formErr('fsErr', T('Give the set a name.')); inp.focus(); return; }
+    const l = savedSets().filter(x => x.n !== n);       // the same name replaces the old set
+    if (l.length >= SETS_MAX) { formErr('fsErr', T('At most {n} saved sets — delete one first.', {n:SETS_MAX})); return; }
+    try { await storeSets([{n, f:cur}, ...l]); inp.value = ''; formErr('fsErr', ''); draw(); } catch (err) { formErr('fsErr', err.message); } });
+  const inp = document.getElementById('fsName'); if (inp) inp.focus();
+}
 // a filter as it is typed in the search box (device by name, a named network with its spaces as typed)
 const filterText = f => `${f.neg ? '-' : ''}${f.k}:${f.k === 'net' ? netTyped(f.v) : f.v}`;     // device: by its address (qParse takes it)
 function addFilter(k, v, neg){ putFilter({k, v, neg}); state.sel = null; render(); }
@@ -717,7 +745,9 @@ const wireSeg = (id, fn) => document.querySelectorAll(`#${id} button`).forEach(b
 const hostCell = (ip, name) => `<span class="idot int"></span><b class="mono">${esc(name || ip)}</b>${name ? ` <span class="nat">${esc(ip)}</span>` : ''}`;
 // values stored in English (service / protocol names made by the collector) shown in the UI language
 // names the server gives to groups of values
-const dv = v => v === 'Local network' ? T('Local network') : v === 'Unknown' ? T('Unknown')
+// (2.12.7, forum #124) under Internet a «Local network» record crossed a WAN interface to a PRIVATE address (VPN, the provider's own
+// network, CGNAT) — named so; the stored value (and the service filter) stays 'Local network'
+const dv = v => v === 'Local network' ? (state.traffic === 'internet' ? T('Private addresses via WAN') : T('Local network')) : v === 'Unknown' ? T('Unknown')
   : / other$/.test(String(v || '')) ? T('{name} other', {name: String(v).slice(0, -6)}) : v;
 const svcBadge = name => { const c = keyColor(name); return `<span class="app-b"><i style="background:${hexA(c, .85)};box-shadow:0 0 8px ${hexA(c, .6)}">${esc((dv(name) || '?')[0])}</i>${esc(dv(name))}</span>`; };
 const fill = (id, html) => { const el = document.getElementById(id); if (el) { const was = el.classList.contains('wshow'); el.innerHTML = html; if (was) wSettle(el); } return el; };
@@ -1004,7 +1034,7 @@ function mountHero(){
   const sub = live ? (g ? T('live · 2 min · updating…') : T('live · the last 2 min'))
     : (g ? rangeLabel() : T('the selected period'));
   const heroLegend = (isInternal() ? `<span class="legend mid"><span><i class="bar" style="background:${C.up}"></i>${T('client → server (what it sends)')}</span><span><i class="bar" style="background:${C.down}"></i>${T('server → client (the answer)')}</span></span>`
-        : `<span class="legend mid"><span><i class="bar" style="background:${C.down}"></i>${T('download')}</span><span><i class="bar" style="background:${C.up}"></i>${T('upload')}</span>${g ? '' : `<span><i style="background:${C.int}"></i>${T('inside')}</span><span><i style="background:${C.ext}"></i>${T('outside')}</span>`}</span>`);
+        : `<span class="legend mid" title="${T('One line per place: its colour is the bigger direction, its width the whole volume')}"><span><i class="bar" style="background:${C.down}"></i>${T('download')}</span><span><i class="bar" style="background:${C.up}"></i>${T('upload')}</span>${g ? '' : `<span><i style="background:${C.int}"></i>${T('inside')}</span><span><i style="background:${C.ext}"></i>${T('outside')}</span>`}</span>`);
   fill('heroSec', `${ph('flow', T('Network traffic'), `<span id="heroLbl" class="tnum">${sub}</span>`,
       (g ? seg('scaleSeg', [['sqrt', T('Compressed'), T('Width ∝ √volume — small flows stand out next to large ones')], ['lin', T('Linear'), T('Width proportional to volume')]], state.scale) : '')
       + seg('heroLiveSeg', [['live', T('Live'), T('The last 2 minutes of data, updated as it arrives'), ICO.pulse], ['period', T('toggle::Period'), T('The whole selected period'), ICO.chart]], live ? 'live' : 'period')
@@ -1554,8 +1584,10 @@ function capChart(x, d){
   const X = t => L + (t - t0) / Math.max(86400, t1 - t0) * (W - L - R), Y = v => Tp + (1 - v / top) * (H - Tp - B);
   const ticks = [...Array(5)].map((_, i) => top / 1.08 * i / 4);
   let g = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="cgrid"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" class="caxis" text-anchor="end">${esc(fmtR(v))}</text>`).join('');
-  const nT = Math.min(6, Math.max(2, Math.round((t1 - t0) / 86400 / 7)));
-  for (let i = 0; i <= nT; i++) { const t = t0 + (t1 - t0) * i / nT; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="${i === 0 ? 'start' : i === nT ? 'end' : 'middle'}">${esc(dMon(t))}</text>`; }
+  // (2.12.7, forum #126) a short history (a day or two) labels each day once, under its middle: the even split put the same date 3× on one spot
+  const nDays = Math.round(Math.max(86400, t1 - t0) / 86400);
+  if (nDays <= 7) for (let i = 0; i < nDays; i++) { const t = t0 + i * 86400 + 43200; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="middle">${esc(dMon(t))}</text>`; }
+  else { const nT = Math.min(6, Math.max(2, Math.round(nDays / 7))); for (let i = 0; i <= nT; i++) { const t = t0 + (t1 - t0) * i / nT; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="${i === 0 ? 'start' : i === nT ? 'end' : 'middle'}">${esc(dMon(t))}</text>`; } }
   if (t1 > today) g += `<rect x="${X(today + 86400).toFixed(1)}" y="${Tp}" width="${(X(t1) - X(today + 86400)).toFixed(1)}" height="${H - Tp - B}" class="cfuture"/><text x="${(X(today + 86400) + 6).toFixed(1)}" y="${Tp + 14}" class="caxis">${T('forecast')}</text>`;
   if (cap) g += `<line x1="${L}" x2="${W - R}" y1="${Y(cap).toFixed(1)}" y2="${Y(cap).toFixed(1)}" class="ccap"/><text x="${L + 6}" y="${(Y(cap) - 6).toFixed(1)}" class="caxis ccapt">${T('capacity')} ${esc(fmtR(cap))}</text>`
     + `<line x1="${L}" x2="${W - R}" y1="${Y(cap * CAP.full_pct / 100).toFixed(1)}" y2="${Y(cap * CAP.full_pct / 100).toFixed(1)}" class="cfull"/><text x="${L + 6}" y="${(Y(cap * CAP.full_pct / 100) - 6).toFixed(1)}" class="caxis cfullt">${CAP.full_pct}%</text>`;
@@ -3229,10 +3261,10 @@ function vEventsCfg(){
         <label>${T('Language of the messages')}${langSel('mlLang', ml.lang)}</label></div>
       <div><button class="btn" type="button" id="mlTest">${T('Send a test')}</button> <span class="note" id="mlSay"></span></div></div>
       <div class="form tgform" id="ntWebhook" ${ntTab === 'webhook' ? '' : 'hidden'}>
-      <p class="note" style="margin:0">${T('New events as an HTTP POST: to your own system (FlowSphera JSON), or a message to Slack, Mattermost, Rocket.Chat or Discord (their incoming webhook address).')}</p>
+      <p class="note" style="margin:0">${T('New events as an HTTP POST: to your own system (FlowSphera JSON), or a message to Slack, Mattermost, Rocket.Chat or Discord (their incoming webhook address).')} ${T('For ntfy give the topic address (https://ntfy.sh/your-topic); an access token goes into the extra header: Authorization: Bearer tk_…')}</p>
       <label class="chk"><input type="checkbox" id="whOn" ${wh.on ? 'checked' : ''}>${T('Send new events to the webhook')}</label>
       <div class="two"><label>${T('Webhook address')}<input id="whUrl" value="${esc(wh.url)}" placeholder="https://hooks.example.com/flowsphera" autocomplete="off"></label>
-        <label>${T('Format')}<select id="whFmt">${[['json', T('FlowSphera JSON')], ['slack', 'Slack / Mattermost / Rocket.Chat'], ['discord', 'Discord']].map(([v, l]) => `<option value="${v}" ${wh.format === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+        <label>${T('Format')}<select id="whFmt">${[['json', T('FlowSphera JSON')], ['slack', 'Slack / Mattermost / Rocket.Chat'], ['discord', 'Discord'], ['ntfy', 'ntfy']].map(([v, l]) => `<option value="${v}" ${wh.format === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="two"><label>${T('Secret for the signature (optional)')}<input id="whSec" type="password" autocomplete="new-password" placeholder="${wh.secret_set ? T('saved — leave empty to keep') : T('e.g. a long random string')}"></label>
         <label>${T('Extra header (optional)')}<input id="whHdr" autocomplete="off" placeholder="${wh.header_set ? esc(wh.header) + ': ' + T('saved — leave empty to keep') : 'Authorization: Bearer abc123'}"></label></div>
       ${wh.secret_set || wh.header_set ? `<div style="display:flex;gap:14px;flex-wrap:wrap">${wh.secret_set ? `<label class="chk"><input type="checkbox" id="whSecX">${T('Remove the saved secret')}</label>` : ''}${wh.header_set ? `<label class="chk"><input type="checkbox" id="whHdrX">${T('Remove the saved header')}</label>` : ''}</div>` : ''}
@@ -4044,6 +4076,7 @@ function vGeneral(){
     ${card('globe', T('Language'), `<select id="langSel" aria-label="${T('Language')}">${langs().map(([v, l]) => `<option value="${v}" lang="${v}" ${LANG === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`,
       T('only in this browser'))}
     ${card(USER_ICON, T('Account'), esc(ME.display || ME.name), `${ME.role === 'admin' ? T('Administrator') : T('Viewer')}${ME.source === 'ldap' ? ` · ${T('directory account')}` : ` · <button class="lnk" id="myPass">${T('Change my password')}</button>`}`)}
+    <section class="glass panel s12" id="srvBox">${ph('pulse', T('Server state'), T('each part of FlowSphera on this server · checked every minute'))}<div id="srvBody" class="loading"></div></section>
     ${isAdmin() ? `<section class="glass panel s12" id="keepBox">${ph(DISK_ICON, T('Data retention'), T('how many days flow details are kept · at most what your license allows'))}<div id="keepBody" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="updBox">${ph('pulse', T('Updates'), T('new FlowSphera versions · the upgrade from here'))}<div id="updBody2" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="dnsBox">${ph('search', T('Host names from DNS'), T('reverse DNS (PTR) names of your inside hosts · what FlowSphera asks your DNS server'))}<div id="dnsBody" class="loading"></div></section>` : ''}
@@ -4052,6 +4085,7 @@ function vGeneral(){
     try { const r = await fetch('api/mail'); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); mailPanel(el, j);
       if (state.goMail) { state.goMail = false; document.getElementById('mailBox').scrollIntoView({block:'start', behavior:'smooth'}); const h = document.getElementById('rmHost'); if (h) h.focus({preventScroll:true}); } }
     catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; } })();
+  srvPanel();
   if (isAdmin()) { keepPanel(); dnsPanel(); updPanel(); }
   document.getElementById('langSel').onchange = e => { if (e.target.value !== LANG) setLang(e.target.value); };
   document.getElementById('toLic').onclick = () => { state.setTab = 'license'; render(); };
@@ -4359,22 +4393,23 @@ function vFlowCfg(){
   let hn = null;
   api('hosts/names').then(d => { if (!document.getElementById('hnBox')) return;
     let cur = d.items; const hnItems = () => cur;
-    hn = rowTable(document.getElementById('hnBox'), {id:'hn', admin, items:d.items, cols:'minmax(0,220px) minmax(0,1fr) auto',
-      fields:[{k:'ip', label:T('IP address'), ph:'10.0.0.15', mono:true, max:45}, {k:'name', label:T('Name'), ph:T('NAS in the office'), max:64}],
+    hn = rowTable(document.getElementById('hnBox'), {id:'hn', admin, items:d.items, cols:'minmax(0,200px) minmax(0,1fr) minmax(0,1.2fr) auto',
+      // (2.12.7, GitHub #19) a free comment (a MAC address, where it stands): shown on the host card under the address
+      fields:[{k:'ip', label:T('IP address'), ph:'10.0.0.15', mono:true, max:45}, {k:'name', label:T('Name'), ph:T('NAS in the office'), max:64}, {k:'note', label:T('Comment (optional)'), ph:T('MAC 00:1A:2B:3C:4D:5E, rack 2'), max:200}],
       hint:T('Type the address of a host of yours and the name to show for it.'),
       check:(r, at) => { const bad = [], dup = r.ip ? hnItems().findIndex((x, i) => i !== at && x.ip === r.ip) : -1;
         if (r.ip && !addrOk(r.ip, false, false)) return {bad:['ip'], err:T('Not an IP address: {v}', {v:r.ip})};
         if (!r.ip) bad.push('ip'); if (!r.name) bad.push('name');
         if (at >= 0 && dup >= 0) return {bad:['ip'], err:T('This address already has a name — change that row')};
         return {bad, replace:dup >= 0 ? dup : null, warn:dup >= 0, hint:dup >= 0 ? T('{ip} is already named «{name}» — adding replaces it.', {ip:esc(r.ip), name:esc(hnItems()[dup].name)}) : ''}; },
-      show:(it, k) => k === 'ip' ? `<span class="mono">${esc(it.ip)}</span>` : `<b>${esc(it.name)}</b>`,
+      show:(it, k) => k === 'ip' ? `<span class="mono">${esc(it.ip)}</span>` : k === 'note' ? `<span class="hnnote">${esc(it.note || '')}</span>` : `<b>${esc(it.name)}</b>`,
       save:async list => { const r = await apiPost('hosts/names', {items:list}); cur = r.items; hdDraw(); return r.items; },
       delAsk:it => T('Delete the name «{name}» of {ip}?', {name:it.name, ip:it.ip}),
       empty:T('No own host names yet.') + (admin ? ' ' + T('Example: 10.0.0.15 → NAS in the office.') : '')});
-    csvTools({id:'hn', file:'host-names', header:['ip', 'name'], items:() => cur, key:x => x.ip, toRow:x => [x.ip, x.name], del:'hosts/names/delete',
+    csvTools({id:'hn', file:'host-names', header:['ip', 'name', 'note'], items:() => cur, key:x => x.ip, toRow:x => [x.ip, x.name, x.note || ''], del:'hosts/names/delete',
       save:async list => { const r = await apiPost('hosts/names', {items:list}); cur = r.items; hdDraw(); },
-      fromRow:([ip = '', ...rest]) => { const name = rest.join(' ').trim(), c = addrCheck(ip);
-        return !c.ok || c.net ? {err:T('Not an IP address: {v}', {v:ip})} : name ? {ip:c.v, name} : {err:T('no name')}; }});
+      fromRow:([ip = '', nm = '', ...rest]) => { const name = nm.trim(), note = rest.join(' ').trim().slice(0, 200), c = addrCheck(ip);     /* (2.12.7) third column = the comment */
+        return !c.ok || c.net ? {err:T('Not an IP address: {v}', {v:ip})} : name ? {ip:c.v, name, ...(note ? {note} : {})} : {err:T('no name')}; }});
     // (2.12.0, forum #54) Names from DNS: what reverse DNS answered for the hosts, searchable, a page of 50 at a time;
     // an administrator makes one his own (it lands in the table above and wins over DNS from then on)
     let hq = '', hoff = 0, hedit = null, hseq = 0, hwait = 0; const HPAGE = 50;
@@ -5081,10 +5116,13 @@ function vUsers(){
   section('uBox', async () => { const r = await fetch('api/users'); if (!r.ok) throw new Error((await r.json()).error || r.status); const users = (await r.json()).users;
     setTimeout(() => document.querySelectorAll('[data-user]').forEach(b => b.onclick = () => openUser(users.find(u => u.name === b.dataset.user))));
     const when = t => t ? new Date(t * 1000).toLocaleString(LOC, {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : T('never signed in');
-    return `<div class="tw"><table><thead><tr><th>${T('Username')}</th><th>${T('Role')}</th><th>${T('Created')}</th><th>${T('Last sign-in')}</th><th></th></tr></thead><tbody>
+    return `<div class="tw"><table><thead><tr><th>${T('Username')}</th><th>${T('Role')}</th><th>${T('Created')}</th><th>${T('Last sign-in')}</th><th>${T('Signs out when idle')}</th><th></th></tr></thead><tbody>
       ${users.map(u => `<tr><td><b class="mono">${esc(u.display || u.name)}</b>${u.source === 'ldap' ? ` <span class="tag" title="${T('signs in through the directory')}">LDAP</span>` : ''}${u.name === ME.name ? ` <span class="tag">${T('you')}</span>` : ''}${u.default_password ? ` <span class="pill warn">${T('default password')}</span>` : ''}</td><td>${u.role === 'admin' ? `<span class="pill info">${T('Administrator')}</span>` : `<span class="tag">${T('Viewer')}</span>`}</td>
-        <td class="nat">${when(u.created)}</td><td class="nat">${when(u.last_login)}</td><td><button class="btn" data-user="${esc(u.name)}">${T('Edit')}</button></td></tr>`).join('')}</tbody></table></div>`; });
+        <td class="nat">${when(u.created)}</td><td class="nat">${when(u.last_login)}</td><td class="nat">${u.source === 'ldap' ? T('after 12 hours') : u.session_ttl === 0 ? `<span class="pill warn">${ttlLabel(0)}</span>` : ttlLabel(u.session_ttl)}</td><td><button class="btn" data-user="${esc(u.name)}">${T('Edit')}</button></td></tr>`).join('')}</tbody></table></div>`; });
 }
+// (2.12.7, forum #118) each local user's sign-out after inactivity; «never» for a wall screen (its session renews itself)
+const SESSION_TTLS = () => [[3600, T('after 1 hour')], [8 * 3600, T('after 8 hours')], [86400, T('after 1 day')], [7 * 86400, T('after 7 days')], [30 * 86400, T('after 30 days')], [90 * 86400, T('after 90 days')], [0, T('never (a wall screen)')]];
+const ttlLabel = t => (SESSION_TTLS().find(x => x[0] === t) || SESSION_TTLS()[3])[1];
 function genPassword(){ const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const b = new Uint32Array(14); crypto.getRandomValues(b); return [...b].map(x => a[x % a.length]).join(''); }
 function openUser(u){
   if (u && u.source === 'ldap') return openDirUser(u);
@@ -5094,16 +5132,20 @@ function openUser(u){
     <label>${T('Role')}<select id="uRole" ${self ? 'disabled' : ''}><option value="viewer">${T('Viewer — read-only')}</option><option value="admin">${T('Administrator — full access')}</option></select></label>
     <label>${editing ? T('New password (leave empty to keep it)') : T('Password')}<input id="uPass" type="text" autocomplete="new-password" ${editing ? '' : 'required'} minlength="8" placeholder="${T('at least 8 characters')}"></label>
     <button class="lnk" type="button" id="uGen" style="justify-self:start">${T('Generate a password')}</button>
+    <label>${T('Sign out when idle')}<select id="uTtl">${SESSION_TTLS().map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+    <p class="note" id="uTtlNote" style="margin:0" hidden>${T('Never: the browser stays signed in while it opens FlowSphera at least once a year — for a NOC or wall screen. Better give such a screen a Viewer of its own.')}</p>
     <p class="err" id="uErr" hidden></p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Create')}</button>${editing && !self ? `<button class="btn" type="button" id="uDel">${T('Delete user')}</button><span class="nat" id="uDelAsk" hidden>${T('Sure?')} <button class="btn" type="button" id="uDelYes">${T('Yes, delete')}</button></span>` : ''}</div>
     ${self ? `<p class="note" style="margin:0">${T('Change your own password in the user menu — it asks for the current password.')}</p>` : ''}</form>`);
   document.getElementById('uRole').value = editing ? u.role : 'viewer';
+  const ttlSel = document.getElementById('uTtl'), ttlNote = () => { document.getElementById('uTtlNote').hidden = ttlSel.value !== '0'; };
+  ttlSel.value = String(editing && u.session_ttl != null ? u.session_ttl : 7 * 86400); ttlSel.onchange = ttlNote; ttlNote();
   document.getElementById('uGen').onclick = () => { document.getElementById('uPass').value = genPassword(); };
   document.getElementById('uForm').addEventListener('submit', async e => { e.preventDefault(); formErr('uErr');
-    const pass = document.getElementById('uPass').value, role = document.getElementById('uRole').value;
+    const pass = document.getElementById('uPass').value, role = document.getElementById('uRole').value, ttl = +ttlSel.value;
     try {
-      if (editing) await apiPost('users/update', {name:u.name, role:self ? undefined : role, password:pass || undefined});
-      else await apiPost('users', {name:document.getElementById('uName').value.trim(), role, password:pass});
+      if (editing) await apiPost('users/update', {name:u.name, role:self ? undefined : role, password:pass || undefined, session_ttl:ttl !== (u.session_ttl ?? 7 * 86400) ? ttl : undefined});
+      else await apiPost('users', {name:document.getElementById('uName').value.trim(), role, password:pass, session_ttl:ttl});
       m.close(); render();
     } catch (err) { formErr('uErr', err.message); } });
   const del = document.getElementById('uDel');
@@ -5255,7 +5297,7 @@ async function openHost(ip){
   let hc = null; document.addEventListener('keydown', onKey); document.getElementById('scrim').onclick = close;
   let d; try { d = await api('host', {ip}); } catch (e) { root.querySelector('.drawer').innerHTML = errBox(e); return; }
   const s = d.summary;
-  root.querySelector('.drawer').innerHTML = `<header><div><h3>${esc(d.host.name || ip)}</h3><div class="ipl" style="color:var(--ink2)">${esc(ip)} · ${d.host.private ? T('inside address') : T('public address')}${d.host.net ? ` · ${T('network')} <b>${esc(d.host.net)}</b>` : ''}</div></div><button class="btn x" id="dx">${T('Close')}</button></header>
+  root.querySelector('.drawer').innerHTML = `<header><div><h3>${esc(d.host.name || ip)}</h3><div class="ipl" style="color:var(--ink2)">${esc(ip)} · ${d.host.private ? T('inside address') : T('public address')}${d.host.net ? ` · ${T('network')} <b>${esc(d.host.net)}</b>` : ''}</div>${d.host.note ? `<div class="hostnote">${esc(d.host.note)}</div>` : ''}</div><button class="btn x" id="dx">${T('Close')}</button></header>
     <div class="dk"><div><span>↓ download</span><b class="d">${fmtB(s.down)}</b></div><div><span>↑ upload</span><b class="u">${fmtB(s.up)}</b></div><div><span>flows</span><b>${fmtN(s.flows)}</b></div></div>
     <div><h4>${T('Traffic')} · ${rangeLabel()}</h4><div class="chart short" id="cHost"></div></div>
     <div><h4>${T('Services')}</h4><div class="tagrow">${d.services.rows.map(g => `<span class="tag">${esc(dv(g.k))} · ${fmtB(tot(g))}</span>`).join('') || '—'}</div></div>
@@ -5792,7 +5834,11 @@ function qGuide(){
   // (2.12.6, forum #112) the empty box first offers the filters used last; one not in use now is applied by a click
   const rec = list === null ? recentFilters().filter(f => !state.filters.some(x => x.k === f.k && String(x.v) === String(f.v) && !!x.neg === !!f.neg))
     .map(f => ({text:filterText(f), label:f.k === 'device' ? `${f.neg ? '-' : ''}device:${devName(f.v)}` : filterText(f), note:chipKey(f), apply:true})) : [];
-  qBox.innerHTML = (rec.length ? `<h5 class="qrecent">${T('Recent filters')}</h5>${guideHtml(rec, qItems, '')}` : '') + guideHtml(list, qItems, T('<b>-</b>key:value leaves out · two values of one key: either of them · <b>Enter</b> applies · <b>Backspace</b> in an empty box removes the last filter · <b>/</b> opens the search'));
+  // (2.12.7) the saved sets first, then one row to save the filters in use / manage the sets
+  const sets = list === null ? savedSets().map(st => ({label:st.n, note:setLabel(st), run:() => useSet(st)})) : [];
+  const manage = list === null && (sets.length || state.filters.length) ? [{label:state.filters.length ? T('☆ Save these filters…') : T('Manage saved filters…'), note:'', run:openSets}] : [];
+  qBox.innerHTML = (sets.length || manage.length ? `<h5 class="qrecent">${T('Saved filters')}</h5>${guideHtml([...sets, ...manage], qItems, '')}` : '')
+    + (rec.length ? `<h5 class="qrecent">${T('Recent filters')}</h5>${guideHtml(rec, qItems, '')}` : '') + guideHtml(list, qItems, T('<b>-</b>key:value leaves out · two values of one key: either of them · <b>Enter</b> applies · <b>Backspace</b> in an empty box removes the last filter · <b>/</b> opens the search'));
   qBox.hidden = false; qSel = Math.min(qSel, qItems.length - 1); qMark();
 }
 // (1.11.1) the same guide for the filter fields of forms (reports): a suggestion completes the word — nothing is
@@ -5853,6 +5899,7 @@ function qMark(){ qBox.querySelectorAll('[data-qi]').forEach(b => { const on = +
 function qTake(it){
   if (!it) return;
   if (it.hint) { q.focus(); return; }
+  if (it.run) { qSel = -1; qBox.hidden = true; q.blur(); it.run(); return; }      // (2.12.7) a saved set / the sets dialog
   q.value = q.value.replace(/(\S*)$/, it.text); qSel = -1;
   if (it.apply) qApply(); else { q.focus(); qGuide(); }
 }
@@ -5877,8 +5924,65 @@ document.getElementById('repBtn').onclick = openPeriodReport;      // (1.10.0) a
 
 // sidebar health: real collector ingest rate
 const ingHist = [];
+// (2.12.7, forum #84) ONE banner over the page when something under it stops — the server does not answer, the database
+// (ClickHouse) or the collector is down, no records for 10 minutes, the disk nearly full — instead of every panel
+// failing on its own; checked with the minute's health() and every 10 s while the server is lost. When it answers
+// again the page is drawn again by itself.
+let SRV = {lost:0, problems:[], st:null}, srvTimer = 0;
+const SRV_TEXT = () => ({lost:T('The FlowSphera server does not answer. The page tries again every 10 seconds and comes back by itself.'),
+  clickhouse:T('The database (ClickHouse) does not answer: pages cannot show data now. The collector keeps what arrives once the database is back.'),
+  collector:T('The collector is stopped: records from the devices are not received now.'),
+  no_data:T('No records from any device for more than 10 minutes.'),
+  disk:T('The disk with the data is nearly full.')});
+function srvBanner(){
+  let el = document.getElementById('srvBanner');
+  const key = SRV.lost ? 'lost' : SRV.problems[0];
+  if (!key) { if (el) el.remove(); document.documentElement.classList.remove('srvdown'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'srvBanner'; el.className = 'srvbanner'; el.setAttribute('role', 'alert'); document.getElementById('chips').before(el); }
+  const since = SRV.lost ? ` <span class="nat">${T('since {t}', {t:hm(SRV.lost)})}</span>` : '';
+  el.className = 'srvbanner ' + (key === 'no_data' || key === 'disk' ? 'warn' : 'crit');
+  el.innerHTML = `<b>${esc(SRV_TEXT()[key])}</b>${since}${isAdmin() && !SRV.lost ? ` <button type="button" class="lnk" id="srvMore">${T('Server state')} →</button>` : ''}`;
+  document.documentElement.classList.toggle('srvdown', key === 'lost' || key === 'clickhouse');
+  const m = document.getElementById('srvMore'); if (m) m.onclick = () => { state.view = 'settings'; state.setTab = 'general'; render(); };
+}
+async function srvCheck(){
+  let st = null; try { const r = await fetch('api/status'); if (r.status === 401) return; st = await r.json(); if (!r.ok) st = null; } catch (e) { st = null; }
+  if (!st) { srvLost(); return; }
+  const was = SRV.lost || SRV.problems.includes('clickhouse');
+  SRV = {lost:0, problems:st.problems || [], st};
+  clearTimeout(srvTimer); srvTimer = 0;
+  srvBanner();
+  if (was && !SRV.problems.includes('clickhouse') && ME) { API_SHARED.clear(); render(); }      // back: the page again, with data
+  else if (SRV.problems.includes('clickhouse')) srvTimer = setTimeout(srvCheck, 10000);
+  const card = document.getElementById('srvBody'); if (card) srvCard(card, st);
+}
+function srvLost(){ if (!SRV.lost) SRV.lost = Math.floor(Date.now() / 1000); srvBanner(); if (!srvTimer) srvTimer = setTimeout(() => { srvTimer = 0; srvCheck(); }, 10000); }
+const hm = t => new Date(t * 1000).toLocaleTimeString(LOC, {hour:'2-digit', minute:'2-digit'});
+const agoT = t => { const d = Math.max(0, Math.floor(Date.now() / 1000) - t); return d < 90 ? T('{n} s ago', {n:d}) : d < 5400 ? T('{n} min ago', {n:Math.round(d / 60)}) : d < 172800 ? T('{n} h ago', {n:Math.round(d / 3600)}) : T('{n} days ago', {n:Math.round(d / 86400)}); };
+// the card in Settings → General: each part of the server with its state, green / amber / red
+function srvCard(el, st){
+  el.classList.remove('loading');
+  const dot = c => `<span class="sdot ${c}"></span>`, c = st.clickhouse || {}, col = st.collector, h = st.host || {}, b = st.backup;
+  const pct = (used, total) => total ? Math.round(100 * used / total) : null;
+  const diskP = c.disk_total ? pct(c.disk_total - c.disk_free, c.disk_total) : null, memP = h.mem_total ? pct(h.mem_total - h.mem_free, h.mem_total) : null;
+  const rows = [
+    [dot('ok'), T('Web interface'), `FlowSphera ${esc(st.web.version)}`, T('started {t}', {t:agoT(st.web.since)})],
+    [dot(c.ok ? 'ok' : 'crit'), T('Database (ClickHouse)'), c.ok ? `${esc(c.version)} · ${T('answers in {n} ms', {n:c.ms})}` : `<span class="err">${esc(c.error || T('does not answer'))}</span>`, c.ok ? T('started {t}', {t:agoT(c.since)}) : ''],
+    [dot(!col ? 'off' : col.active ? (st.problems.includes('no_data') ? 'warn' : 'ok') : 'crit'), T('Collector'), !col ? T('no systemd here') : col.active ? esc(col.status || col.state) : `<span class="err">${esc(col.state)}</span>`,
+      col ? [col.since ? T('started {t}', {t:agoT(col.since)}) : '', col.restarts ? Tn(col.restarts, 'restarted {n} time', 'restarted {n} times') : ''].filter(Boolean).join(' · ') : ''],
+    [dot(!st.last_record ? 'warn' : st.now - st.last_record > 600 ? 'warn' : 'ok'), T('Last record'), st.last_record ? agoT(st.last_record) : T('none in the last 24 hours'), ''],
+    [dot(diskP == null ? 'off' : diskP >= 90 ? 'crit' : diskP >= 80 ? 'warn' : 'ok'), T('Disk with the data'), diskP == null ? '—' : T('{p}% used · {free} free of {total}', {p:diskP, free:fmtB(c.disk_free), total:fmtB(c.disk_total)}), ''],
+    [dot(memP == null ? 'off' : memP >= 92 ? 'warn' : 'ok'), T('Memory'), memP == null ? '—' : T('{p}% used of {total}', {p:memP, total:fmtB(h.mem_total)}), h.load != null ? T('load {l} on {n} CPU', {l:h.load, n:h.cpus}) : ''],
+    [dot(!b ? 'off' : b.ok ? (st.now - b.t > 8 * 86400 ? 'warn' : 'ok') : 'crit'), T('Last backup'), !b ? T('none yet') : `${b.ok ? T('done') : `<span class="err">${T('failed')}</span>`} · ${agoT(b.t)}`, ''],
+    [dot('ok'), T('Server'), h.up_since ? T('started {t}', {t:agoT(h.up_since)}) : '—', '']];
+  el.innerHTML = `<div class="srvgrid">${rows.map(([d, k, v, sub]) => `<div class="srvrow">${d}<span class="k">${k}</span><span class="v">${v}</span><span class="nat">${sub}</span></div>`).join('')}</div>`;
+}
+async function srvPanel(){ const el = document.getElementById('srvBody'); if (!el) return;
+  try { const r = await fetch('api/status'); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); srvCard(el, j); }
+  catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; } }
 async function health(){
   if (!ME) return;
+  srvCheck();
   try {
     const dd = await fetch('api/devices').then(r => r.json()), d = dd.devices || [];
     const rps = d.reduce((s, x) => s + x.rps, 0), online = d.filter(x => srvNow(dd) - x.last < 180).length;

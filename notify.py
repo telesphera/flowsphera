@@ -44,11 +44,14 @@ SIEM_TRANSPORTS = ('udp', 'tcp', 'tls')
 SIEM_FORMATS = ('cef', 'json')
 SIEM_SEV = {'info': (6, 3), 'warn': (4, 6), 'crit': (2, 9)}      # -> (syslog severity, CEF severity 0–10)
 PROTO = {1: 'ICMP', 6: 'TCP', 17: 'UDP', 47: 'GRE', 50: 'ESP', 58: 'ICMPv6', 132: 'SCTP'}
-FORMATS = ('json', 'slack', 'discord')
+FORMATS = ('json', 'slack', 'discord', 'ntfy')
 HEADER_RE = re.compile(r'^([A-Za-z0-9-]{1,64}):\s*([^\r\n]{1,1000})$')
 SEV_COLOR = {'crit': '#e5484d', 'warn': '#f5a524', 'info': '#3e8ed0'}
 RECENT = 1800              # only windows that ended this recently are notified (not the look back at the first start)
 ICON = {'crit': '🔴', 'warn': '🟠', 'info': '🔵'}
+# (2.12.7, forum #125) ntfy: priority and tag (its emoji short codes) of each severity
+NTFY_PRIO = {'crit': 5, 'warn': 4, 'info': 3}
+NTFY_TAG = {'crit': 'rotating_light', 'warn': 'warning', 'info': 'information_source'}
 
 
 def api_base():
@@ -255,7 +258,16 @@ def _validate_webhook(src, old):
         w['lang'] = src['lang']
     if w['on'] and not w['url']:
         raise ValueError(tr('Enter the webhook address to switch the webhook on.'))
+    if w['format'] == 'ntfy' and w['url'] and not ntfy_split(w['url']):
+        raise ValueError(tr('For ntfy the address ends with the topic, e.g. https://ntfy.sh/my-flowsphera.'))
     return w
+
+
+def ntfy_split(url):
+    """(2.12.7) https://ntfy.sh/topic (or https://host/ntfy/topic) -> ('https://ntfy.sh/', 'topic'); None without a topic.
+    ntfy takes JSON at its root address with the topic inside: the only way it keeps UTF-8 titles (headers are latin-1)."""
+    m = re.match(r'^(https?://[^/?#]+(?:/[^?#]*)?/)([-\w]{1,64})/?(?:[?#].*)?$', url)
+    return (m.group(1), m.group(2)) if m else None
 
 
 def _validate_siem(src):
@@ -429,6 +441,18 @@ def webhook_body(w, events, more, link):
                             'details': dict(keep(e.get('row')) or keep({k: e[k] for k in ('src', 'dst', 'port', 'ip', 'device', 'when') if k in e}),
                                             **{k: v for k, v in siem_record(e).items() if k in ('country', 'org', 'asn', 'details') and v})}
                            for e in events]}
+    if w['format'] == 'ntfy':        # (2.12.7, forum #125) plain text, the title and priority as ntfy shows them on a phone
+        top = max(events, key=lambda e: SEVERITIES.index(e.get('sev', 'info')) if e.get('sev', 'info') in SEVERITIES else 0)
+        one = len(events) == 1 and not more
+        lines = [e.get('text', '')[:1500] if one else f"{ICON.get(e.get('sev'), '•')} {e.get('title', '')[:200]}\n{e.get('text', '')[:1500]}" for e in events]
+        if more:
+            lines.append(trn(more, '…and {n} more event (the hourly limit of messages).', '…and {n} more events (the hourly limit of messages).'))
+        sev = top.get('sev', 'info')
+        body = {'topic': (ntfy_split(w['url']) or ('', ''))[1], 'title': (events[0].get('title', '') if one else trn(len(events) + more, 'FlowSphera: {n} event', 'FlowSphera: {n} events'))[:200],
+                'message': '\n\n'.join(lines)[:3900], 'priority': NTFY_PRIO.get(sev, 3), 'tags': [NTFY_TAG.get(sev, 'information_source')]}
+        if link:
+            body['click'] = f"{link}/#v=threats"
+        return body
     bold = (lambda t: f'*{t}*') if w['format'] == 'slack' else (lambda t: f'**{t}**')
     lines = [f"{ICON.get(e.get('sev'), '•')} {bold(e.get('title', '')[:200])}\n{e.get('text', '')[:1500]}" for e in events]
     if more:
@@ -443,7 +467,8 @@ def webhook_send(w, body, timeout=15):
     """POSTs the JSON; with a secret the request carries X-FlowSphera-Timestamp and X-FlowSphera-Signature =
     sha256=HMAC-SHA256(secret, "<timestamp>.<body>"). WebhookError for people (never with the secret)."""
     data = json.dumps(body, ensure_ascii=False).encode()
-    req = urllib.request.Request(w['url'], data=data, method='POST', headers={'Content-Type': 'application/json; charset=utf-8',
+    url = ntfy_split(w['url'])[0] if w['format'] == 'ntfy' and ntfy_split(w['url']) else w['url']
+    req = urllib.request.Request(url, data=data, method='POST', headers={'Content-Type': 'application/json; charset=utf-8',
                                                                               'User-Agent': f'FlowSphera/{VERSION}'})
     if w['secret']:
         ts = str(int(time.time()))

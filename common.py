@@ -77,6 +77,20 @@ def load_host_names():
     return merged
 
 
+# (2.12.7, GitHub #19) a free comment per named host (a MAC address, where it stands): STATE_DIR/host_notes.json {ip: text};
+# its own file, so hosts.json keeps its {ip: name} shape for everything that reads it
+UI_HOST_NOTES = os.path.join(STATE_DIR, 'host_notes.json')
+HOST_NOTE_MAX = 200
+
+
+def load_host_notes():
+    try:
+        with open(UI_HOST_NOTES) as f:
+            return {str(k): str(v) for k, v in json.load(f).items() if v}
+    except (FileNotFoundError, ValueError, AttributeError):
+        return {}
+
+
 # (1.8.7) the user's names of networks (Settings → Flow configuration): STATE_DIR/networks.json
 # [{"net": "172.16.0.0/24", "name": "Office"}]; several networks may share a name; an address belongs to the narrowest
 UI_NETWORKS = os.path.join(STATE_DIR, 'networks.json')

@@ -32,6 +32,10 @@ STATE_DIR = os.environ.get('FT_STATE_DIR', '/var/lib/flowsphera')
 USERS_FILE = os.path.join(STATE_DIR, 'users.json')
 SESSIONS_FILE = os.path.join(STATE_DIR, 'sessions.json')
 SESSION_TTL = 7 * 86400
+# (2.12.7, forum #118) each local user's own sign-out after inactivity (users.json `session_ttl`, seconds; absent = 7 days);
+# 0 = never: the session (and the browser's cookie, which browsers keep at most 400 days) is renewed while the screen opens it
+SESSION_TTLS = (3600, 8 * 3600, 86400, 7 * 86400, 30 * 86400, 90 * 86400, 0)
+NEVER_TTL = 400 * 86400
 DIRECTORY_TTL = 12 * 3600               # (1.12.0) a directory user's session: their groups are checked again after it
 LDAP_PREFIX = 'ldap:'                   # a directory user's key in users.json (local names cannot contain ':')
 ROLES = ('admin', 'viewer')
@@ -81,6 +85,29 @@ def _tok_id(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def user_ttl(u):
+    """(2.12.7) A local user's session lifetime in seconds (0 = never -> NEVER_TTL, renewed while used)."""
+    t = u.get('session_ttl', SESSION_TTL)
+    return NEVER_TTL if t == 0 else t if t in SESSION_TTLS else SESSION_TTL
+
+
+def _filter_sets_ok(v):
+    """(2.12.7) The shape of saved filter sets; the keys themselves are checked when a filter is used, like a typed one."""
+    if not isinstance(v, list) or len(v) > 20:
+        return False
+    for x in v:
+        if not isinstance(x, dict) or set(x) - {'n', 'f'} or not isinstance(x.get('n'), str) or not 0 < len(x['n'].strip()) <= 40:
+            return False
+        f = x.get('f')
+        if not isinstance(f, list) or not 0 < len(f) <= 12:
+            return False
+        for y in f:
+            if (not isinstance(y, dict) or set(y) - {'k', 'v', 'neg'} or not isinstance(y.get('k'), str) or not re.fullmatch(r'[a-z0-9_]{1,20}', y['k'])
+                    or not isinstance(y.get('v'), str) or not 0 < len(y['v']) <= 200 or not isinstance(y.get('neg', False), bool)):
+                return False
+    return True
+
+
 class Auth:
     def __init__(self):
         self.lock = threading.Lock()
@@ -123,7 +150,7 @@ class Auth:
 
     def public(self, name):
         u = self.users[name]
-        return {'name': name, 'role': u['role'], 'created': u.get('created', 0), 'last_login': u.get('last_login', 0),
+        return {'name': name, 'role': u['role'], 'created': u.get('created', 0), 'last_login': u.get('last_login', 0), 'session_ttl': u.get('session_ttl', SESSION_TTL),
                 'default_password': bool(u.get('default')), 'prefs': dict(u.get('prefs') or {}), 'source': u.get('source', 'local'),
                 'display': name[len(LDAP_PREFIX):] if u.get('source') == 'ldap' else name}
 
@@ -131,7 +158,9 @@ class Auth:
     PREFS = {'path_view': ('classic', 'lines', 'stars', 'metro', 'river'), 'conv_view': ('flow', 'chord', 'matrix'),
              # (2.11.0, forum #60) the five panels of the Overview, in order: each a kind of OV_PANELS, none twice
              'overview_panels': lambda v: isinstance(v, str) and len(v) <= 120 and len(p := v.split(',')) == OV_SLOTS
-             and len(set(p)) == OV_SLOTS and all(x in OV_PANELS for x in p)}
+             and len(set(p)) == OV_SLOTS and all(x in OV_PANELS for x in p),
+             # (2.12.7, forum #112) the user's saved filter sets: [{n: name, f: [{k, v, neg}]}], at most 20 of 12 filters
+             'filter_sets': lambda v: _filter_sets_ok(v)}
 
     def set_prefs(self, name, prefs):
         if not isinstance(prefs, dict):
@@ -192,7 +221,7 @@ class Auth:
         if method != 'ldap':
             with self.lock:
                 u = self._verify(name, password, ip, tr('Wrong username or password'))
-                return self._open_session(name, u, now, SESSION_TTL)
+                return self._open_session(name, u, now, user_ttl(u))
         # (1.12.0) through the directory — outside the lock: it talks to the network
         cfg = directory.load()
         if not cfg['on']:
@@ -217,13 +246,22 @@ class Auth:
 
     def _open_session(self, name, u, now, ttl, fixed=False):
         token = secrets.token_urlsafe(32)
-        self.sessions[_tok_id(token)] = {'user': name, 'exp': now + ttl, 'created': int(now), **({'fixed': True} if fixed else {})}
+        self.sessions[_tok_id(token)] = {'user': name, 'exp': now + ttl, 'created': int(now), **({'fixed': True} if fixed else {'ttl': ttl})}
         u['last_login'] = int(now)
         self._save_users()
         self._save_sessions()
         return token
 
-    def session_user(self, token):
+    def session_ttl(self, token):
+        """(2.12.7) Seconds the browser's cookie should live for this session (login and every renewal)."""
+        s = self.sessions.get(_tok_id(token)) if token else None
+        return int(s['exp'] - time.time()) if s else 0
+
+    def session_user(self, token, renewed=None):
+        """The user of a browser session or None. Sliding expiry (`ttl` of the session, its user's choice): renewed at
+        most once per quarter of it and once a day; `renewed` (a list) gets the new lifetime then — the caller sends the
+        cookie again with it (2.12.7: before, the cookie kept the 7 days from the sign-in while the server slid, so a wall
+        screen was signed out after a week, forum #118)."""
         if not token:
             return None
         now = time.time()
@@ -232,9 +270,12 @@ class Auth:
             s = self.sessions.get(tid)
             if not s or s['exp'] < now or s['user'] not in self.users:
                 return None
-            if not s.get('fixed') and s['exp'] - now < SESSION_TTL - 86400:      # sliding expiry, written at most once a day
-                s['exp'] = now + SESSION_TTL
+            ttl = s.get('ttl', SESSION_TTL)
+            if not s.get('fixed') and s['exp'] - now < ttl - min(86400, ttl / 4):
+                s['exp'] = now + ttl
                 self._save_sessions()
+                if renewed is not None:
+                    renewed.append(int(ttl))
             return s['user']
 
     def _too_many(self, ip, now):
@@ -323,8 +364,10 @@ class Auth:
         with self.lock:
             return [self.public(n) for n in sorted(self.users)]
 
-    def create_user(self, name, role, password):
+    def create_user(self, name, role, password, session_ttl=None):
         with self.lock:
+            if session_ttl is not None and (isinstance(session_ttl, bool) or not isinstance(session_ttl, int) or session_ttl not in SESSION_TTLS):
+                raise AuthError(tr('Unknown sign-out time'))
             if not isinstance(name, str) or not NAME_RE.match(name):
                 raise AuthError(tr('Username: 2–32 characters: Latin letters, digits, dot, hyphen, underscore'))
             if name in self.users:
@@ -333,15 +376,23 @@ class Auth:
                 raise AuthError(tr('Unknown role'))
             self._check_new_password(password)
             self._set_password(name, password, role=role)
+            if session_ttl is not None and session_ttl != SESSION_TTL:     # (2.12.7)
+                self.users[name]['session_ttl'] = session_ttl
+                self._save_users()
 
     def _admins(self):
         """The LOCAL administrators: one always remains, a way in when the directory is unreachable (1.12.0)."""
         return [n for n, u in self.users.items() if u['role'] == 'admin' and u.get('source') != 'ldap']
 
-    def update_user(self, actor, name, role=None, password=None):
+    def update_user(self, actor, name, role=None, password=None, session_ttl=None):
         with self.lock:
             if name not in self.users:
                 raise AuthError(tr('User not found'))
+            if session_ttl is not None:          # (2.12.7) checked first, applied last (to the sessions open now too)
+                if self.users[name].get('source') == 'ldap':
+                    raise AuthError(tr('A directory user signs in again every 12 hours: their groups are checked then.'))
+                if isinstance(session_ttl, bool) or not isinstance(session_ttl, int) or session_ttl not in SESSION_TTLS:
+                    raise AuthError(tr('Unknown sign-out time'))
             if self.users[name].get('source') == 'ldap' and (role not in (None, self.users[name]['role']) or password is not None):
                 raise AuthError(tr('A directory user\'s role comes from their groups and the password from the directory.'))
             if role is not None:
@@ -358,6 +409,14 @@ class Auth:
                 self._set_password(name, password)
                 if name != actor:
                     self._drop_sessions(name)
+            if session_ttl is not None:
+                self.users[name]['session_ttl'] = session_ttl
+                self._save_users()
+                ttl, now = user_ttl(self.users[name]), time.time()
+                for sv in self.sessions.values():
+                    if sv['user'] == name and not sv.get('fixed'):
+                        sv['ttl'], sv['exp'] = ttl, now + ttl
+                self._save_sessions()
 
     def delete_user(self, actor, name):
         with self.lock:

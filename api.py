@@ -743,7 +743,7 @@ def q1(q, key, default, cast=str):
 
 
 def host_obj(ip):
-    return {'ip': ip, 'name': NAMES.get(ip), 'private': is_private(ip), 'net': common.network_of(ip)}
+    return {'ip': ip, 'name': NAMES.get(ip), 'private': is_private(ip), 'net': common.network_of(ip), 'note': common.load_host_notes().get(ip, '')}
 
 
 def exporters_cfg(raw=False):
@@ -771,6 +771,89 @@ def listen_info():
         netflow = None
     out = {'netflow': netflow, 'web': {'port': PORT, 'listen': live(WEB_LISTEN)}}
     _listen_cache[:] = [time.time(), out]
+    return out
+
+
+# (2.12.7, forum #84) the server's state on one card (Settings → General) and the reason of the banner a page shows
+# when something below it stops: the database, the collector, the disk. Nothing secret; any signed-in user.
+WEB_STARTED = time.time()
+STATUS_DISK_WARN = 90           # % used of the disk with the data
+
+
+def _unit_state(name):
+    """systemd's view of a unit (works unprivileged); None where there is no systemd (tests, a laptop)."""
+    import subprocess
+    try:
+        out = subprocess.run(['systemctl', 'show', '-p', 'ActiveState,SubState,ActiveEnterTimestampMonotonic,NRestarts,StatusText', name],
+                             capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    kv = dict(x.split('=', 1) for x in out.splitlines() if '=' in x)
+    if not kv.get('ActiveState'):
+        return None
+    since = None
+    try:
+        with open('/proc/uptime') as f:
+            up = float(f.read().split()[0])
+        mono = int(kv.get('ActiveEnterTimestampMonotonic') or 0) / 1e6
+        since = int(time.time() - (up - mono)) if mono else None
+    except (OSError, ValueError):
+        pass
+    return {'active': kv['ActiveState'] == 'active', 'state': f"{kv['ActiveState']}/{kv.get('SubState', '')}", 'since': since,
+            'restarts': int(kv.get('NRestarts') or 0), 'status': kv.get('StatusText', '')}
+
+
+def _host_state():
+    out = {'cpus': os.cpu_count() or 1}
+    try:
+        out['load'] = round(os.getloadavg()[0], 2)
+    except OSError:
+        pass
+    try:
+        with open('/proc/meminfo') as f:
+            mi = {ln.split(':')[0]: int(ln.split()[1]) * 1024 for ln in f if ln.split(':')[0] in ('MemTotal', 'MemAvailable')}
+        out['mem_total'], out['mem_free'] = mi.get('MemTotal'), mi.get('MemAvailable')
+        with open('/proc/uptime') as f:
+            out['up_since'] = int(time.time() - float(f.read().split()[0]))
+    except (OSError, ValueError, IndexError):
+        pass
+    return out
+
+
+def api_status(q):
+    """{web, clickhouse, collector, host, backup, problems}: `problems` = keys of what is wrong now
+    (clickhouse / collector / no_data / disk), the banner says the first of them."""
+    out, problems, now = {'web': {'version': VERSION, 'build': common.BUILD, 'since': int(WEB_STARTED)}}, [], time.time()
+    t = time.time()
+    try:
+        r = ch("SELECT version() AS v, uptime() AS up, (SELECT toUnixTimestamp(max(ts)) FROM exporter_stats WHERE ts > now() - INTERVAL 1 DAY) AS last", fmt='JSON', timeout=5)[0]
+        disks = ch("SELECT name, free_space AS free, total_space AS total FROM system.disks", fmt='JSON', timeout=5)
+        d = max(disks, key=lambda x: int(x['total'])) if disks else None
+        out['clickhouse'] = {'ok': True, 'ms': round((time.time() - t) * 1000), 'version': r['v'], 'since': int(now - int(r['up'])),
+                             'disk_free': int(d['free']) if d else None, 'disk_total': int(d['total']) if d else None}
+        last = int(r['last'] or 0)
+        out['last_record'] = last or None
+        if d and int(d['total']) and 100 * (1 - int(d['free']) / int(d['total'])) >= STATUS_DISK_WARN:
+            problems.append('disk')
+    except (CHError, OSError, KeyError, IndexError, ValueError, TypeError) as e:
+        out['clickhouse'] = {'ok': False, 'error': str(e)[:200]}
+        out['last_record'], last = None, 0
+        problems.append('clickhouse')
+    col = _unit_state('flowsphera-collector')
+    out['collector'] = col
+    if col is not None and not col['active']:
+        problems.append('collector')
+    elif out['clickhouse'].get('ok') and exporters_cfg(raw=True) and (not last or now - last > 600):
+        problems.append('no_data')        # devices are set up, nothing arrived for 10 minutes
+    out['host'] = _host_state()
+    try:
+        with open(os.path.join(STATE_DIR, 'backup_status.json')) as f:
+            b = json.load(f).get('last') or {}
+        out['backup'] = {'t': b.get('t'), 'ok': bool(b.get('ok'))} if b.get('t') else None
+    except (OSError, ValueError, AttributeError):
+        out['backup'] = None
+    out['problems'] = problems
+    out['now'] = int(now)
     return out
 
 
@@ -2875,9 +2958,9 @@ def post_events_exceptions(body):
 
 
 def api_host_names(q):
-    """(1.8.4) The names of inside hosts set by people: {items: [{ip, name}]}."""
-    names = common.load_host_names()
-    return {'items': [{'ip': ip, 'name': n} for ip, n in sorted(names.items(), key=lambda x: _ip_key(x[0]))]}
+    """(1.8.4) The names of inside hosts set by people: {items: [{ip, name}]}; (2.12.7) + `note` when it has a comment."""
+    names, notes = common.load_host_names(), common.load_host_notes()
+    return {'items': [{'ip': ip, 'name': n, **({'note': notes[ip]} if notes.get(ip) else {})} for ip, n in sorted(names.items(), key=lambda x: _ip_key(x[0]))]}
 
 
 def _ip_key(ip):
@@ -2889,11 +2972,12 @@ def _ip_key(ip):
 
 
 def post_host_names(body):
-    """The whole table: [{ip, name}] -> STATE_DIR/hosts.json (over /etc hosts.json; one removed there = null)."""
+    """The whole table: [{ip, name, note?}] -> STATE_DIR/hosts.json (over /etc hosts.json; one removed there = null);
+    (2.12.7, GitHub #19) the comments -> STATE_DIR/host_notes.json (a host without a name keeps no comment)."""
     items = body.get('items')
     if not isinstance(items, list):
         raise BadRequest('items')
-    out = {}
+    out, notes = {}, {}
     for it in items:
         if not isinstance(it, dict):
             raise BadRequest('items')
@@ -2907,6 +2991,13 @@ def post_host_names(body):
         if len(name) > 64:
             raise BadRequest(tr('host name: at most 64 characters: {name}', name=name[:64] + '…'))
         out[ip] = name
+        note = ' '.join(str(it.get('note') or '').split())
+        if len(note) > common.HOST_NOTE_MAX:
+            raise BadRequest(tr('host comment: at most {n} characters: {ip}', n=common.HOST_NOTE_MAX, ip=ip))
+        if note:
+            notes[ip] = note
+        else:
+            notes.pop(ip, None)
     if len(out) > 5000:
         raise BadRequest(tr('at most 5000 host names'))
     base = {str(k): v for k, v in (load_json('hosts.json', {}) or {}).items() if v}
@@ -2916,6 +3007,10 @@ def post_host_names(body):
     with open(tmp, 'w') as f:
         json.dump(ui, f, ensure_ascii=False, indent=1)
     os.replace(tmp, common.UI_HOSTS)
+    tmp = common.UI_HOST_NOTES + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(notes, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, common.UI_HOST_NOTES)
     NAMES.reload()
     return api_host_names({})
 
@@ -3144,7 +3239,10 @@ def post_names_add(table, body):
                 it = {**it, 'proto': str(it.get('proto') or 'tcp').lower()}
             k = key(it)
             if k in at:
-                changed += cur[at[k]].get('name') != ' '.join(str(it.get('name', '')).split())
+                if table == 'hosts' and 'note' not in it and cur[at[k]].get('note'):     # (2.12.7) a row without a comment keeps the old one
+                    it = {**it, 'note': cur[at[k]]['note']}
+                changed += cur[at[k]].get('name') != ' '.join(str(it.get('name', '')).split()) or \
+                    ' '.join(str(cur[at[k]].get('note') or '').split()) != ' '.join(str(it.get('note') or '').split())
                 cur[at[k]] = it
             else:
                 at[k] = len(cur)
@@ -3567,7 +3665,7 @@ class Cache:
 
 
 CACHE = Cache()
-ROUTES = {'/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
+ROUTES = {'/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
           '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
           '/api/alerts': api_alerts, '/api/ifload': api_ifload, '/api/ingest': api_ingest, '/api/apps': api_apps,
           '/api/capacity': api_capacity, '/api/capacity/iface': api_capacity_iface, '/api/usage': api_usage, '/api/qos': api_qos, '/api/conversations': api_conversations}
@@ -3642,8 +3740,11 @@ class H(BaseHTTPRequestHandler):
     def who(self):
         """(user, role, api token or None) of the request: a browser session, else `Authorization: Bearer ftapi_…`
         (1.11.0: a 'write' token acts as an administrator, a 'read' one as a viewer). AuthError for a wrong token."""
-        user = AUTH.session_user(self.token())
+        renewed = []
+        user = AUTH.session_user(self.token(), renewed)
         if user:
+            if renewed:                   # (2.12.7, forum #118) the cookie follows the renewed session
+                self.set_cookie(self.token(), renewed[0])
             return user, AUTH.users[user]['role'], None
         h = self.headers.get('Authorization') or ''
         if h[:7].lower() == 'bearer ' and h[7:].strip():
@@ -3834,7 +3935,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == '/api/login':
                 token = AUTH.login(body.get('username'), body.get('password'), self.client_ip(), body.get('method') or 'local')
-                self.set_cookie(token, 7 * 86400)
+                self.set_cookie(token, AUTH.session_ttl(token))      # (2.12.7) the user's own sign-out time
                 return self.json(200, AUTH.public(AUTH.session_user(token)))      # a directory user: the directory's name
             user, role, api = self.who()
             tok = self.token()
@@ -3855,8 +3956,8 @@ class H(BaseHTTPRequestHandler):
                 AUTH.change_own_password(user, body.get('current'), body.get('new'), tok, self.client_ip())
                 return self.json(200, AUTH.public(user))
             admin_routes = {
-                '/api/users': lambda: AUTH.create_user(body.get('name'), body.get('role'), body.get('password')),
-                '/api/users/update': lambda: AUTH.update_user(user, body.get('name'), body.get('role'), body.get('password')),
+                '/api/users': lambda: AUTH.create_user(body.get('name'), body.get('role'), body.get('password'), body.get('session_ttl')),
+                '/api/users/update': lambda: AUTH.update_user(user, body.get('name'), body.get('role'), body.get('password'), body.get('session_ttl')),
                 '/api/users/delete': lambda: AUTH.delete_user(user, body.get('name')),
                 '/api/tokens': lambda: post_token_create(body, user),
                 '/api/ldap': lambda: post_ldap(body),
