@@ -4,6 +4,37 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.12.7 — 2026-11-29
+
+### Added
+- **Saved filters** (forum request): save the filters in use under a name and pick them again from the empty search box,
+  above the recent ones — one click puts the whole set in place. They are kept with your account, so they are the same
+  in every browser; *Manage saved filters…* deletes the ones you no longer need.
+- **Each user's own sign-out time** (forum request) in *Settings → Users*: after 1 hour, 8 hours, a day, 7 days (as
+  before), 30 or 90 days without use — or **never**, for the account of a NOC or wall screen. Directory (LDAP) users
+  keep signing in again every 12 hours, when their groups are checked.
+- **Server state** in *Settings → General*: the web interface, the database (with its answer time), the collector, the
+  last record, the disk with the data, memory and load, the last backup. When the server, the database or the
+  collector stops, a page shows **one line at the top** instead of an error in every panel, and draws itself again
+  once they answer. For scripts: `GET /api/status`.
+- **ntfy** among the webhook formats (forum request): a readable message with a title, the event's priority and a link
+  to the Events page, instead of raw JSON. Give the topic address, e.g. `https://ntfy.sh/your-topic`.
+- **A comment for a named host** (GitHub request) in *Settings → Flow configuration → Host names* — a MAC address, the
+  model, where it stands: shown on the host card under the address, and the CSV's third column.
+
+### Fixed
+- **A wall screen was signed out after 7 days** (forum report). The server renewed the session while the screen was
+  open, but the browser kept the sign-in cookie only for 7 days from the sign-in. The cookie is now renewed with the
+  session.
+- **Capacity → Trend and forecast**: with a day or two of history the same date was printed several times on one spot,
+  and today's point sat past the right edge. Each day now has its own label, and the chart ends with today.
+- Under **Internet**, traffic that crossed a WAN interface to a private address (a VPN, the provider's own network) was
+  called *Local network*; it is now *Private addresses via WAN*. The service filter stays `service:Local network`.
+- The host card says *download*, *upload* and *flows* in the interface's language; the map legend explains its lines
+  (one per place, coloured by the bigger direction); the collector no longer tells systemd «waiting for ClickHouse»
+  while it runs.
+
+**Upgrade:** *Upgrade now* in *Settings → General → Updates*, or `sudo flowsphera upgrade`. Settings and data are kept.
 ## 2.12.6 — 2026-11-27
 ### New
 - **One click turns a filter into its exclusion.** Every filter chip has a **≠** button: a big item clicked into a filter

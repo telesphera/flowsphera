@@ -32,12 +32,13 @@ JSON over HTTP — with the session cookie of the UI, or with an **API token** (
 | `GET /api/update`, `POST /api/update/config`, `/api/update/check`, `/api/update/run` | (2.11.0) admin: the installed and the published version (`available`, `news`), the 12-hour check on or off `{check}`, check now, and *Upgrade now* `{password}` — handed to the root unit flowsphera-upgrade.path; GET also the upgrade `state` and its `log` |
 | `GET/POST /api/retention` | admin, no API tokens: days kept, the license's most, the choice, sizes; POST `{days, password}` (password when fewer days) |
 | `GET /api/top?dim=net`, `GET /api/series?by=net` | traffic by your named networks |
-| `GET /api/networks`, `GET /api/hosts/names`, `GET /api/ports` | your names of networks, hosts and ports |
+| `GET /api/networks`, `GET /api/hosts/names`, `GET /api/ports` | your names of networks, hosts and ports; (2.12.7) a host row may carry `note`, its comment (≤ 200 characters), kept by `/api/hosts/names/add` when left out |
 | `GET /api/hosts/find?q=&limit=` | (2.5.0) hosts whose name holds `q` (any case): `hosts` [{ip, name, src = `manual` / `device` / `dns`}], names that begin with it first; `limit` 1–50 (default 10) |
 | `GET /api/hosts/dns?q=&offset=&limit=` | (2.12.0) the names reverse DNS gave: `items` [{ip, name, at (unix time of the answer), own (the name set by hand that wins, or empty)}] by address, `total`, `mode` (`off` / `shown` / `background`); `q` = part of the address or the name; `limit` 1–1000 (default 100) |
 | `GET /api/users/find?q=&limit=` | (2.7.1) user names the devices sent (User-ID) in the last 30 days whose name holds `q` (any case): `users` [names], names that begin with it first, then the busiest; `limit` 1–50 (default 10) |
 | `GET /api/backups` | backups, their schedule and the last result |
-| `POST /api/login`, `/api/logout`, `/api/me/password`, `/api/me/prefs` | session, own password, own preferences (e.g. the default Path analysis view; (2.11.0) `overview_panels` = five of services, hosts, countries, asn, conv, recent, trend, comma-separated) |
+| `POST /api/login`, `/api/logout`, `/api/me/password`, `/api/me/prefs` | session, own password, own preferences (e.g. the default Path analysis view; (2.11.0) `overview_panels` = five of services, hosts, countries, asn, conv, recent, trend, comma-separated; (2.12.7) `filter_sets` = up to 20 saved sets [{n: name, f: [{k, v, neg}]}]) |
+| `GET /api/status` | (2.12.7) the server's state for any user: `web`, `clickhouse` {ok, ms, version, disk_free, disk_total}, `collector` {active, state, since, restarts, status} (null without the systemd unit), `last_record`, `host` {cpus, load, mem_total, mem_free, up_since}, `backup` {t, ok}, `problems` = [`clickhouse`, `collector`, `no_data`, `disk`] |
 | `GET/POST /api/users…`, `POST /api/devices/save`, `/api/devices/delete` | admin only |
 
 ## Names a row at a time
