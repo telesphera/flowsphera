@@ -3096,8 +3096,10 @@ def api_sites_summary(q):
     for x in sites_public():
         out.append({**x, **part(x['devices'], common.site_counted(x))})
     inside = {d for x in common.load_sites() for d in x.get('devices') or []}
-    rest = [d['ip'] for d in api_meta({}).get('devices', []) if d['ip'] not in inside]
-    return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step}
+    known = api_meta({}).get('devices', [])
+    rest = [d['ip'] for d in known if d['ip'] not in inside]
+    return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step,
+            'names': {d['ip']: d.get('name') or d['ip'] for d in known}}
 
 
 def api_sites(q):

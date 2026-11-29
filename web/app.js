@@ -3758,7 +3758,7 @@ function vSettings(){
 const REP_ICON = 'M4 2h7l3 3v11H4zM11 2v3h3M6.5 9h5M6.5 12h5';
 const REP_EVERY = () => [['day', T('Daily')], ['week', T('Weekly')], ['month', T('Monthly')]];
 // (2.4.0) every page that has something for a report: in the order of reports.SECTIONS (= the PDF's)
-const REP_SECTIONS = () => ({summary:T('Totals'), chart:T('Traffic over time'), hosts:T('Busiest inside hosts'), outside:T('Outside networks (AS)'),
+const REP_SECTIONS = () => ({summary:T('Totals'), chart:T('Traffic over time'), sites:T('Sites'), hosts:T('Busiest inside hosts'), outside:T('Outside networks (AS)'),
   conversations:T('Conversations'), applications:T('Applications'), services:T('Services'), countries:T('Countries'), ports:T('Ports'),
   networks:T('Your networks'), usage:T('Usage by host'), qos:T('Traffic classes (DSCP)'), interfaces:T('Interfaces'), capacity:T('Link capacity'),
   events:T('Security events'), devices:T('Devices')});

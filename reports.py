@@ -30,12 +30,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, 'report', 'fonts')
 EVERY = ('day', 'week', 'month')
 # (2.4.0) in the order the PDF shows them (the form lists them so too)
-SECTIONS = ('summary', 'chart', 'hosts', 'outside', 'conversations', 'applications', 'services', 'countries', 'ports', 'networks',
+SECTIONS = ('summary', 'chart', 'sites', 'hosts', 'outside', 'conversations', 'applications', 'services', 'countries', 'ports', 'networks',
             'usage', 'qos', 'interfaces', 'capacity', 'events', 'devices')
 NEW_SECTIONS = {'capacity': '1.13.0', 'conversations': '1.18.0', 'applications': '2.4.0', 'ports': '2.4.0', 'usage': '2.4.0',
-                'qos': '2.4.0', 'interfaces': '2.4.0'}      # added to the reports made before, once (`seen` remembers what a report was offered)
+                'qos': '2.4.0', 'interfaces': '2.4.0', 'sites': '2.13.0'}      # added to the reports made before, once (`seen` remembers what a report was offered)
 TRAFFIC = ('internet', 'internal', 'all')
-FILTER_KEYS = ('ip', 'dst', 'net', 'service', 'l7', 'country', 'city', 'port', 'device', 'asn', 'dir', 'proto', 'in_if', 'out_if', 'iface')
+FILTER_KEYS = ('ip', 'dst', 'net', 'service', 'l7', 'country', 'city', 'port', 'site', 'device', 'asn', 'dir', 'proto', 'in_if', 'out_if', 'iface')
 MAX_REPORTS = 20
 CONV_ROWS = 12               # (1.18.0) pairs in the Conversations part (and as many new ones at most)
 APP_ROWS, USER_ROWS = 15, 10  # (2.4.0) applications and users in the Applications part
@@ -276,6 +276,8 @@ def collect(r, t0, t1, call):
     d = {'summary': call('/api/summary', q())}
     if 'chart' in sec or 'summary' in sec:
         d['series'] = call('/api/series', q())
+    if 'sites' in sec:            # (2.13.0) the Sites page: each site's totals (its edge devices), devices on air, events
+        d['sites'] = call('/api/sites/summary', q())
     for name, dim, n in (('hosts', 'int_ip', 15), ('outside', 'asn', 10), ('services', 'service', 10),
                          ('countries', 'country', 10), ('networks', 'net', 15)):
         if name in sec:
@@ -691,6 +693,24 @@ def render(r, data, t0, t1, version='', now=None):
         section(tr('Traffic over time'), d)
 
     tot = max(total_b, 1)
+
+    # ---- (2.13.0) sites
+    site_rows = (data.get('sites') or {}).get('sites') or []
+    if 'sites' in sec and site_rows:
+        body = []
+        for x in site_rows:
+            place = ', '.join(v for v in (x.get('city') or '', country(x['country'], lang) if x.get('country') else '') if v)
+            names = (data.get('sites') or {}).get('names') or {}
+            # the edge devices in bold: Manrope has no ★
+            devs = ', '.join(f"<b>{esc(names.get(ip) or ip)}</b>" if ip in (x.get('edge') or []) else esc(names.get(ip) or ip) for ip in x.get('devices') or [])
+            body.append([Paragraph(esc(x['name']), P), Paragraph(esc(place or '—'), P), Paragraph(devs or '—', P),
+                         f"{x.get('online', 0)}/{len(x.get('devices') or [])}", fmt_b(x.get('down', 0)), fmt_b(x.get('up', 0)),
+                         Paragraph(esc(x.get('top_service') or '—'), P), str(x.get('events') or '—')])
+        section(tr('Sites'), table([tr('Name'), tr('Place'), tr('Devices'), Paragraph(esc(tr('On air')), HD), tr('Downloaded'), tr('Uploaded'),
+                                    Paragraph(esc(tr('Top service')), HD), tr('Events')], body,
+                                   [26 * mm, 26 * mm, W - 26 * mm - 26 * mm - 16 * mm - 20 * mm - 20 * mm - 26 * mm - 14 * mm, 16 * mm, 20 * mm, 20 * mm, 26 * mm, 14 * mm],
+                                   right=(3, 4, 5, 7)),
+                note=tr('A site\'s totals are its edge devices\' records (in bold), or all its devices when none is marked; its events are those of any of its devices. Devices on air: as of the moment the report was made.'))
 
     # ---- inside hosts
     if 'hosts' in sec and data.get('hosts', {}).get('rows'):

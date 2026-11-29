@@ -70,6 +70,10 @@ def fake_call(log=None):
             return {'total': {'pairs': 1234, 'bytes': 9_000_000_000, 'prev_pairs': 1100, 'new_owners': 5, 'new_pairs': 17,
                               'new_bytes': 300_000_000, 'countries': 12, 'top_countries': ['UA']}, 'new_from': t0 - 7 * 86400,
                     'pairs': [pair] * int(q.get('limit', ['12'])[0]), 'new': [pair] * 3}
+        if path == '/api/sites/summary':     # (2.13.0) the Sites page
+            return {'sites': [{'name': 'Kyiv office', 'city': 'Kyiv', 'country': 'UA', 'devices': ['192.0.2.1', '192.0.2.2'], 'edge': ['192.0.2.1'],
+                               'up': 100_000_000, 'down': 900_000_000, 'online': 2, 'top_service': 'Example', 'events': 3}],
+                    'names': {'192.0.2.1': 'fw', '192.0.2.2': 'core'}, 'unassigned': None, 'step': 3600}
         if path == '/api/devices':
             return {'devices': [{'ip': '192.0.2.1', 'name': 'fw', 'proto': 'IPFIX', 'rps': 12.5, 'loss_pct': 0, 'last': ts(2026, 10, 20), 'configured': True,
                                  'aliases': ['192.0.2.9']}], 'ignored': ['198.51.100.200']}
@@ -412,8 +416,8 @@ class NewSections(unittest.TestCase):
                 js.dump({'reports': [{'id': 'a1', 'name': 'Old', 'sections': old}]}, f)
             r = reports.load()[0]
             # (1.18.0) Conversations came later still: an old report gets both, once
-            # (2.4.0) and the parts of the pages that had none: Applications, Ports, Usage, QoS, Interfaces
-            self.assertEqual(r['sections'], ['summary', 'hosts', 'conversations', 'applications', 'ports', 'usage', 'qos', 'interfaces',
+            # (2.4.0) and the parts of the pages that had none: Applications, Ports, Usage, QoS, Interfaces; (2.13.0) Sites
+            self.assertEqual(r['sections'], ['summary', 'sites', 'hosts', 'conversations', 'applications', 'ports', 'usage', 'qos', 'interfaces',
                                              'capacity', 'events', 'devices'])
             r['sections'] = old                                  # the user switches it off again and saves
             with open(reports.CONFIG, 'w') as f:
