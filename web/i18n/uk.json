@@ -2370,5 +2370,6 @@
  "load {l} on {n} CPU": "навантаження {l} на {n} CPU",
  "done": "виконано",
  "receiving flows": "приймає потоки",
- "waiting for ClickHouse": "чекає на ClickHouse"
+ "waiting for ClickHouse": "чекає на ClickHouse",
+ "flows": "потоки"
 }

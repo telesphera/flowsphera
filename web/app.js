@@ -5298,7 +5298,7 @@ async function openHost(ip){
   let d; try { d = await api('host', {ip}); } catch (e) { root.querySelector('.drawer').innerHTML = errBox(e); return; }
   const s = d.summary;
   root.querySelector('.drawer').innerHTML = `<header><div><h3>${esc(d.host.name || ip)}</h3><div class="ipl" style="color:var(--ink2)">${esc(ip)} · ${d.host.private ? T('inside address') : T('public address')}${d.host.net ? ` · ${T('network')} <b>${esc(d.host.net)}</b>` : ''}</div>${d.host.note ? `<div class="hostnote">${esc(d.host.note)}</div>` : ''}</div><button class="btn x" id="dx">${T('Close')}</button></header>
-    <div class="dk"><div><span>↓ download</span><b class="d">${fmtB(s.down)}</b></div><div><span>↑ upload</span><b class="u">${fmtB(s.up)}</b></div><div><span>flows</span><b>${fmtN(s.flows)}</b></div></div>
+    <div class="dk"><div><span>↓ ${T('download')}</span><b class="d">${fmtB(s.down)}</b></div><div><span>↑ ${T('upload')}</span><b class="u">${fmtB(s.up)}</b></div><div><span>${T('flows')}</span><b>${fmtN(s.flows)}</b></div></div>
     <div><h4>${T('Traffic')} · ${rangeLabel()}</h4><div class="chart short" id="cHost"></div></div>
     <div><h4>${T('Services')}</h4><div class="tagrow">${d.services.rows.map(g => `<span class="tag">${esc(dv(g.k))} · ${fmtB(tot(g))}</span>`).join('') || '—'}</div></div>
     <div><h4>${T('Protocols')}</h4><div class="tagrow">${d.ports.rows.map(g => `<span class="tag mono">${esc(dv(g.k))} · ${fmtB(tot(g))}</span>`).join('') || '—'}</div></div>
