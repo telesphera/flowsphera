@@ -2368,5 +2368,7 @@
  "Memory": "Пам'ять",
  "{p}% used of {total}": "зайнято {p}% з {total}",
  "load {l} on {n} CPU": "навантаження {l} на {n} CPU",
- "done": "виконано"
+ "done": "виконано",
+ "receiving flows": "приймає потоки",
+ "waiting for ClickHouse": "чекає на ClickHouse"
 }

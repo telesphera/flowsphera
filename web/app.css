@@ -1044,3 +1044,4 @@ html.kiosk .updpill{display:none}
 .sdot.warn{background:#FFB84D;box-shadow:0 0 8px rgba(255,184,77,.6)}
 .sdot.crit{background:#FF4D6D;box-shadow:0 0 8px rgba(255,77,109,.6)}
 .sdot.off{background:rgba(160,180,220,.35)}
+.fsrow code span,.fsrow-cur code span{white-space:nowrap}

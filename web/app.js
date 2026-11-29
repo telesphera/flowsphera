@@ -114,11 +114,11 @@ function openSets(){
   const cur = state.filters.map(f => ({k:f.k, v:String(f.v), neg:!!f.neg}));
   const md = openModal(T('Saved filters'), T('your own sets of filters, one click away in the search box'), `<form class="form" id="fsForm" novalidate style="padding:4px 2px">
     ${cur.length ? `<label>${T('Save the filters in use as')}<input id="fsName" maxlength="40" autocomplete="off" placeholder="${T('e.g. Office without backups')}"></label>
-      <p class="note" style="margin:0"><code>${esc(setLabel({f:cur}))}</code></p>
+      <p class="note fsrow-cur" style="margin:0"><code>${setLabel({f:cur}).split(' ').map(x => `<span>${esc(x)}</span>`).join(' ')}</code></p>
       <div><button class="btn primary" type="submit">${T('Save')}</button></div>` : `<p class="note" style="margin:0">${T('Put filters in place first: then they can be saved here under a name.')}</p>`}
     <p class="err" id="fsErr" hidden></p><div id="fsList"></div></form>`);
   const draw = () => { const box = document.getElementById('fsList'); if (!box) return; const l = savedSets();
-    box.innerHTML = l.length ? `<h4 style="margin:6px 0">${T('Saved')}</h4>` + l.map((st, i) => `<div class="fsrow"><b>${esc(st.n)}</b><code>${esc(setLabel(st))}</code><button type="button" class="btn tiny" data-fsuse="${i}">${T('Apply')}</button><button type="button" class="btn tiny" data-fsdel="${i}">${T('Delete')}</button></div>`).join('') : ''; };
+    box.innerHTML = l.length ? `<h4 style="margin:6px 0">${T('Saved')}</h4>` + l.map((st, i) => `<div class="fsrow"><b>${esc(st.n)}</b><code>${setLabel(st).split(' ').map(x => `<span>${esc(x)}</span>`).join(' ')}</code><button type="button" class="btn tiny" data-fsuse="${i}">${T('Apply')}</button><button type="button" class="btn tiny" data-fsdel="${i}">${T('Delete')}</button></div>`).join('') : ''; };
   draw();
   md.root.querySelector('#fsList').addEventListener('click', async e => { const u = e.target.closest('[data-fsuse]'), d = e.target.closest('[data-fsdel]');
     if (u) { const st = savedSets()[+u.dataset.fsuse]; md.close(); if (st) useSet(st); return; }
@@ -1587,7 +1587,7 @@ function capChart(x, d){
   // (2.12.7, forum #126) a short history (a day or two) labels each day once, under its middle: the even split put the same date 3× on one spot
   const nDays = Math.round(Math.max(86400, t1 - t0) / 86400);
   if (nDays <= 7) for (let i = 0; i < nDays; i++) { const t = t0 + i * 86400 + 43200; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="middle">${esc(dMon(t))}</text>`; }
-  else { const nT = Math.min(6, Math.max(2, Math.round(nDays / 7))); for (let i = 0; i <= nT; i++) { const t = t0 + (t1 - t0) * i / nT; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="${i === 0 ? 'start' : i === nT ? 'end' : 'middle'}">${esc(dMon(t))}</text>`; } }
+  else { const nT = Math.min(6, Math.max(2, Math.round(nDays / 7))); for (let i = 0; i <= nT; i++) { const t = t0 + (t1 - t0) * i / nT; g += `<text x="${X(t).toFixed(1)}" y="${H - 8}" class="caxis" text-anchor="${i === 0 ? 'start' : i === nT ? 'end' : 'middle'}">${esc(dMon(Math.min(t, t1 - 43200)))}</text>`; } }
   if (t1 > today + 86400) g += `<rect x="${X(today + 86400).toFixed(1)}" y="${Tp}" width="${(X(t1) - X(today + 86400)).toFixed(1)}" height="${H - Tp - B}" class="cfuture"/><text x="${(X(today + 86400) + 6).toFixed(1)}" y="${Tp + 14}" class="caxis">${T('forecast')}</text>`;
   if (cap) g += `<line x1="${L}" x2="${W - R}" y1="${Y(cap).toFixed(1)}" y2="${Y(cap).toFixed(1)}" class="ccap"/><text x="${L + 6}" y="${(Y(cap) - 6).toFixed(1)}" class="caxis ccapt">${T('capacity')} ${esc(fmtR(cap))}</text>`
     + `<line x1="${L}" x2="${W - R}" y1="${Y(cap * CAP.full_pct / 100).toFixed(1)}" y2="${Y(cap * CAP.full_pct / 100).toFixed(1)}" class="cfull"/><text x="${L + 6}" y="${(Y(cap * CAP.full_pct / 100) - 6).toFixed(1)}" class="caxis cfullt">${CAP.full_pct}%</text>`;
@@ -5968,7 +5968,7 @@ function srvCard(el, st){
   const rows = [
     [dot('ok'), T('Web interface'), `FlowSphera ${esc(st.web.version)}`, T('started {t}', {t:agoT(st.web.since)})],
     [dot(c.ok ? 'ok' : 'crit'), T('Database (ClickHouse)'), c.ok ? `${esc(c.version)} · ${T('answers in {n} ms', {n:c.ms})}` : `<span class="err">${esc(c.error || T('does not answer'))}</span>`, c.ok ? T('started {t}', {t:agoT(c.since)}) : ''],
-    [dot(!col ? 'off' : col.active ? (st.problems.includes('no_data') ? 'warn' : 'ok') : 'crit'), T('Collector'), !col ? T('no systemd here') : col.active ? esc(col.status || col.state) : `<span class="err">${esc(col.state)}</span>`,
+    [dot(!col ? 'off' : col.active ? (st.problems.includes('no_data') ? 'warn' : 'ok') : 'crit'), T('Collector'), !col ? T('no systemd here') : col.active ? esc(({'receiving flows':T('receiving flows'), 'waiting for ClickHouse':T('waiting for ClickHouse')})[col.status] || col.status || col.state) : `<span class="err">${esc(col.state)}</span>`,
       col ? [col.since ? T('started {t}', {t:agoT(col.since)}) : '', col.restarts ? Tn(col.restarts, 'restarted {n} time', 'restarted {n} times') : ''].filter(Boolean).join(' · ') : ''],
     [dot(!st.last_record ? 'warn' : st.now - st.last_record > 600 ? 'warn' : 'ok'), T('Last record'), st.last_record ? agoT(st.last_record) : T('none in the last 24 hours'), ''],
     [dot(diskP == null ? 'off' : diskP >= 90 ? 'crit' : diskP >= 80 ? 'warn' : 'ok'), T('Disk with the data'), diskP == null ? '—' : T('{p}% used · {free} free of {total}', {p:diskP, free:fmtB(c.disk_free), total:fmtB(c.disk_total)}), ''],
