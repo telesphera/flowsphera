@@ -1045,3 +1045,10 @@ html.kiosk .updpill{display:none}
 .sdot.crit{background:#FF4D6D;box-shadow:0 0 8px rgba(255,77,109,.6)}
 .sdot.off{background:rgba(160,180,220,.35)}
 .fsrow code span,.fsrow-cur code span{white-space:nowrap}
+/* (2.13.0) sites */
+.siteoffer{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 12px;margin:0 0 10px;border-radius:10px;background:rgba(47,123,255,.10);border:1px solid rgba(47,123,255,.35)}
+.tag.edge{border-color:rgba(255,184,77,.55);color:#FFD08A}
+.stdevs{display:grid;gap:4px;max-height:280px;overflow:auto;padding-right:4px}
+.stdev{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid rgba(110,160,255,.1)}
+.stdev.off{opacity:.55}
+.stdev .edgechk{white-space:nowrap}

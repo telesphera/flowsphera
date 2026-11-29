@@ -4713,8 +4713,10 @@ function vLicense(){
 function vDevices(){
   const v = document.getElementById('setBody'); state.ifEdit = null;
   v.innerHTML = `<div class="grid"><section class="glass panel s12">${ph('dev', T('Exporter devices'), T('NetFlow v5/v9 and IPFIX from any vendor · statistics for 15 min'), isAdmin() ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="devExp">${T('Export')}</button><button class="btn" id="devImp">${T('Import…')}</button><input type="file" id="devFile" accept=".json,application/json" hidden><button class="btn primary" id="addDev">${T('+ Connect a device')}</button></span>` : `<span class="nat">${T('an administrator can add devices')}</span>`)}<div id="dBox" class="loading"></div></section>
+    <section class="glass panel s12" id="siteSec">${ph('globe', T('Sites'), T('devices of one place together: a filter, a page of their own, a place on the map'), isAdmin() ? `<button class="btn primary" id="addSite">${T('+ New site')}</button>` : '')}<div id="siteBox"></div></section>
     <section class="glass panel s12">${ph('ip', T('Interfaces'), T('indexes the collector saw in 24 h · the WAN role defines what is upload and download'))}<div id="ifBox" class="loading"></div></section>
 </div>`;
+  sitesPanel();
   if (isAdmin()) { document.getElementById('addDev').onclick = () => openDevice(null);
     // (2.4.0, issue #4) every device described here as a JSON file, and back: to another server or edited by hand
     document.getElementById('devExp').onclick = async () => { try { const d = await api('devices/export');
@@ -4923,6 +4925,55 @@ const formErr = (id, msg) => { const el = document.getElementById(id); if (el) {
 const placeFold = s => (s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/-/g, ' ').split(/\s+/).filter(Boolean).join(' ');
 const placeAsk = (cc, q, limit) => fetch(`api/geo/places?country=${encodeURIComponent(cc)}&q=${encodeURIComponent(q)}&limit=${limit}`)
   .then(r => r.ok ? r.json() : {places:[], ready:false}).catch(() => ({places:[], ready:false}));
+// (2.13.0) Settings → Devices → Sites: the list, the offer for devices of one city, the site dialog
+const metaReload = async () => { try { META = await fetch('api/meta').then(x => x.json()); } catch (e) {} };
+const devLabel = ip => { const d = META.devices.find(x => x.ip === ip); return d ? d.name : ip; };
+function sitesPanel(){
+  const box = document.getElementById('siteBox'); if (!box) return;
+  const sites = META.sites || [], inSite = new Set(sites.flatMap(x => x.devices));
+  // devices of one city (City + Country) in no site yet: one click opens a site for them
+  const groups = {}; META.devices.filter(d => !inSite.has(d.ip) && d.city && d.country).forEach(d => (groups[`${d.city}|${d.country}`] ||= []).push(d));
+  const offers = Object.entries(groups).filter(([, ds]) => ds.length > 1);
+  const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.lat != null ? `${(+x.lat).toFixed(2)}, ${(+x.lon).toFixed(2)}` : `<span class="nat">${T('not on the map')}</span>`;
+  box.innerHTML = (offers.length && isAdmin() ? offers.map(([k, ds], i) => `<div class="siteoffer"><span>${T('{names} stand in {city}: one site for them?', {names:esc(ds.map(d => d.name).join(', ')), city:esc(ds[0].city)})}</span><button class="btn tiny" data-offer="${i}">${T('Make a site')}</button></div>`).join('') : '')
+    + (sites.length ? `<div class="tw"><table><thead><tr><th>${T('Site')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th></th></tr></thead><tbody>${sites.map((x, i) => `<tr><td><b>${esc(x.name)}</b></td><td>${place(x)}</td>
+        <td>${x.devices.map(ip => `<span class="tag${x.edge.includes(ip) ? ' edge' : ''}" title="${x.edge.includes(ip) ? T('edge device: its records make the site\'s totals') : ''}">${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}</span>`).join(' ') || '—'}</td>
+        <td>${isAdmin() ? `<button class="btn tiny" data-site="${i}">${T('Edit')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">${T('No sites yet.')} ${T('A site puts the devices of one place together — a branch, a data center, a client: pick it at the top like a device.')}</div>`);
+  box.querySelectorAll('[data-site]').forEach(b => b.onclick = () => openSite(sites[+b.dataset.site]));
+  box.querySelectorAll('[data-offer]').forEach(b => b.onclick = () => { const ds = offers[+b.dataset.offer][1]; openSite(null, {name:ds[0].city, city:ds[0].city, country:ds[0].country, devices:ds.map(d => d.ip), edge:[]}); });
+  const add = document.getElementById('addSite'); if (add) add.onclick = () => openSite(null);
+}
+function openSite(site, pre){
+  const x = site || pre || {name:'', city:'', country:'', devices:[], edge:[]}, editing = !!site;
+  const others = new Map((META.sites || []).filter(y => y !== site).flatMap(y => y.devices.map(ip => [ip, y.name])));
+  const m = openModal(editing ? T('Site {name}', {name:x.name}) : T('New site'), T('its devices are one filter, one card on the Sites page, one place on the map'), `<form class="form" id="stForm" novalidate>
+    <label>${T('Name')}<input id="stName" maxlength="40" value="${esc(x.name)}" placeholder="${T('Kyiv office')}" autocomplete="off"></label>
+    <div class="two"><label>${T('City')}<input id="fCity" value="${esc(x.city || '')}" placeholder="Kyiv"></label><label>${T('Country code')}<input id="fCc" value="${esc(x.country || '')}" maxlength="2" placeholder="UA"></label></div>
+    <div class="two"><label>${T('Latitude')}<input id="fLat" value="${site && site.geo_src === 'manual' ? x.lat : ''}" placeholder="50.45"></label><label>${T('Longitude')}<input id="fLon" value="${site && site.geo_src === 'manual' ? x.lon : ''}" placeholder="30.52"></label></div>
+    <p class="nat" id="fSite" role="status"></p>
+    <h4 style="margin:4px 0 0">${T('Devices')}</h4>
+    <p class="note" style="margin:0">${T('★ Edge: the device whose records make the site\'s totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.')}</p>
+    <div class="stdevs">${META.devices.map(d => { const o = others.get(d.ip), on = x.devices.includes(d.ip);
+      return `<div class="stdev${o ? ' off' : ''}"><label class="chk"><input type="checkbox" data-dev="${esc(d.ip)}"${on ? ' checked' : ''}${o ? ' disabled' : ''}>${esc(d.name)} <span class="nat mono">${esc(d.ip)}</span></label>
+        ${o ? `<span class="nat">${T('in {site}', {site:esc(o)})}</span>` : `<label class="chk edgechk"><input type="checkbox" data-edge="${esc(d.ip)}"${x.edge.includes(d.ip) ? ' checked' : ''}${on ? '' : ' disabled'}>★ ${T('edge')}</label>`}</div>`; }).join('') || `<p class="nat">${T('No devices yet.')}</p>`}</div>
+    <p class="err" id="stErr" hidden></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Create')}</button>${editing ? `<button class="btn" type="button" id="stDel">${T('Delete site')}</button><span class="nat" id="stDelAsk" hidden>${T('Sure? Its devices stay, only the site goes.')} <button class="btn" type="button" id="stDelYes">${T('Yes, delete')}</button></span>` : ''}</div></form>`);
+  wirePlace(m.root);
+  m.root.querySelectorAll('[data-dev]').forEach(c => c.onchange = () => { const e = m.root.querySelector(`[data-edge="${CSS.escape(c.dataset.dev)}"]`); if (e) { e.disabled = !c.checked; if (!c.checked) e.checked = false; } });
+  const save = async list => { try { await apiPost('sites/save', {sites:list}); await metaReload(); m.close(); render(); } catch (err) { formErr('stErr', err.message); } };
+  const rest = () => (META.sites || []).filter(y => y !== site).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {})}));
+  document.getElementById('stForm').addEventListener('submit', e => { e.preventDefault(); formErr('stErr');
+    const devs = [...m.root.querySelectorAll('[data-dev]:checked')].map(c => c.dataset.dev), edge = [...m.root.querySelectorAll('[data-edge]:checked')].map(c => c.dataset.edge).filter(ip => devs.includes(ip));
+    const me = {...(site ? {id:site.id} : {}), name:document.getElementById('stName').value.trim(), city:document.getElementById('fCity').value.trim(), country:document.getElementById('fCc').value.trim(),
+      lat:document.getElementById('fLat').value.trim(), lon:document.getElementById('fLon').value.trim(), devices:devs, edge};
+    if (!me.name) { formErr('stErr', T('Give the site a name.')); return; }
+    const list = rest(); if (editing) list.splice((META.sites || []).indexOf(site), 0, me); else list.push(me);
+    save(list); });
+  const del = document.getElementById('stDel');
+  if (del) { del.onclick = () => { document.getElementById('stDelAsk').hidden = false; del.hidden = true; };
+    document.getElementById('stDelYes').onclick = () => save(rest()); }
+}
 function wirePlace(root){
   const $ = id => document.getElementById(id), city = $('fCity'), cc = $('fCc'), lat = $('fLat'), lon = $('fLon'), out = $('fSite');
   if (!city || !out) return;
