@@ -72,7 +72,8 @@ OLD_DIRS = (('etc/flowtrack', _C), ('var/lib/flowtrack', _S))      # (2.0) the f
 SKIP_RESTORE = (f'{_C}/env', f'{_C}/clickhouse', f'{_C}/install-lang', f'{_S}/hw.board', f'{_S}/sessions.json',
                 f'{_S}/backup_status.json', f'{_S}/backup_index.json', f'{_S}/backup.request', f'{_S}/backup.lock', f'{_S}/reputation',
                 # (2.11.0) the upgrade from the web interface: a restored request would upgrade by itself
-                f'{_S}/upgrade.request', f'{_S}/upgrade_status.json', f'{_S}/upgrade.log', f'{_S}/update_check.json')
+                f'{_S}/upgrade.request', f'{_S}/upgrade_status.json', f'{_S}/upgrade.log', f'{_S}/update_check.json',
+                f'{_S}/license.chain')     # (2.12.8) an old check-in token would read as a copy of the installation
 LICENSE_FILES = (f'{_S}/license.',)
 
 

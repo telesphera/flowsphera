@@ -178,14 +178,45 @@ def save_lease(text):
     return ftcore.save_lease(text, STATE_DIR)
 
 
+# (2.12.8) The check-in chain: the license server answers every activation and check-in with a new one-time token,
+# kept here and sent with the next one. A copy of this installation (a cloned VM or container: the same machine-id,
+# board and network cards) keeps an old token, so the server sees two copies of one license. Only the token's hash is
+# kept on the server; the file is this installation's alone (0600).
+def _chain_file():
+    return os.path.join(STATE_DIR, 'license.chain')
+
+
+def _chain():
+    try:
+        with open(_chain_file()) as f:
+            return f.read().strip()[:100]
+    except OSError:
+        return ''
+
+
+def _keep_chain(r):
+    t = r.get('chain') if isinstance(r, dict) else None
+    if not isinstance(t, str) or not t or len(t) > 100:
+        return
+    tmp = _chain_file() + '.tmp'
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            f.write(t)
+        os.replace(tmp, _chain_file())
+    except OSError:
+        pass
+
+
 def activate_key(key, eula=None):
     """License key (FTK-…) -> the online license (FTL-…) for this installation; its lease is stored. eula = the
     acceptance record (common.eula_record()): its version, time and user go to the license server with the request."""
-    body = {'key': ' '.join(key.split()), 'request': request_code()}
+    body = {'key': ' '.join(key.split()), 'request': request_code(), 'chain': _chain()}
     if eula:
         body['eula'] = {k: eula.get(k) for k in ('version', 'ts', 'by', 'how')}
     r = _post('/v1/activate', body)
     ftcore.save_lease(r['lease'], STATE_DIR)
+    _keep_chain(r)
     _record(True)
     return r['license']
 
@@ -194,8 +225,9 @@ def checkin(text):
     """Renew the lease of the online license `text` -> a renewed license code when the vendor extended it, else
     None. ServerError(code 'revoked' | 'returned') means the license must be dropped here."""
     try:
-        r = _post('/v1/checkin', {'license': text, 'request': request_code()})
+        r = _post('/v1/checkin', {'license': text, 'request': request_code(), 'chain': _chain()})
         ftcore.save_lease(r['lease'], STATE_DIR)
+        _keep_chain(r)
     except ServerError as ex:
         _record(False, str(ex))
         raise
@@ -207,7 +239,8 @@ def renewal(text):
     """Ask the license server now whether the vendor renewed the license `text` (any license the server issued, online
     or offline) -> the renewed license code, else None. Only on request: an offline license never asks by itself."""
     try:
-        r = _post('/v1/checkin', {'license': text, 'request': request_code()})
+        r = _post('/v1/checkin', {'license': text, 'request': request_code(), 'chain': _chain()})
+        _keep_chain(r)
     except ServerError as ex:
         _record(False, str(ex))
         raise
