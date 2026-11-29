@@ -95,7 +95,8 @@ service asked.
 **On the wall** (2.10.0): open any panel full screen and press **Link for a screen**. The link opens that panel over
 the whole window, without the menu and the filters, and keeps refreshing — start the screen's browser with it in kiosk
 mode (`chromium --kiosk "<link>"`) and the NOC display comes back by itself after a reboot. Add `&spin=0` to keep the
-3D globe still. The sign-in lasts while the screen is on; an account with the role *Viewer* is enough.
+3D globe still. Give the screen an account of its own with the role *Viewer* and set its **sign-out to never**
+(2.12.7): the screen then stays signed in for good.
 
 <p align="center"><img src="docs/media/en/kiosk-map.webp" alt="Kiosk link on a 1920×1080 wall screen: the live map without the menu or the filters" width="100%"></p>
 
@@ -246,6 +247,18 @@ to the name you set yourself. **Make it my name** turns one into your own name i
 
 <p align="center"><img src="docs/media/en/dns-names.webp" alt="Names from DNS: addresses, the names reverse DNS gave them, own names next to them and «Make it my name»" width="80%"></p>
 
+**Saved filters** (2.12.7, forum request): the filters you use again and again, saved under a name — «Office · video»,
+«Servers to the internet», «Without DNS and NTP». The empty search box offers them first, above your recent filters, and
+one click puts the whole set in place. They are kept with your account, so they are the same in every browser. A chip's
+**≠** button turns any filter into its exclusion (2.12.6).
+
+<table>
+<tr>
+<td width="64%" valign="top"><img src="docs/media/en/saved-filters.webp" alt="The empty search box: Saved filters (three named sets with their filters, Manage saved filters…) above Recent filters"></td>
+<td width="36%" valign="top"><img src="docs/media/en/saved-filters-dialog.webp" alt="Saved filters: save the filters in use under a name; the saved sets with Apply and Delete"></td>
+</tr>
+</table>
+
 ### Security events
 
 Port scans, password guessing on SSH / RDP / management ports, floods and DDoS against your usual peak, inside hosts
@@ -311,7 +324,7 @@ and the role comes from the user's groups (nested ones too); LDAPS / STARTTLS, a
 for a user before you switch it on. **API tokens** let scripts and monitoring (Zabbix, Grafana, your own) read
 FlowSphera — or change it, with a token that may — without a password; every host of a network with its upload and
 download for any period comes as JSON or a CSV file for Excel or billing ([how](docs/api.md#export-every-host-of-a-network)). **Webhooks** send new events to Slack,
-Mattermost, Rocket.Chat, Discord or your own system (signed with HMAC), and **syslog** in CEF or JSON feeds Splunk,
+Mattermost, Rocket.Chat, Discord, **ntfy** (2.12.7: straight to your phone, with the event's priority) or your own system (signed with HMAC), and **syslog** in CEF or JSON feeds Splunk,
 QRadar, ArcSight, Microsoft Sentinel, Elastic, Graylog or Wazuh.
 
 <table>
@@ -320,6 +333,24 @@ QRadar, ArcSight, Microsoft Sentinel, Elastic, Graylog or Wazuh.
 <td width="72%" valign="top"><img src="docs/media/en/api-tokens.webp" alt="Settings → API: tokens and examples"></td>
 </tr>
 </table>
+
+**Each user's own sign-out time** (2.12.7): after an hour, 8 hours, a day, 7 days, 30 or 90 days without use — or
+**never**, for the NOC screen's own *Viewer*. The administrator sees every account's choice in the list of users.
+
+<p align="center"><img src="docs/media/en/users-signout.webp" alt="Settings → Users: the column «Signs out when idle» — after 7 days, never (a wall screen), after 8 hours" width="100%"></p>
+
+<p align="center"><img src="docs/media/en/user-signout.webp" alt="A user's dialog: Sign out when idle — never (a wall screen), with what that means" width="50%"></p>
+
+### Server state — what stopped, at once
+
+**Settings → General → Server state** (2.12.7) shows each part of FlowSphera on the server: the web interface, the
+database with its answer time, the collector, the last record, the disk with the data, memory and load, the last
+backup. When the server, the database or the collector stops, every page says so in **one line at the top** instead of
+an error in each panel — and draws itself again by itself once they are back.
+
+<p align="center"><img src="docs/media/en/server-state.webp" alt="Server state: web interface 2.12.7, database answers in 6 ms, collector receiving flows, last record 8 s ago, disk 28 % used, memory, last backup 7 h ago" width="100%"></p>
+
+<p align="center"><img src="docs/media/en/server-banner.webp" alt="One line under the top bar: the database (ClickHouse) does not answer — pages cannot show data now; Server state →" width="100%"></p>
 
 ### Backups — your history is safe
 
@@ -351,6 +382,13 @@ source that sends but is not described can be **ignored**. Port, host and networ
 from Excel in any language — with a preview of what is new, changed or unreadable before anything is saved; an import
 can **replace the whole table**, and **Delete all** empties one in a step. Scripts add and remove names a row at a time
 through the API ([how](docs/api.md#names-a-row-at-a-time)).
+
+**A comment for a host** (2.12.7, GitHub request): next to a host's name, a free note — its MAC address, the model,
+where it stands. It shows on the host card right under the address and goes along in the CSV.
+
+<p align="center"><img src="docs/media/en/host-names.webp" alt="Settings → Flow configuration → Host names: address, name and comment — Synology DS920+ · MAC … · server room, rack 2" width="100%"></p>
+
+<p align="center"><img src="docs/media/en/host-card.webp" alt="The host card of nas: the comment under its address and network" width="70%"></p>
 
 **City and country are enough.** Type the city and the device is on the connection map and the globe: FlowSphera
 offers the places of that country as you type (about 150,000, from the GeoIP data it already has — offline, no online
