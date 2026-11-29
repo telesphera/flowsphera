@@ -4955,16 +4955,16 @@ function openSite(site, pre){
     <h4 style="margin:4px 0 0">${T('Devices')}</h4>
     <p class="note" style="margin:0">${T('★ Edge: the device whose records make the site\'s totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.')}</p>
     <div class="stdevs">${META.devices.map(d => { const o = others.get(d.ip), on = x.devices.includes(d.ip);
-      return `<div class="stdev${o ? ' off' : ''}"><label class="chk"><input type="checkbox" data-dev="${esc(d.ip)}"${on ? ' checked' : ''}${o ? ' disabled' : ''}>${esc(d.name)} <span class="nat mono">${esc(d.ip)}</span></label>
-        ${o ? `<span class="nat">${T('in {site}', {site:esc(o)})}</span>` : `<label class="chk edgechk"><input type="checkbox" data-edge="${esc(d.ip)}"${x.edge.includes(d.ip) ? ' checked' : ''}${on ? '' : ' disabled'}>★ ${T('edge')}</label>`}</div>`; }).join('') || `<p class="nat">${T('No devices yet.')}</p>`}</div>
+      return `<div class="stdev${o ? ' off' : ''}"><label class="chk"><input type="checkbox" data-stdev="${esc(d.ip)}"${on ? ' checked' : ''}${o ? ' disabled' : ''}>${esc(d.name)} <span class="nat mono">${esc(d.ip)}</span></label>
+        ${o ? `<span class="nat">${T('in {site}', {site:esc(o)})}</span>` : `<label class="chk edgechk"><input type="checkbox" data-stedge="${esc(d.ip)}"${x.edge.includes(d.ip) ? ' checked' : ''}${on ? '' : ' disabled'}>★ ${T('edge')}</label>`}</div>`; }).join('') || `<p class="nat">${T('No devices yet.')}</p>`}</div>
     <p class="err" id="stErr" hidden></p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Create')}</button>${editing ? `<button class="btn" type="button" id="stDel">${T('Delete site')}</button><span class="nat" id="stDelAsk" hidden>${T('Sure? Its devices stay, only the site goes.')} <button class="btn" type="button" id="stDelYes">${T('Yes, delete')}</button></span>` : ''}</div></form>`);
   wirePlace(m.root);
-  m.root.querySelectorAll('[data-dev]').forEach(c => c.onchange = () => { const e = m.root.querySelector(`[data-edge="${CSS.escape(c.dataset.dev)}"]`); if (e) { e.disabled = !c.checked; if (!c.checked) e.checked = false; } });
+  m.root.querySelectorAll('[data-stdev]').forEach(c => c.onchange = () => { const e = m.root.querySelector(`[data-stedge="${CSS.escape(c.dataset.stdev)}"]`); if (e) { e.disabled = !c.checked; if (!c.checked) e.checked = false; } });
   const save = async list => { try { await apiPost('sites/save', {sites:list}); await metaReload(); m.close(); render(); } catch (err) { formErr('stErr', err.message); } };
   const rest = () => (META.sites || []).filter(y => y !== site).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {})}));
   document.getElementById('stForm').addEventListener('submit', e => { e.preventDefault(); formErr('stErr');
-    const devs = [...m.root.querySelectorAll('[data-dev]:checked')].map(c => c.dataset.dev), edge = [...m.root.querySelectorAll('[data-edge]:checked')].map(c => c.dataset.edge).filter(ip => devs.includes(ip));
+    const devs = [...m.root.querySelectorAll('[data-stdev]:checked')].map(c => c.dataset.stdev), edge = [...m.root.querySelectorAll('[data-stedge]:checked')].map(c => c.dataset.stedge).filter(ip => devs.includes(ip));
     const me = {...(site ? {id:site.id} : {}), name:document.getElementById('stName').value.trim(), city:document.getElementById('fCity').value.trim(), country:document.getElementById('fCc').value.trim(),
       lat:document.getElementById('fLat').value.trim(), lon:document.getElementById('fLon').value.trim(), devices:devs, edge};
     if (!me.name) { formErr('stErr', T('Give the site a name.')); return; }
