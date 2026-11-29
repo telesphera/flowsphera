@@ -1012,7 +1012,8 @@ class Receiver:
         log(f'listening on UDP {PORT}' + (f' and {self.sflow_port} (sFlow)' if self.sflow_port else '') + f': {where}; {self.n} worker(s); socket buffer {self.rcvbuf // 1024} KiB; '
             f'forwarding to {FORWARD or "nobody"}; exporters allowed: {sorted(ALLOW) or "any"}')
         write_state({'port': PORT, 'sflow_port': self.sflow_port, 'bind': BIND, 'listen': listen, 'workers': self.n, 'started': int(time.time())})
-        sd_notify('READY=1\nSTATUS=receiving flows')    # (1.17.2) systemd (Type=notify) and the installer count us started only from here; (2.12.7) the status no longer stays «waiting for ClickHouse»
+        sd_notify('READY=1')    # (1.17.2) systemd (Type=notify) and the installer count us started only from here
+        sd_notify('STATUS=receiving flows')     # (2.12.7) systemd showed «waiting for ClickHouse» for as long as it ran
         if self.rcvbuf < RCVBUF:
             log(f'NOTE socket buffer capped by net.core.rmem_max; raise it to {RCVBUF} to absorb bursts (install.sh does)')
         stop = False
