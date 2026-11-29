@@ -4,6 +4,16 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.12.8 — 2026-11-29
+
+### Changed
+- **The licence check-in confirms it is one installation.** Every online activation and the daily check-in now carry a
+  one-time token from the license server, kept in `/var/lib/flowsphera/license.chain` and replaced at each check-in.
+  Nothing changes for a licence used as intended; a copy of a licensed installation (a cloned server, VM or container)
+  is visible to the vendor. A settings restore keeps the current token. Offline licences and the Community edition are
+  not affected.
+
+**Upgrade:** *Upgrade now* in *Settings → General → Updates*, or `sudo flowsphera upgrade`. Settings and data are kept.
 ## 2.12.7 — 2026-11-29
 
 ### Added
