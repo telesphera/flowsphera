@@ -102,6 +102,29 @@ class Sites(unittest.TestCase):
         self.assertEqual(r['unassigned']['devices'], ['10.5.0.1'])
         self.assertFalse(any("'Lviv'" in x for x in seen))                    # the site: filter was not applied
 
+    def test_links_between_places(self):
+        """(2.13.0, forum #81) one line per pair of places: traffic summed, the worst state; none inside a place"""
+        from unittest import mock
+        import topology
+        L = lambda a, b, st, n: {'a': a, 'b': b, 'state': st, 'a_out': n, 'a_in': 0, 'b_out': 0, 'b_in': 0}      # noqa: E731
+        topo = {'nodes': {'10.0.0.1': {}, '10.0.0.2': {}, '10.1.0.1': {}, '10.7.0.1': {}, topology.INTERNET: {}},
+                'links': [L('10.0.0.1', '10.0.0.2', 'observed', 50),        # inside Kyiv office: no line
+                          L('10.0.0.1', '10.1.0.1', 'observed', 100),       # Kyiv office - Lviv
+                          L('10.1.0.1', '10.0.0.2', 'gap', 30),             # Lviv - Kyiv office again: summed, worst state
+                          L('10.1.0.1', '10.7.0.1', 'observed', 5),         # Lviv - a device of no site, placed by its own city
+                          L('10.0.0.1', topology.INTERNET, 'observed', 999)]}
+        cfg = {'10.7.0.1': {'name': 'far', 'lat': 46.48, 'lon': 30.72}}
+        with mock.patch.object(api, 'network_topology', lambda q: (topo, cfg, '', {}, False, 86400)), \
+                mock.patch.object(api, 'exporters_cfg', lambda raw=False: cfg), \
+                mock.patch.object(common, 'device_site', lambda c: (c.get('lat'), c.get('lon'), 'manual') if c.get('lat') is not None else
+                                  ((50.45, 30.52, 'city') if c.get('city') == 'Kyiv' else (None, None, None))):
+            r = api.api_sites_links({'range': ['24h']})['links']
+        self.assertEqual(len(r), 2)
+        kl = [x for x in r if {x['a'], x['b']} == {'Kyiv office', 'Lviv'}][0]
+        self.assertEqual((kl['bytes'], kl['state'], kl['links']), (130, 'gap', 2))
+        far = [x for x in r if 'far' in (x['a'], x['b'])][0]
+        self.assertEqual((far['bytes'], far['state']), (5, 'observed'))
+
     def test_meta_and_own_rules_know_sites(self):
         self.assertIn('site', detect.CUSTOM_KEYS)
         js = open(os.path.join(ROOT, 'web', 'app.js')).read()

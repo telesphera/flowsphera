@@ -1065,3 +1065,5 @@ html.kiosk .updpill{display:none}
 .sitecard .sc-v .d{color:var(--down,#27D3F5)}.sitecard .sc-v .u{color:var(--up,#FF9F43)}
 .sitecard .spark{width:100%;height:30px}
 .sitecard .sc-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2)}
+.legend .devlinks{display:inline-flex;align-items:center;gap:6px;opacity:.55;font-size:inherit}
+.legend .devlinks.on{opacity:1}

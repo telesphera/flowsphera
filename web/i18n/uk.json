@@ -2420,5 +2420,9 @@
  "{n} sites": {"one": "{n} сайт", "few": "{n} сайти", "many": "{n} сайтів", "other": "{n} сайту"},
  "{on} of {n} on air": "{on} з {n} на зв'язку",
  "All sites": "Усі сайти",
- "A site's totals are its edge devices' records (in bold), or all its devices when none is marked; its events are those of any of its devices. Devices on air: as of the moment the report was made.": "Підсумки сайту — записи його пристроїв на краю мережі (виділені жирним) або всіх його пристроїв, якщо жоден не позначено; його події — події будь-якого з його пристроїв. Пристрої на зв'язку — на момент створення звіту."
+ "A site's totals are its edge devices' records (in bold), or all its devices when none is marked; its events are those of any of its devices. Devices on air: as of the moment the report was made.": "Підсумки сайту — записи його пристроїв на краю мережі (виділені жирним) або всіх його пристроїв, якщо жоден не позначено; його події — події будь-якого з його пристроїв. Пристрої на зв'язку — на момент створення звіту.",
+ "Lines between the places of your devices, as Path analysis finds them: width = traffic, colour = state": "Лінії між місцями ваших пристроїв, як їх знаходить Аналіз шляху: товщина — трафік, колір — стан",
+ "links of your devices": "зв'язки ваших пристроїв",
+ "Click: open in Path analysis": "Клік: відкрити в Аналізі шляху",
+ "{n} links": {"one": "{n} зв'язок", "few": "{n} зв'язки", "many": "{n} зв'язків", "other": "{n} зв'язку"}
 }

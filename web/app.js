@@ -490,12 +490,16 @@ function createRiver(host, opts){
 }
 
 // ===================== maps =====================
-const siteGeo = ip => { const d = META.devices.find(x => x.ip === ip); return d && d.lat != null ? [d.lon, d.lat] : null; };
+// (2.13.0) a device in a site stands at the site's place (when the site has one), else at its own
+const siteOfDev = ip => (META.sites || []).find(x => x.devices.includes(ip) && x.lat != null);
+const siteGeo = ip => { const st = siteOfDev(ip); if (st) return [st.lon, st.lat]; const d = META.devices.find(x => x.ip === ip); return d && d.lat != null ? [d.lon, d.lat] : null; };
 const siteCity = ip => { const d = META.devices.find(x => x.ip === ip); return d ? (d.city || d.name) : ip; };
 // lines on the globe and the live arcs: the biggest places only (the rows come sorted by volume) — more are neither
 // readable nor drawable on a busy network; (2.12.4, forum #85) the flat map draws a line to every place it marks
 // (≤300 rows), the small ones thin and faint, so a city is never a dot without its line
 const MAP_LINES = 20;
+// (2.13.0) the device-links layer of the Overview map: on unless switched off in this browser
+const devLinksOn = () => { try { return localStorage.getItem('ft-devlinks') !== '0'; } catch (e) { return true; } };
 function flatMap(el, geo, onConn, arcs = !isCustom()){
   if (!echarts.getMap('world')) { el.innerHTML = '<div class="empty">' + T('Failed to load world map outlines') + '</div>'; return; }
   const c = mkChart(el);
@@ -516,7 +520,9 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
       {id:'remotes', data:[...cities.values()].map(g => { const onSite = META.devices.some(d => d.lat != null && Math.abs(d.lat - g.lat) < 0.6 && Math.abs(d.lon - g.lon) < 0.9);
         return {name:g.name, full:`${g.name}, ${ccName(g.cc)}`, city:g.city, cc:g.cc, value:[g.lon, g.lat, g.v], v:g.v, label:onSite ? {show:false} : undefined}; })}]};
   };
-  const sites = META.devices.filter(d => d.lat != null).map(d => ({name:d.city || d.name, full:`${d.city || ''}${d.country ? ', ' + ccName(d.country) : ''} · ${d.name}`, value:[d.lon, d.lat, 1]}));
+  const sites = META.devices.filter(d => siteGeo(d.ip)).map(d => { const st = siteOfDev(d.ip);
+    return st ? {name:st.name, full:`${st.name}${st.city ? ' · ' + st.city : ''}${st.country ? ', ' + ccName(st.country) : ''} · ${d.name}`, value:[st.lon, st.lat, 1]}
+      : {name:d.city || d.name, full:`${d.city || ''}${d.country ? ', ' + ccName(d.country) : ''} · ${d.name}`, value:[d.lon, d.lat, 1]}; });
   const siteLbl = [...new Map(sites.map(x => [`${x.name}|${Math.round(x.value[0] * 2)}|${Math.round(x.value[1] * 2)}`, x])).values()];
   const lbl = (pos, size) => ({show:true, position:pos, distance:7, color:'#F2F6FF', fontFamily:'Manrope', fontWeight:700, fontSize:size, textBorderColor:'rgba(4,10,28,.95)', textBorderWidth:3.5, formatter:'{b}'});
   c.setOption({animation:false, tooltip:{...tipBase(), trigger:'item', formatter:p => p.seriesType === 'lines' ? '' : p.componentType === 'geo' ? esc(p.name) : `${esc(p.data && p.data.full || p.name)}${p.data && p.data.v ? '<br><b>' + fmtB(p.data.v) + '</b>' : ''}${p.seriesId === 'remotes' ? '<br><span style="opacity:.7">' + T('Click: show only this place') + '</span>' : ''}`},
@@ -526,6 +532,10 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
       itemStyle:{areaColor:'rgba(30,56,120,.38)', borderColor:'rgba(110,160,255,.38)', borderWidth:.5}, emphasis:{label:{show:false}, itemStyle:{areaColor:'rgba(47,123,255,.55)'}}},
     series:[
       {id:'agg', type:'lines', coordinateSystem:'geo', silent:true, zlevel:1, lineStyle:{curveness:.28}, data:[]},
+      // (2.13.0, forum #81) the links between your devices' places, as Path analysis finds them
+      {id:'devlinks', type:'lines', coordinateSystem:'geo', zlevel:2, lineStyle:{curveness:.12}, data:[],
+        tooltip:{formatter:pt => { const x = pt.data && pt.data.x; if (!x) return ''; return `<b>${esc(x.a)} ⇄ ${esc(x.b)}</b><br>${fmtB(x.bytes)} · ${esc((LINK_STATE[x.state] || [x.state])[0])}`
+          + `${x.links > 1 ? '<br>' + esc(Tn(x.links, '{n} link', '{n} links')) : ''}<br><span style="opacity:.7">${T('Click: open in Path analysis')}</span>`; }}},
       {id:'live', type:'lines', coordinateSystem:'geo', zlevel:2, silent:true, effect:{show:!reduceMotion, period:2.4, trailLength:0, symbol:'circle', symbolSize:5}, lineStyle:{width:1.4, opacity:.75, curveness:.28}, data:[]},
       {id:'remotes', type:'scatter', coordinateSystem:'geo', zlevel:3, symbolSize:d => 5 + 12 * Math.sqrt(d[2] / rmax), itemStyle:{color:C.ext, shadowBlur:12, shadowColor:C.ext},
         label:lbl('right', 12), labelLayout:{hideOverlap:true}, emphasis:{label:{show:true}}, data:[]},
@@ -550,7 +560,8 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
   const put = o => { c.setOption(o); if (hoverCc) c.dispatchAction({type:'highlight', geoIndex:0, name:hoverCc}); };
   c.setOption(dataOpt(geo));
   // (2.12.0) a city mark is a filter (its tooltip says so); the pointer shows it can be clicked
-  c.on('click', e => { if (e.seriesId === 'remotes' && e.data) placeFilter(e.data.city, e.data.cc);
+  c.on('click', e => { if (e.seriesId === 'devlinks' && e.data && e.data.x) { state.netPov = e.data.x.devices[0][0]; state.view = 'network'; render(); return; }
+    if (e.seriesId === 'remotes' && e.data) placeFilter(e.data.city, e.data.cc);
     else if (e.componentType === 'geo' && ccOf.has(e.name)) placeFilter('', ccOf.get(e.name)); });     // (2.12.4, forum #81) a country
   // pin the top of the map (Greenland) to the top edge of the panel; the default layout centres it vertically.
   // (2.12.5, forum #100) on Overview the land also ends above the strip of top source / destination / service along the
@@ -603,7 +614,15 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
   };
   let lastLen = -1;
   if (arcs && !isCustom()) { poll(); every(4000, poll); every(tickS * 1000, tick); }    // a past period: no live arcs
-  return geo => { if (!c.isDisposed()) put(dataOpt(geo)); };
+  // (2.13.0) the device links: asked with the page's period and traffic, again at most once a minute with the live map
+  let linksAt = 0;
+  const devLinks = async () => { if (!devLinksOn() || Date.now() - linksAt < 60000) return; linksAt = Date.now();
+    let d; try { d = await api('sites/links', {...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)}); } catch (e) { return; }
+    if (c.isDisposed()) return; const big = Math.max(1, ...d.links.map(x => x.bytes));
+    c.setOption({series:[{id:'devlinks', data:d.links.map(x => ({coords:[x.a_ll, x.b_ll], x, lineStyle:{width:x.bytes ? 1.6 + 4.4 * Math.sqrt(x.bytes / big) : 1.2, opacity:.85,
+      color:x.state === 'gap' ? RED : x.state === 'adjacent' || x.state === 'unobserved' ? 'rgba(160,180,220,.6)' : C.int, type:x.state === 'observed' || x.state === 'silent' ? 'solid' : 'dashed'}}))}]}); };
+  devLinks();
+  return geo => { if (!c.isDisposed()) { put(dataOpt(geo)); devLinks(); } };
 }
 const globeStill = () => { try { return localStorage.getItem('ft-globe-still') === '1'; } catch (e) { return false; } };
 function globe(el, geo){
@@ -1041,6 +1060,13 @@ function mountHero(){
       + seg('heroLiveSeg', [['live', T('Live'), T('The last 2 minutes of data, updated as it arrives'), ICO.pulse], ['period', T('toggle::Period'), T('The whole selected period'), ICO.chart]], live ? 'live' : 'period')
       + (isInternal() ? '' : seg('heroSeg', [['map', T('Map'), '', ICO.globe], ['graph', T('Graph'), '', ICO.flow], ['3d', '3D']], state.heroMode)), false, maxBtn(), heroLegend)}
     <div id="heroBody" class="${g ? 'river' : 'chart hero-h'}"></div><div id="heroNote" class="heronote" hidden></div><div id="heroOvl"></div>`);
+  // (2.13.0, forum #81) the links between your devices' places: a switch in the legend when there are two places or more
+  const places = new Set(META.devices.map(d => (siteGeo(d.ip) || []).join(',')).filter(Boolean));
+  if (!isInternal() && state.heroMode === 'map' && places.size > 1) {
+    const lg = document.querySelector('#heroSec .legend.mid');
+    if (lg) { lg.insertAdjacentHTML('beforeend', `<button type="button" class="lnk devlinks${devLinksOn() ? ' on' : ''}" id="devLinksBtn" aria-pressed="${devLinksOn()}" title="${T('Lines between the places of your devices, as Path analysis finds them: width = traffic, colour = state')}"><i class="bar" style="background:${C.int}"></i>${T('links of your devices')}</button>`);
+      document.getElementById('devLinksBtn').onclick = e => { e.stopPropagation(); try { localStorage.setItem('ft-devlinks', devLinksOn() ? '0' : '1'); } catch (er) {} mountHero(); }; }
+  }
   lockLive('heroLiveSeg'); maxMark(); heroScope.run(() => fitHead(document.getElementById('heroSec')));
   wireSeg('heroSeg', m => { if (m === state.heroMode) return; state.heroMode = m; mountHero(); });
   wireSeg('heroLiveSeg', m => { const l = m === 'live'; if (l === !!state.heroLive) return; state.heroLive = l; mountHero(); });

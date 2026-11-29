@@ -3102,6 +3102,46 @@ def api_sites_summary(q):
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}}
 
 
+def api_sites_links(q):
+    """(2.13.0, forum #81) The links between your devices for the Overview map, as Path analysis finds them (LLDP, a
+    shared subnet, set by hand, or seen in the flows), drawn from place to place: a device in a site stands at the site's
+    place, else at its own. Only links between different places (inside one place they are the site's own business);
+    the links between two places are one line: their traffic summed, the worst state. Volumes follow the traffic chosen
+    at the top; the state comes from all the traffic, as in Path analysis."""
+    topo = network_topology(q)[0]
+    cfg = exporters_cfg()
+    where_of = {}
+    for x in sites_public():
+        if x['lat'] is not None:
+            for d in x['devices']:
+                where_of[d] = ('site:' + x['name'], x['name'], x['lat'], x['lon'])
+    for ip in topo['nodes']:
+        if ip == topology.INTERNET or ip in where_of:
+            continue
+        lat, lon, _ = common.device_site(cfg.get(ip, {}))
+        if lat is not None:
+            where_of[ip] = ('dev:' + ip, (cfg.get(ip) or {}).get('name') or ip, lat, lon)
+    rank = {'gap': 3, 'silent': 2, 'one_sided': 2, 'observed': 1, 'adjacent': 0, 'unobserved': 0}
+    pairs = {}
+    for lk in topo['links']:
+        a, b = where_of.get(lk['a']), where_of.get(lk['b'])
+        if not a or not b or a[0] == b[0] or topology.INTERNET in (lk['a'], lk['b']):
+            continue
+        if (round(a[2], 3), round(a[3], 3)) == (round(b[2], 3), round(b[3], 3)):
+            continue                       # two places at one point of the map: no line to draw
+        key = tuple(sorted((a[0], b[0])))
+        one, two = (a, b) if key[0] == a[0] else (b, a)
+        bts = max(int(lk['a_out']) + int(lk['a_in']), int(lk['b_out']) + int(lk['b_in']))
+        e = pairs.setdefault(key, {'a': one[1], 'b': two[1], 'a_ll': [one[3], one[2]], 'b_ll': [two[3], two[2]], 'bytes': 0, 'state': 'adjacent',
+                                   'devices': [], 'links': 0})
+        e['bytes'] += bts
+        e['links'] += 1
+        e['devices'].append([lk['a'], lk['b']])
+        if rank.get(lk['state'], 0) > rank.get(e['state'], 0):
+            e['state'] = lk['state']
+    return {'links': sorted(pairs.values(), key=lambda x: -x['bytes'])}
+
+
 def api_sites(q):
     return {'sites': sites_public()}
 
@@ -3791,7 +3831,7 @@ class Cache:
 
 
 CACHE = Cache()
-ROUTES = {'/api/sites': api_sites, '/api/sites/summary': api_sites_summary, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
+ROUTES = {'/api/sites': api_sites, '/api/sites/summary': api_sites_summary, '/api/sites/links': api_sites_links, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
           '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
           '/api/alerts': api_alerts, '/api/ifload': api_ifload, '/api/ingest': api_ingest, '/api/apps': api_apps,
           '/api/capacity': api_capacity, '/api/capacity/iface': api_capacity_iface, '/api/usage': api_usage, '/api/qos': api_qos, '/api/conversations': api_conversations}
