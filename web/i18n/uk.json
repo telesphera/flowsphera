@@ -2408,7 +2408,6 @@
  "★ Edge: the device whose records make the site's totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.": "★ На краю: пристрій, чиї записи складають підсумки сайту, — фаєрвол, що бачить увесь його трафік. Маршрутизатор за ним порахував би той самий трафік ще раз. Не позначено жодного — враховуються всі пристрої сайту.",
  "Click: open this site": "Клік: відкрити цей сайт",
  "Devices on air": "Пристрої на зв'язку",
- "Make the first site": "Створити перший сайт",
  "No site is on the map: give a site its City and Country in Settings → Devices → Sites.": "Жодного сайту на карті: вкажіть сайту місто й країну в Налаштування → Пристрої → Сайти.",
  "On air": "На зв'язку",
  "Sites on the map": "Сайти на карті",

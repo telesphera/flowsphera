@@ -701,7 +701,7 @@ const USAGE_ICON = 'M3 15V9M7 15V5M11 15V8M15 15V3M2 15.5h14';
 const CAP_ICON = 'M2.5 13.5a6.5 6.5 0 1 1 13 0M9 13.5l3.2-4.2M4.6 9.6l.9.6M13.4 9.6l-.9.6M9 7v1';
 const SITE_ICON = 'M9 16s-5-4.6-5-8.5a5 5 0 0 1 10 0C14 11.4 9 16 9 16zM9 9.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4z';
 const NAV = [
-  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['sites',T('Sites'),SITE_ICON], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
+  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['sites',T('Sites'),SITE_ICON,'sites'], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
   ['usage',T('Usage'),USAGE_ICON], ['apps',T('Services'),'M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z'], ['applications',T('Applications'),'M4 2h10v14H4zM7 5h4M7 8h4M7 11h2','apps'], ['ports',T('Ports'),'M6 2v4M12 2v4M4 6h10v3a5 5 0 0 1-10 0zM9 14v3'], ['geo',T('Geolocation'),'M9 16.2s5.2-4.6 5.2-8.7A5.2 5.2 0 0 0 3.8 7.5c0 4.1 5.2 8.7 5.2 8.7zM7.2 7.4a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0'],
   ['capacity',T('page::Capacity'),CAP_ICON], ['qos',T('QoS'),QOS_ICON],
   ['threats',T('Events'),'M9 2l6 2.5V9c0 3.5-2.6 6-6 7-3.4-1-6-3.5-6-7V4.5z'],
@@ -1682,13 +1682,8 @@ function usageDelta(cur, prev, big){        // ↑ 12% against the period before
 // site opens the Overview narrowed to it (filter site:). The totals are its edge devices' (all of them when none is marked)
 function vSites(){
   const v = document.getElementById('view');
-  if (!(META.sites || []).length) {
-    v.innerHTML = `<div class="grid"><section class="glass panel s12">${ph(SITE_ICON, T('Sites'), T('devices of one place together: a filter, a page of their own, a place on the map'))}
-      <div class="empty" style="padding:28px 8px">${T('No sites yet.')} ${T('A site puts the devices of one place together — a branch, a data center, a client: pick it at the top like a device.')}
-      ${isAdmin() ? `<p><button class="btn primary" id="toSites">${T('Make the first site')}</button></p>` : ''}</div></section></div>`;
-    const b = document.getElementById('toSites'); if (b) b.onclick = () => { state.view = 'settings'; state.setTab = 'devices'; render(); setTimeout(() => document.getElementById('siteSec')?.scrollIntoView({block:'start'}), 600); };
-    return;
-  }
+  // (2.13.0, Yegor) the menu shows Sites only once a site exists; an old link to the page opens the Overview instead
+  if (!(META.sites || []).length) { state.view = 'overview'; render(); return; }
   v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
     <div id="stCards" class="s12 sitecards"></div>
     <section class="glass panel s12" id="stMapSec">${ph('globe', T('Sites on the map'), T('the size of a mark is the site\'s traffic · click a site to open it'))}<div id="stMap" class="loading" data-wait="map" style="height:380px"></div></section>
@@ -5630,7 +5625,7 @@ function vConversations(){
 
 const VIEWS = {overview:vOverview, sites:vSites, flows:vFlows, conversations:vConversations, paths:vPaths, network:vNetwork, capacity:vCapacity, usage:vUsage, qos:vQos, talkers:vTalkers, apps:vApps, applications:vApplications, ports:vPorts, geo:vGeo, threats:vThreats, events:vEvents, settings:vSettings};
 function renderShell(){
-  document.getElementById('nav').innerHTML = NAV.filter(n => (n[3] !== 'admin' || isAdmin()) && (n[3] !== 'apps' || (META && META.apps))).map(([k, l, d]) => `<button data-view="${k}" ${state.view === k || (k === 'threats' && state.view === 'events') ? 'aria-current="page"' : ''}>${icon(d)}${l}</button>`).join('');
+  document.getElementById('nav').innerHTML = NAV.filter(n => (n[3] !== 'admin' || isAdmin()) && (n[3] !== 'apps' || (META && META.apps)) && (n[3] !== 'sites' || (META && (META.sites || []).length))).map(([k, l, d]) => `<button data-view="${k}" ${state.view === k || (k === 'threats' && state.view === 'events') ? 'aria-current="page"' : ''}>${icon(d)}${l}</button>`).join('');
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { state.view = b.dataset.view; state.sel = null; state.openFlow = null; render(); });
   // on narrow screens the menu is a scrolling row: keep the current page in sight
   const cur = document.querySelector('#nav [aria-current="page"]'), navEl = document.getElementById('nav');
