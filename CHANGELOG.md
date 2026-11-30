@@ -4,6 +4,26 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.12.9 — 2026-11-30
+
+### Fixed
+- **Pages are fast again soon after an upgrade from 1.x.** The upgrade re-attaches every summary table to the renamed
+  database and adds new ones (Applications, Conversations). A table that only had to catch up on a few hours was
+  treated as incomplete until the slowest new table had filled all of its history, and pages read the stored records
+  meanwhile — on a large database that took hours, with slow pages and timeouts. Each table is now used as soon as its
+  own part is done.
+- **Your own port names reach every summary table.** Renaming a port stopped with a «Missing columns: 'proto'» error
+  in the collector log, retried every minute; the totals were not affected, but the work was repeated.
+- **No stale chart library after an upgrade.** The charting library and fonts now carry the version, so a browser loads
+  the new ones right after an upgrade instead of keeping its copy from before for up to a day (charts could fail).
+- **Capacity opens in seconds on devices with thousands of interfaces.** With about 2,400 interfaces read over SNMP
+  the page spent most of a minute matching each interface to its daily figures; it now takes well under a second for
+  that part, with the same results.
+- **Applications opens faster on a large database.** The date of the first named application now comes from the
+  summary table instead of every stored record.
+
+**Upgrade:** *Upgrade now* in *Settings → General → Updates*, or `sudo flowsphera upgrade`. Settings and data are kept.
+
 ## 2.12.8 — 2026-11-29
 
 ### Changed
