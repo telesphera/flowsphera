@@ -35,10 +35,10 @@ class Sites(unittest.TestCase):
 
     def test_saved_and_read(self):
         got = api.api_sites({})['sites']
-        self.assertEqual([x['name'] for x in got], ['Kyiv office', 'Lviv'])
-        self.assertEqual(got[0]['country'], 'UA')
-        self.assertTrue(re.fullmatch(r'[0-9a-f]{8}', got[0]['id']))
-        self.assertEqual((got[1]['lat'], got[1]['lon'], got[1]['geo_src']), (49.84, 24.03, 'manual'))
+        self.assertEqual([x['name'] for x in got], ['Default', 'Kyiv office', 'Lviv'])      # (2.13.0) «Default» always, first
+        self.assertEqual(got[1]['country'], 'UA')
+        self.assertTrue(re.fullmatch(r'[0-9a-f]{8}', got[1]['id']))
+        self.assertEqual((got[2]['lat'], got[2]['lon'], got[2]['geo_src']), (49.84, 24.03, 'manual'))
         ids = [x['id'] for x in got]
         api.post_sites({'sites': got})                       # saving again keeps the ids
         self.assertEqual([x['id'] for x in api.api_sites({})['sites']], ids)
@@ -74,7 +74,9 @@ class Sites(unittest.TestCase):
             with self.assertRaises(api.BadRequest, msg=b):
                 api.post_sites({'sites': b})
         r = api.post_sites({'sites': [{'name': ' Two  words ', 'devices': ['10.0.0.9'], 'edge': ['10.0.0.9', '10.9.9.9']}]})['sites']
-        self.assertEqual((r[0]['name'], r[0]['edge']), ('Two words', ['10.0.0.9']))     # an edge device must be the site's
+        self.assertEqual((r[1]['name'], r[1]['edge']), ('Two words', ['10.0.0.9']))     # an edge device must be the site's
+        with self.assertRaises(api.BadRequest):
+            api.post_sites({'sites': [{'name': 'default'}]})                          # «Default» is taken     # an edge device must be the site's
 
     def test_summary_counts_edge_devices_and_ignores_site_filters(self):
         from unittest import mock
@@ -93,13 +95,14 @@ class Sites(unittest.TestCase):
                     {'exporter': '10.1.0.1', 'up': '7', 'down': '8', 'flows': '1'}]
         ev = [{'exporter': '10.0.0.2', 'sev': 'crit'}, {'exporter': '10.9.9.9', 'sev': 'warn'}]
         with mock.patch.object(api, 'ch', fake_ch), mock.patch.object(api.detect, 'recent', lambda *a, **k: ev), \
-                mock.patch.object(api, 'api_meta', lambda q: {'devices': [{'ip': '10.0.0.1'}, {'ip': '10.0.0.2'}, {'ip': '10.1.0.1'}, {'ip': '10.5.0.1'}]}):
+                mock.patch.object(api, 'meta_devices', lambda: [{'ip': '10.0.0.1'}, {'ip': '10.0.0.2'}, {'ip': '10.1.0.1'}, {'ip': '10.5.0.1'}]), \
+                mock.patch.object(api, 'known_devices', lambda: ['10.0.0.1', '10.0.0.2', '10.1.0.1', '10.5.0.1']):
             r = api.api_sites_summary({'range': ['24h'], 'f': [json.dumps([{'k': 'site', 'v': 'Lviv'}, {'k': 'device', 'v': '10.1.0.1'}])]})
-        kyiv = r['sites'][0]
+        dflt, kyiv = r['sites'][0], r['sites'][1]
         self.assertEqual((kyiv['up'], kyiv['down'], kyiv['top_service'], kyiv['series']), (10, 20, 'Zoom', [(100, 5)]))   # edge only
         self.assertEqual((kyiv['online'], kyiv['events'], kyiv['events_crit']), (1, 1, 1))     # events: any device of the site
-        self.assertEqual((r['sites'][1]['up'], r['sites'][1]['down']), (7, 8))
-        self.assertEqual(r['unassigned']['devices'], ['10.5.0.1'])
+        self.assertEqual((r['sites'][2]['up'], r['sites'][2]['down']), (7, 8))
+        self.assertEqual((dflt['name'], dflt['devices'], r['unassigned']), ('Default', ['10.5.0.1'], None))     # (2.13.0) the rest is in «Default»
         self.assertFalse(any("'Lviv'" in x for x in seen))                    # the site: filter was not applied
 
     def test_links_between_places(self):

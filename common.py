@@ -186,10 +186,37 @@ def save_sites(sites):
     _sites[0] = None
 
 
-def site_named(name):
-    """The site of this name (any case, spaces trimmed) or None."""
+# (2.13.0, Yegor 30.11) the site «Default» always exists: every device in no other site belongs to it, so a new device
+# (described by hand or found when it sends) is in a site at once and the Sites page is there from the start. Its
+# record (name, place, edge devices) is stored like any site's; its devices are worked out, never stored.
+DEFAULT_SITE, DEFAULT_SITE_NAME = 'default', 'Default'
+
+
+def named_sites():
+    """The sites made by hand (every one but «Default»)."""
+    return [x for x in load_sites() if x.get('id') != DEFAULT_SITE]
+
+
+def default_site_record():
+    """«Default» as stored (its name and place may be changed), else as made."""
+    got = next((x for x in load_sites() if x.get('id') == DEFAULT_SITE), None)
+    return dict(got) if got else {'id': DEFAULT_SITE, 'name': DEFAULT_SITE_NAME, 'city': '', 'country': '', 'edge': []}
+
+
+def sites_all(devices):
+    """Every site with its devices: «Default» first, holding the `devices` (addresses) no other site has."""
+    named = [dict(x, devices=list(x.get('devices') or []), edge=list(x.get('edge') or [])) for x in named_sites()]
+    taken = {d for x in named for d in x['devices']}
+    rest = [d for d in dict.fromkeys(devices) if d not in taken]
+    dflt = default_site_record()
+    dflt.update(devices=rest, edge=[e for e in dflt.get('edge') or [] if e in rest])
+    return [dflt] + named
+
+
+def site_named(name, devices=()):
+    """The site of this name (any case, spaces trimmed) or None; `devices`: every known device, for «Default»."""
     v = ' '.join(str(name or '').split()).lower()
-    return next((x for x in load_sites() if x['name'].lower() == v), None)
+    return next((x for x in sites_all(devices) if x['name'].lower() == v), None)
 
 
 def site_counted(site):
@@ -198,8 +225,8 @@ def site_counted(site):
 
 
 def site_of(ip):
-    """The site a device belongs to, or None."""
-    return next((x for x in load_sites() if ip in (x.get('devices') or [])), None)
+    """The site a device belongs to (none made by hand: «Default»)."""
+    return next((x for x in named_sites() if ip in (x.get('devices') or [])), None) or sites_all([ip])[0]
 
 
 def load_ignored():

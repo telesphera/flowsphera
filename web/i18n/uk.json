@@ -462,7 +462,7 @@
  "Show top 50": "Показати топ-50",
  "Sign in": "Вхід до панелі",
  "Sign out": "Вийти",
- "Site": "Майданчик",
+ "Site": "Сайт",
  "Socket buffer": "Буфер сокета",
  "Source": "Джерело",
  "Source code": "Код",
@@ -827,7 +827,7 @@
  "sessions/min at least": "сесій/хв щонайменше",
  "share of the total volume": "частка від усього обсягу",
  "share of traffic · click to filter": "частка трафіку · клік — фільтр",
- "sites": "майданчики",
+ "sites": "сайти",
  "snmp-index of WAN interfaces (comma-separated)": "snmp-index WAN-інтерфейсів (через кому)",
  "speed {speed}": "швидкість {speed}",
  "stop snmpd, add the user, start snmpd": "зупиніть snmpd, додайте користувача, запустіть snmpd",
@@ -2423,5 +2423,12 @@
  "Lines between the places of your devices, as Path analysis finds them: width = traffic, colour = state": "Лінії між місцями ваших пристроїв, як їх знаходить Аналіз шляху: товщина — трафік, колір — стан",
  "links of your devices": "зв'язки ваших пристроїв",
  "Click: open in Path analysis": "Клік: відкрити в Аналізі шляху",
- "{n} links": {"one": "{n} зв'язок", "few": "{n} зв'язки", "many": "{n} зв'язків", "other": "{n} зв'язку"}
+ "{n} links": {"one": "{n} зв'язок", "few": "{n} зв'язки", "many": "{n} зв'язків", "other": "{n} зв'язку"},
+"+ New site…": "+ Новий сайт…",
+"Every device in no other site is here, a new device too. To move one, add it to another site or choose the site in the device's own settings.": "Тут усі пристрої, що не входять до іншого сайту, — і кожен новий. Щоб перенести пристрій, додайте його до іншого сайту або виберіть сайт у налаштуваннях самого пристрою.",
+"Name of the new site": "Назва нового сайту",
+"The new site stands at this device's City and Country; change its place in Settings → Devices → Sites.": "Новий сайт стоятиме в місті й країні цього пристрою; місце можна змінити в Налаштування → Пристрої → Сайти.",
+"every device in no other site belongs here — a new one too": "сюди входить кожен пристрій, що не належить іншому сайту, — і кожен новий",
+"for new devices": "для нових пристроїв",
+"no such site": "такого сайту немає"
 }

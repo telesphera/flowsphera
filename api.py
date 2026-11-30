@@ -581,7 +581,7 @@ def scope(q):
                 cond = '(' + ' OR '.join(parts) + ')'
                 fcols |= {'exporter', 'in_if', 'out_if'}
         elif k == 'site':         # (2.13.0) a site: the records of its edge devices (all its devices when none is chosen)
-            st = common.site_named(v)
+            st = common.site_named(v, known_devices())
             if not st:
                 raise BadRequest(tr('no site named {name}', name=v[:50]))
             params[f'f{i}s'] = [a for d in common.site_counted(st) for a in device_ips(d)] or ['']
@@ -869,7 +869,8 @@ def api_status(q):
 UNDESCRIBED_FOR = 900       # (2.6.1) a source nobody described stays in the device list this long after it stops
 
 
-def api_meta(q):
+def meta_devices():
+    """The devices as the pages list them (META.devices)."""
     exp = exporters_cfg()
     seen = ch("SELECT exporter, max(ts) AS last, toUnixTimestamp(max(ts)) AS lu FROM exporter_stats GROUP BY exporter", fmt='JSON')
     devices, alias, ignored, now = [], common.device_aliases(exp), common.load_ignored(), time.time()
@@ -887,6 +888,30 @@ def api_meta(q):
                         'if_names': c.get('if_names', {}), 'local_if': c.get('local_if'),
                         'city': c.get('city', ''), 'country': c.get('country', ''), 'lat': lat, 'lon': lon, 'geo_src': site, 'last': r['last'],
                         'aliases': c.get('aliases') or []})
+    _known_devs[:] = [time.time(), [d["ip"] for d in devices]]
+    return devices
+
+
+_known_devs = [0, []]
+
+
+def known_devices():
+    """(2.13.0) the addresses of the devices META lists (re-read every 30 s): «Default» holds those in no other site."""
+    if time.time() - _known_devs[0] > 30:
+        try:
+            meta_devices()
+        except (CHError, OSError):
+            pass
+    return _known_devs[1]
+
+
+def sites_all():
+    """(2.13.0) every site with its devices, «Default» first"""
+    return common.sites_all(known_devices())
+
+
+def api_meta(q):
+    devices = meta_devices()
     # (1.17.0) the first record in time order (min() under a WHERE read every record of the period)
     oldest = ch("SELECT toUnixTimestamp(ts) AS t FROM flows WHERE ts >= now() - toIntervalDay({d:UInt16}) ORDER BY ts LIMIT 1", {'d': view_days()}, fmt='JSON')
     return {'devices': devices, 'now': int(time.time()), 'oldest': int(oldest[0]['t']) if oldest else 0, 'listen': listen_info(),
@@ -2806,7 +2831,7 @@ def _event_match(a, f):
     if k == 'device':
         return v == (a.get('exporter') or a.get('device'))
     if k == 'site':           # (2.13.0) an event of any device of the site (not only its edge devices: an event is per device)
-        st = common.site_named(v)
+        st = common.site_named(v, known_devices())
         return bool(st) and (a.get('exporter') or a.get('device')) in [x for d in st.get('devices') or [] for x in device_ips(d)]
     if k == 'country':          # (2.12.6) «Local / unknown» (unknown or --) = no country, as scope() reads it
         return not a.get('country') if v.lower() in ('unknown', '--') else v == a.get('country')
@@ -3049,10 +3074,11 @@ def api_networks(q):
 def sites_public():
     """(2.13.0) The sites as the pages use them: name, place (coordinates from City + Country when none are set), devices, edge."""
     out = []
-    for x in common.load_sites():
+    for x in sites_all():
         lat, lon, src = common.device_site({'city': x.get('city', ''), 'country': x.get('country', ''), 'lat': x.get('lat'), 'lon': x.get('lon')})
         out.append({'id': x.get('id', ''), 'name': x['name'], 'city': x.get('city', ''), 'country': x.get('country', ''), 'lat': lat, 'lon': lon,
-                    'geo_src': src, 'devices': list(x.get('devices') or []), 'edge': list(x.get('edge') or [])})
+                    'geo_src': src, 'devices': list(x.get('devices') or []), 'edge': list(x.get('edge') or []),
+                    'default': x.get('id') == common.DEFAULT_SITE})
     return out
 
 
@@ -3105,8 +3131,8 @@ def api_sites_summary(q):
     out = []
     for x in sites_public():
         out.append({**x, **part(x['devices'], common.site_counted(x))})
-    inside = {d for x in common.load_sites() for d in x.get('devices') or []}
-    known = api_meta({}).get('devices', [])
+    inside = {d for x in out for d in x['devices']}       # (2.13.0) «Default» holds the rest: nothing is left over
+    known = meta_devices()
     rest = [d['ip'] for d in known if d['ip'] not in inside]
     return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step,
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}}
@@ -3125,7 +3151,7 @@ def api_sites_links(q):
     cfg = exporters_cfg()
     where_of = {}
     for x in sites_public():
-        if x['lat'] is not None:
+        if x['lat'] is not None and not x['default']:      # (2.13.0) a device of «Default» stands at its own place
             for d in x['devices']:
                 where_of[d] = ('site:' + x['name'], x['name'], x['lat'], x['lon'])
     for ip in topo['nodes']:
@@ -3161,14 +3187,19 @@ def api_sites(q):
 
 def post_sites(body):
     """(2.13.0) The whole list of sites from Settings → Devices → Sites: [{id?, name, city, country, lat?, lon?, devices, edge}].
-    A device in at most one site; edge devices are some of the site's own; names unique (any case)."""
+    A device in at most one site; edge devices are some of the site's own; names unique (any case). «Default» (id
+    'default') is never deleted: left out, it stays as it was; its devices are never stored (every device in no other
+    site), its edge devices only those."""
     items = body.get('sites')
     if not isinstance(items, list) or len(items) > common.SITES_MAX:
         raise BadRequest(tr('at most {n} sites', n=common.SITES_MAX))
+    if not any(isinstance(it, dict) and it.get('id') == common.DEFAULT_SITE for it in items):
+        items = [common.default_site_record()] + items
     out, names, owner = [], set(), {}
     for it in items:
         if not isinstance(it, dict):
             raise BadRequest('sites')
+        dflt = it.get('id') == common.DEFAULT_SITE
         name = ' '.join(str(it.get('name') or '').split())
         if not name or len(name) > common.SITE_NAME_MAX or ':' in name:
             raise BadRequest(tr('site name: 1–{n} characters, no «:»', n=common.SITE_NAME_MAX))
@@ -3176,7 +3207,7 @@ def post_sites(body):
             raise BadRequest(tr('two sites are named {name}', name=name))
         names.add(name.lower())
         devs = []
-        for d in it.get('devices') or []:
+        for d in ([] if dflt else it.get('devices') or []):
             try:
                 d = str(ipaddress.ip_address(str(d).strip()))
             except ValueError:
@@ -3186,8 +3217,8 @@ def post_sites(body):
             owner[d] = name
             if d not in devs:
                 devs.append(d)
-        edge = [str(e) for e in (it.get('edge') or []) if str(e) in devs]
-        site = {'id': it['id'] if isinstance(it.get('id'), str) and re.fullmatch(r'[0-9a-f]{8}', it['id']) else os.urandom(4).hex(),
+        edge = [str(e) for e in (it.get('edge') or []) if dflt or str(e) in devs]
+        site = {'id': common.DEFAULT_SITE if dflt else it['id'] if isinstance(it.get('id'), str) and re.fullmatch(r'[0-9a-f]{8}', it['id']) else os.urandom(4).hex(),
                 'name': name, 'city': ' '.join(str(it.get('city') or '').split())[:80], 'country': str(it.get('country') or '').strip().upper()[:2],
                 'devices': devs, 'edge': edge}
         for k in ('lat', 'lon'):
@@ -3200,8 +3231,39 @@ def post_sites(body):
                     raise BadRequest(tr('{k}: out of range', k=k))
                 site[k] = v
         out.append(site)
+    # «Default»'s edge devices: only those no other site took
+    for site in out:
+        if site['id'] == common.DEFAULT_SITE:
+            site['edge'] = [e for e in site['edge'] if e not in owner]
+            site.pop('devices', None)
     common.save_sites(out)
     return api_sites({})
+
+
+def put_device_site(ip, want, cfg):
+    """(2.13.0) The site chosen in the device dialog: {'id': a site's id ('default' = in no site of its own)} or
+    {'new': name} (a site made here, at the device's own City + Country). The device leaves every other site."""
+    if not isinstance(want, dict):
+        return
+    sites = [dict(x) for x in common.load_sites()]
+    if want.get('new') is not None:
+        name = ' '.join(str(want.get('new') or '').split())
+        if any(x['name'].lower() == name.lower() for x in common.sites_all(known_devices())):
+            raise BadRequest(tr('two sites are named {name}', name=name))
+        sites.append({'name': name, 'city': cfg.get('city', ''), 'country': cfg.get('country', ''), 'devices': [ip], 'edge': []})
+        target = None
+    else:
+        target = str(want.get('id') or common.DEFAULT_SITE)
+        if target != common.DEFAULT_SITE and not any(x.get('id') == target for x in sites):
+            raise BadRequest(tr('no such site'))
+    for x in sites:
+        if x.get('id') == common.DEFAULT_SITE or 'id' not in x:
+            continue
+        devs = [d for d in x.get('devices') or [] if d != ip]
+        if x['id'] == target:
+            devs.append(ip)
+        x['devices'], x['edge'] = devs, [e for e in x.get('edge') or [] if e in devs]
+    post_sites({'sites': sites})
 
 
 def post_networks(body):
@@ -3556,6 +3618,7 @@ def post_device_save(body, user):
         if old.get(k) and k not in cfg:
             cfg[k] = old[k]
     sn = snmp_from_body(ip, body['snmp']) if isinstance(body.get('snmp'), dict) else None
+    put_device_site(ip, body.get('site'), cfg)      # (2.13.0) the site chosen (or made) in the dialog; refused = nothing saved
     save_ui_exporter(ip, cfg)
     if sn is not None and (sn.get('enabled') or ip in snmp.load_settings()):
         snmp.save_settings(ip, sn)

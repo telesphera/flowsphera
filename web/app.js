@@ -491,7 +491,7 @@ function createRiver(host, opts){
 
 // ===================== maps =====================
 // (2.13.0) a device in a site stands at the site's place (when the site has one), else at its own
-const siteOfDev = ip => (META.sites || []).find(x => x.devices.includes(ip) && x.lat != null);
+const siteOfDev = ip => (META.sites || []).find(x => !x.default && x.devices.includes(ip) && x.lat != null);
 const siteGeo = ip => { const st = siteOfDev(ip); if (st) return [st.lon, st.lat]; const d = META.devices.find(x => x.ip === ip); return d && d.lat != null ? [d.lon, d.lat] : null; };
 const siteCity = ip => { const d = META.devices.find(x => x.ip === ip); return d ? (d.city || d.name) : ip; };
 // lines on the globe and the live arcs: the biggest places only (the rows come sorted by volume) — more are neither
@@ -1682,7 +1682,7 @@ function usageDelta(cur, prev, big){        // ↑ 12% against the period before
 // site opens the Overview narrowed to it (filter site:). The totals are its edge devices' (all of them when none is marked)
 function vSites(){
   const v = document.getElementById('view');
-  // (2.13.0, Yegor) the menu shows Sites only once a site exists; an old link to the page opens the Overview instead
+  // (2.13.0, Yegor 30.11) «Default» always exists, so the page is always there (a server before it: the Overview)
   if (!(META.sites || []).length) { state.view = 'overview'; render(); return; }
   v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
     <div id="stCards" class="s12 sitecards"></div>
@@ -1693,7 +1693,8 @@ function vSites(){
     let d; try { d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`); }
     catch (e) { fill('stCards', errBox(e)); return; }
     if (seq !== renderSeq) return;
-    const sites = d.sites, open = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
+    // (2.13.0) an empty «Default» (every device is in a site of its own) is left out here; Settings → Devices shows it
+    const sites = d.sites.filter(x => !x.default || x.devices.length || d.sites.length === 1), open = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
     const devs = sites.reduce((a, x) => a + x.devices.length, 0), on = sites.reduce((a, x) => a + x.online, 0);
     const kc = (ic, k, val, sub, col) => `<section class="glass panel kcard s3" style="grid-template-columns:auto 1fr"><span class="ico">${icon(ICO[ic] || ic, 22)}</span><span class="k">${k}</span><span class="v"${col ? ` style="color:${col}"` : ''}>${val}</span><span class="nat" style="grid-column:2">${sub}</span></section>`;
     fill('stKpi', kc(SITE_ICON, T('Sites'), sites.length, Tn(devs, '{n} device in them', '{n} devices in them'))
@@ -5010,13 +5011,13 @@ const metaReload = async () => { try { META = await fetch('api/meta').then(x => 
 const devLabel = ip => { const d = META.devices.find(x => x.ip === ip); return d ? d.name : ip; };
 function sitesPanel(){
   const box = document.getElementById('siteBox'); if (!box) return;
-  const sites = META.sites || [], inSite = new Set(sites.flatMap(x => x.devices));
-  // devices of one city (City + Country) in no site yet: one click opens a site for them
+  const sites = META.sites || [], inSite = new Set(sites.filter(x => !x.default).flatMap(x => x.devices));
+  // devices of one city (City + Country) in no site of their own yet («Default»): one click opens a site for them
   const groups = {}; META.devices.filter(d => !inSite.has(d.ip) && d.city && d.country).forEach(d => (groups[`${d.city}|${d.country}`] ||= []).push(d));
   const offers = Object.entries(groups).filter(([, ds]) => ds.length > 1);
   const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.lat != null ? `${(+x.lat).toFixed(2)}, ${(+x.lon).toFixed(2)}` : `<span class="nat">${T('not on the map')}</span>`;
   box.innerHTML = (offers.length && isAdmin() ? offers.map(([k, ds], i) => `<div class="siteoffer"><span>${T('{names} stand in {city}: one site for them?', {names:esc(ds.map(d => d.name).join(', ')), city:esc(ds[0].city)})}</span><button class="btn tiny" data-offer="${i}">${T('Make a site')}</button></div>`).join('') : '')
-    + (sites.length ? `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th></th></tr></thead><tbody>${sites.map((x, i) => `<tr><td><b>${esc(x.name)}</b></td><td>${place(x)}</td>
+    + (sites.length ? `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th></th></tr></thead><tbody>${sites.map((x, i) => `<tr><td><b>${esc(x.name)}</b>${x.default ? ` <span class="pill" title="${T('every device in no other site belongs here — a new one too')}">${T('for new devices')}</span>` : ''}</td><td>${place(x)}</td>
         <td>${x.devices.map(ip => `<span class="tag${x.edge.includes(ip) ? ' edge' : ''}" title="${x.edge.includes(ip) ? T('edge device: its records make the site\'s totals') : ''}">${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}</span>`).join(' ') || '—'}</td>
         <td>${isAdmin() ? `<button class="btn tiny" data-site="${i}">${T('Edit')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="empty">${T('No sites yet.')} ${T('A site puts the devices of one place together — a branch, a data center, a client: pick it at the top like a device.')}</div>`);
@@ -5025,8 +5026,9 @@ function sitesPanel(){
   const add = document.getElementById('addSite'); if (add) add.onclick = () => openSite(null);
 }
 function openSite(site, pre){
-  const x = site || pre || {name:'', city:'', country:'', devices:[], edge:[]}, editing = !!site;
-  const others = new Map((META.sites || []).filter(y => y !== site).flatMap(y => y.devices.map(ip => [ip, y.name])));
+  const x = site || pre || {name:'', city:'', country:'', devices:[], edge:[]}, editing = !!site, dflt = !!(site && site.default);
+  // (2.13.0) a device of «Default» is free to be picked; «Default» itself holds every device no other site has
+  const others = new Map((META.sites || []).filter(y => y !== site && !y.default).flatMap(y => y.devices.map(ip => [ip, y.name])));
   const m = openModal(editing ? T('Site {name}', {name:x.name}) : T('New site'), T('its devices are one filter, one card on the Sites page, one place on the map'), `<form class="form" id="stForm" novalidate>
     <label>${T('Name')}<input id="stName" maxlength="40" value="${esc(x.name)}" placeholder="${T('Kyiv office')}" autocomplete="off"></label>
     <div class="two"><label>${T('City')}<input id="fCity" value="${esc(x.city || '')}" placeholder="Kyiv"></label><label>${T('Country code')}<input id="fCc" value="${esc(x.country || '')}" maxlength="2" placeholder="UA"></label></div>
@@ -5034,17 +5036,18 @@ function openSite(site, pre){
     <p class="nat" id="fSite" role="status"></p>
     <h4 style="margin:4px 0 0">${T('Devices')}</h4>
     <p class="note" style="margin:0">${T('★ Edge: the device whose records make the site\'s totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.')}</p>
+    ${dflt ? `<p class="note" style="margin:0">${T('Every device in no other site is here, a new device too. To move one, add it to another site or choose the site in the device\'s own settings.')}</p>` : ''}
     <div class="stdevs">${META.devices.map(d => { const o = others.get(d.ip), on = x.devices.includes(d.ip);
-      return `<div class="stdev${o ? ' off' : ''}"><label class="chk"><input type="checkbox" data-stdev="${esc(d.ip)}"${on ? ' checked' : ''}${o ? ' disabled' : ''}>${esc(d.name)} <span class="nat mono">${esc(d.ip)}</span></label>
+      return `<div class="stdev${o ? ' off' : ''}"><label class="chk"><input type="checkbox" data-stdev="${esc(d.ip)}"${on ? ' checked' : ''}${o || dflt ? ' disabled' : ''}>${esc(d.name)} <span class="nat mono">${esc(d.ip)}</span></label>
         ${o ? `<span class="nat">${T('in {site}', {site:esc(o)})}</span>` : `<label class="chk edgechk"><input type="checkbox" data-stedge="${esc(d.ip)}"${x.edge.includes(d.ip) ? ' checked' : ''}${on ? '' : ' disabled'}>★ ${T('edge')}</label>`}</div>`; }).join('') || `<p class="nat">${T('No devices yet.')}</p>`}</div>
     <p class="err" id="stErr" hidden></p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Create')}</button>${editing ? `<button class="btn" type="button" id="stDel">${T('Delete site')}</button><span class="nat" id="stDelAsk" hidden>${T('Sure? Its devices stay, only the site goes.')} <button class="btn" type="button" id="stDelYes">${T('Yes, delete')}</button></span>` : ''}</div></form>`);
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Create')}</button>${editing && !dflt ? `<button class="btn" type="button" id="stDel">${T('Delete site')}</button><span class="nat" id="stDelAsk" hidden>${T('Sure? Its devices stay, only the site goes.')} <button class="btn" type="button" id="stDelYes">${T('Yes, delete')}</button></span>` : ''}</div></form>`);
   wirePlace(m.root);
   m.root.querySelectorAll('[data-stdev]').forEach(c => c.onchange = () => { const e = m.root.querySelector(`[data-stedge="${CSS.escape(c.dataset.stdev)}"]`); if (e) { e.disabled = !c.checked; if (!c.checked) e.checked = false; } });
   const save = async list => { try { await apiPost('sites/save', {sites:list}); await metaReload(); m.close(); render(); } catch (err) { formErr('stErr', err.message); } };
   const rest = () => (META.sites || []).filter(y => y !== site).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {})}));
   document.getElementById('stForm').addEventListener('submit', e => { e.preventDefault(); formErr('stErr');
-    const devs = [...m.root.querySelectorAll('[data-stdev]:checked')].map(c => c.dataset.stdev), edge = [...m.root.querySelectorAll('[data-stedge]:checked')].map(c => c.dataset.stedge).filter(ip => devs.includes(ip));
+    const devs = dflt ? x.devices : [...m.root.querySelectorAll('[data-stdev]:checked')].map(c => c.dataset.stdev), edge = [...m.root.querySelectorAll('[data-stedge]:checked')].map(c => c.dataset.stedge).filter(ip => devs.includes(ip));
     const me = {...(site ? {id:site.id} : {}), name:document.getElementById('stName').value.trim(), city:document.getElementById('fCity').value.trim(), country:document.getElementById('fCc').value.trim(),
       lat:document.getElementById('fLat').value.trim(), lon:document.getElementById('fLon').value.trim(), devices:devs, edge};
     if (!me.name) { formErr('stErr', T('Give the site a name.')); return; }
@@ -5103,6 +5106,14 @@ function wirePlace(root){
 }
 function openDevice(dev){
   const c = dev ? dev.config || {} : {}, editing = !!dev, st = (dev && dev.snmp) || {};
+  // (2.13.0, Yegor 30.11) the device's site: one of its own, else «Default» (a new device too, when none is chosen)
+  const sites = META.sites || [], siteNow = ((editing && sites.find(x => !x.default && x.devices.includes(dev.ip))) || sites.find(x => x.default) || {}).id || 'default';
+  const siteWire = () => { const sel = document.getElementById('fSiteSel'); if (!sel) return;
+    const flip = () => { const n = sel.value === '__new'; document.getElementById('fSiteNewL').hidden = !n; document.getElementById('fSiteNote').hidden = !n; };
+    sel.onchange = () => { flip(); if (sel.value === '__new') document.getElementById('fSiteNew').focus(); }; flip(); };
+  const siteBody = () => { const sel = document.getElementById('fSiteSel'); if (!sel) return {};
+    if (sel.value === '__new') return {site:{new:document.getElementById('fSiteNew').value.trim()}};
+    return sel.value !== siteNow ? {site:{id:sel.value}} : {}; };
   let vendor = VENDOR_LIST().includes(c.vendor) ? c.vendor : c.vendor ? 'Other' : 'Fortinet';
   // the protocol: as described, else what the device sends now, else the vendor's recommended one
   const fitProto = p => vendorProtos(vendor).includes(p) ? p : vendorProtos(vendor)[0];
@@ -5175,11 +5186,14 @@ function openDevice(dev){
         <div class="two"><label>${T('City')}<input id="fCity" value="${esc(c.city || '')}" placeholder="Amsterdam"></label><label>${T('Country code')}<input id="fCc" value="${esc(c.country || '')}" maxlength="2" placeholder="NL"></label></div>
         <div class="two"><label>${T('Latitude')}<input id="fLat" value="${c.lat ?? ''}" placeholder="52.37"></label><label>${T('Longitude')}<input id="fLon" value="${c.lon ?? ''}" placeholder="4.90"></label></div>
         <p class="nat" id="fSite" role="status"></p>
+        <div class="two"><label>${T('Site')}<select id="fSiteSel">${(META.sites || []).map(x => `<option value="${esc(x.id)}"${x.id === siteNow ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="__new">${T('+ New site…')}</option></select></label>
+          <label id="fSiteNewL" hidden>${T('Name of the new site')}<input id="fSiteNew" maxlength="40" placeholder="${T('Kyiv office')}"></label></div>
+        <p class="nat" id="fSiteNote" hidden>${T('The new site stands at this device\'s City and Country; change its place in Settings → Devices → Sites.')}</p>
         <label class="chk"><input type="checkbox" id="sOn"${sn.enabled ? ' checked' : ''}> ${T('Read interface names and IP addresses over SNMP')}</label>
         <div class="snmpbox" id="sBox"${sn.enabled ? '' : ' hidden'}>${snmpBox()}</div>
         <p class="err" id="fErr" hidden></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Add device')}</button>${editing && dev.configured ? `<button class="btn" type="button" id="fDel">${T('Delete description')}</button>` : ''}<span class="nat" id="fDelAsk" hidden>${T('Really delete?')} <button class="btn" type="button" id="fDelYes">${T('Yes, delete')}</button></span></div></form></div>`, true);
-    m.root.querySelectorAll('.vendors button').forEach(b => b.onclick = () => { vendor = b.dataset.v; proto = fitProto(proto); keep(); draw(); restore(); redraw(); });
+    m.root.querySelectorAll('.vendors button').forEach(b => b.onclick = () => { vendor = b.dataset.v; proto = fitProto(proto); keep(); draw(); restore(); siteWire(); redraw(); });
     m.root.querySelectorAll('#protoSeg button').forEach(b => b.onclick = () => { proto = b.dataset.v;
       m.root.querySelectorAll('#protoSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       document.getElementById('protoNote').innerHTML = protoNote(); redraw(); });
@@ -5206,7 +5220,7 @@ function openDevice(dev){
       b.querySelectorAll('input[type=checkbox]').forEach(el => el.onchange = () => { ifSel = [...b.querySelectorAll('input[type=checkbox]:checked')].map(x => x.dataset.n); redraw(); });
       const t = document.getElementById('fIfsTxt'); if (t) t.oninput = () => { ifSel = t.value.split(',').map(x => x.trim()).filter(Boolean); redraw(); }; };
     drawIfs = () => { document.getElementById('fIfs').innerHTML = ifBox(); wireIfs(); };
-    wireSnmp(); wireIfs(); wirePlace(m.root);
+    wireSnmp(); wireIfs(); wirePlace(m.root); siteWire();
     document.getElementById('fSamp').oninput = redraw;
     document.getElementById('fWan').addEventListener('input', () => drawIfs());
     document.getElementById('sOn').onchange = e => { syncSn(); box.hidden = !e.target.checked; drawIfs(); redraw(); };
@@ -5215,7 +5229,7 @@ function openDevice(dev){
         await apiPost('devices/save', {ip:document.getElementById('fIp').value.trim(), name:document.getElementById('fName').value, vendor, protocol:proto, model:document.getElementById('fModel').value,
           sampling:document.getElementById('fSamp').value, export_ifs:ifSel, wan_ifs:list('fWan'), local_if:document.getElementById('fLocal').value.trim(), public_ips:list('fPub'),
           city:document.getElementById('fCity').value, country:document.getElementById('fCc').value, lat:document.getElementById('fLat').value.trim(), lon:document.getElementById('fLon').value.trim(),
-          snmp:sn});
+          snmp:sn, ...siteBody()});
         m.close(); META = await fetch('api/meta').then(r => r.json()); render();
       } catch (err) { formErr('fErr', err.message); } });
     // (2.4.0) the export now comes from another address: the description moves, the old address becomes an alias
@@ -5230,7 +5244,7 @@ function openDevice(dev){
   };
   // keep typed values when switching vendor tabs (the SNMP fields live in `sn`)
   let saved = null;
-  const ids = ['fIp', 'fName', 'fModel', 'fSamp', 'fWan', 'fLocal', 'fPub', 'fCity', 'fCc', 'fLat', 'fLon'];
+  const ids = ['fIp', 'fName', 'fModel', 'fSamp', 'fWan', 'fLocal', 'fPub', 'fCity', 'fCc', 'fLat', 'fLon', 'fSiteSel', 'fSiteNew'];
   const keep = () => { syncSn(); saved = Object.fromEntries(ids.map(id => [id, (document.getElementById(id) || {}).value])); };
   const restore = () => { if (saved) ids.forEach(id => { const el = document.getElementById(id); if (el && saved[id] != null) el.value = saved[id]; }); };
   draw();
@@ -5644,7 +5658,7 @@ function renderShell(){
   // devices in no site after them
   const ds = document.getElementById('devSel'), dfs = state.filters.filter(f => (f.k === 'device' || f.k === 'site') && !f.neg);
   const devOpt = d => `<option value="${esc(d.ip)}">${esc(d.name)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</option>`;
-  const sites = META.sites || [], inSite = new Set(sites.flatMap(x => x.devices));
+  const sites = (META.sites || []).filter(x => !x.default || x.devices.length), inSite = new Set(sites.flatMap(x => x.devices));
   ds.innerHTML = `<option value="">${T('All devices ({n})', {n: META.devices.length})}</option>` + (dfs.length > 1 ? `<option value="*" disabled>${T('{n} devices', {n: dfs.length})}</option>` : '')
     + sites.map(x => `<optgroup label="${esc(x.name)}"><option value="site:${esc(x.name)}">${esc(T('Whole site {name} ({n})', {name:x.name, n:x.devices.length}))}</option>${META.devices.filter(d => x.devices.includes(d.ip)).map(devOpt).join('')}</optgroup>`).join('')
     + (sites.length ? `<optgroup label="${esc(T('Not in a site'))}">${META.devices.filter(d => !inSite.has(d.ip)).map(devOpt).join('')}</optgroup>` : META.devices.map(devOpt).join(''));
