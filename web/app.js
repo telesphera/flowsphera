@@ -1097,7 +1097,7 @@ function mountHero(){
       return `<div class="overlay"><div class="ovl">
         <div${whole(a && (a.name || a.k))}><span class="ico">${icon(ICO.users, 15)}</span><span>${T('Top source')}</span><b title="${esc(a ? a.name || a.k : '—')}">${esc(a ? a.name || a.k : '—')}</b><small>${a ? fmtB(tot(a)) : ''}</small></div>
         <div${whole(b && b.k)}><span class="ico">${icon(ICO.globe, 15)}</span><span>${T('Top destination')}</span><b title="${esc(b ? [b.k, b.city, fmtB(tot(b))].filter(Boolean).join(' · ') : '—')}">${esc(b ? b.k : '—')}</b><small>${b ? [b.city, fmtB(tot(b))].filter(Boolean).join(' · ') : ''}</small></div>
-        <div><span class="ico">${icon(ICO.grid, 15)}</span><span>${T('Top service')}</span><b title="${esc(c ? c.k : '—')}">${esc(c ? c.k : '—')}</b><small>${c ? pct(tot(c), s.total) : ''}</small></div></div>
+        <div><span class="ico">${icon(ICO.grid, 15)}</span><span>${T('Top service')}</span><b title="${esc(c ? dv(c.k) : '—')}">${esc(c ? dv(c.k) : '—')}</b><small>${c ? pct(tot(c), s.total) : ''}</small></div></div>
         ${!live ? '' : `<div class="livebadge" title="${T('new connections')}"><b>${T('Live')}</b></div>`}</div>`;
     });
   }
