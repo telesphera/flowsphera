@@ -1805,7 +1805,10 @@ def api_apps(q):
     s = src(p, ['app'])
     # (2.4.0) the first application named (within what is kept): the identified share counts only the traffic since then —
     # a month with three days of names said «2.3 % identified» (the weeks before counted as not identified)
-    oldest = ch("SELECT toUnixTimestamp(min(ts)) AS t FROM flows WHERE ts >= now() - toIntervalDay({d:UInt16}) AND app != ''", {'d': view_days()}, fmt='JSON')
+    # (2.12.9) from agg_app once its history is in (its 5-minute buckets = the rounding below): reading every record took
+    # 5 s per visit on 8.9 G records at a customer
+    tbl = 'agg_app' if rollups.ready_from('agg_app') == 0 else 'flows'
+    oldest = ch(f"SELECT toUnixTimestamp(min(ts)) AS t FROM {tbl} WHERE ts >= now() - toIntervalDay({{d:UInt16}}) AND app != ''", {'d': view_days()}, fmt='JSON')
     first = int(oldest[0]['t']) if oldest else 0
     per = ch(f"""SELECT exporter, sum(bytes) AS b, sumIf(bytes, app != '') AS named FROM {s}
         AND ts >= toDateTime({{appfirst:UInt32}}) GROUP BY exporter""", dict(p, appfirst=first // 300 * 300), fmt='JSON')

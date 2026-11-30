@@ -103,5 +103,32 @@ class LibrariesStamped(unittest.TestCase):
         self.assertEqual(api.stamp_index(out.encode(), 'T').decode().count('?v=T'), 0)    # stamped once only
 
 
+class AppsFirstFromRollup(unittest.TestCase):
+    """(2.12.9) the first named application comes from agg_app once its history is in, not from every record"""
+    def run_apps(self, ready):
+        from unittest import mock
+        import api
+        seen = []
+
+        def ch(q, params=None, fmt=None, **kw):
+            seen.append(q)
+            return [{'t': 1796000000}] if 'min(ts)' in q else []
+        with mock.patch.object(api, 'ch', ch), mock.patch.object(api.rollups, 'ready_from', lambda name=None: ready), \
+                mock.patch.object(api, 'app_names', lambda: ({}, {})):
+            try:
+                api.api_apps({'range': ['24h']})
+            except Exception:
+                pass                      # the rest of the page is not the point here
+        return [q for q in seen if 'min(ts)' in q and "app != ''" in q]
+
+    def test_rollup_when_ready(self):
+        q = self.run_apps(0)
+        self.assertTrue(q and 'FROM agg_app ' in q[0], q)
+
+    def test_records_while_filling(self):
+        q = self.run_apps(1796000000)
+        self.assertTrue(q and 'FROM flows ' in q[0], q)
+
+
 if __name__ == '__main__':
     unittest.main()
