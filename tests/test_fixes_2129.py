@@ -129,6 +129,15 @@ class AppsFirstFromRollup(unittest.TestCase):
         q = self.run_apps(1796000000)
         self.assertTrue(q and 'FROM flows ' in q[0], q)
 
+    def test_records_when_rollups_off(self):
+        import api
+        old, api.USE_ROLLUPS = api.USE_ROLLUPS, False
+        try:
+            q = self.run_apps(0)
+        finally:
+            api.USE_ROLLUPS = old
+        self.assertTrue(q and 'FROM flows ' in q[0], q)
+
 
 if __name__ == '__main__':
     unittest.main()
