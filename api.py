@@ -1813,7 +1813,10 @@ def api_apps(q):
     s = src(p, ['app'])
     # (2.4.0) the first application named (within what is kept): the identified share counts only the traffic since then —
     # a month with three days of names said «2.3 % identified» (the weeks before counted as not identified)
-    oldest = ch("SELECT toUnixTimestamp(min(ts)) AS t FROM flows WHERE ts >= now() - toIntervalDay({d:UInt16}) AND app != ''", {'d': view_days()}, fmt='JSON')
+    # (2.12.9) from agg_app once its history is in (its 5-minute buckets = the rounding below): reading every record took
+    # 5 s per visit on 8.9 G records at a customer
+    tbl = 'agg_app' if USE_ROLLUPS and rollups.ready_from('agg_app') == 0 else 'flows'
+    oldest = ch(f"SELECT toUnixTimestamp(min(ts)) AS t FROM {tbl} WHERE ts >= now() - toIntervalDay({{d:UInt16}}) AND app != ''", {'d': view_days()}, fmt='JSON')
     first = int(oldest[0]['t']) if oldest else 0
     per = ch(f"""SELECT exporter, sum(bytes) AS b, sumIf(bytes, app != '') AS named FROM {s}
         AND ts >= toDateTime({{appfirst:UInt32}}) GROUP BY exporter""", dict(p, appfirst=first // 300 * 300), fmt='JSON')
@@ -2295,10 +2298,17 @@ def api_capacity(q):
     cfg = exporters_cfg(raw=True)
     sset, sdata = snmp.load_settings(), snmp.load_data()
     cnts = sflow_counters()
+    # (2.12.9) the counters indexed by interface once: every interface scanned every day of every interface before —
+    # 2,400 SNMP interfaces x 30 days took ~45 s of Python per page at a customer (the database part: 10 s)
+    cday_of, cper_of = {}, {}
+    for k, v in cday.items():
+        cday_of.setdefault(k[:4], {})[k[4]] = v
+    for k, v in cper.items():
+        cper_of.setdefault(k[:3], []).append(v)
     out = []
     for (dev, idx), rs in by.items():
         src = csrc.get((dev, idx))
-        total = max(sum(int(r['bytes']) for r in rs), sum(v['bytes'] for k, v in cper.items() if k[:3] == (dev, idx, src)))
+        total = max(sum(int(r['bytes']) for r in rs), sum(v['bytes'] for v in cper_of.get((dev, idx, src), ())))
         c = cfg.get(dev, {})
         own = str(idx) in (c.get('if_caps') or {})
         if total < 1_000_000 and not own:
@@ -2319,7 +2329,7 @@ def api_capacity(q):
         # (1.15.1) a link no flow describes has the counters as its only source: their days count from the first read
         only_ctr = bool(src) and not any(int(r['bytes']) for r in rs)
         for d in (0, 1):
-            cdays = {k[4]: v for k, v in cday.items() if k[:4] == (dev, idx, src, d) and (v['m'] >= 144 or only_ctr and v['m'] > 0)}
+            cdays = {dy: v for dy, v in cday_of.get((dev, idx, src, d), {}).items() if v['m'] >= 144 or only_ctr and v['m'] > 0}
             for dy, v in cdays.items():
                 e = series.setdefault(dy, [dy, 0, 0, 0, 0, 0, 0, 0])
                 e.extend([0] * (8 - len(e)))
@@ -2352,7 +2362,7 @@ def api_capacity(q):
                     'cap_in': info['cap_in'], 'cap_out': info['cap_out'], 'cap_own': info['cap_own'], 'cap_auto': info['cap_auto'],
                     'in': dirs['in'], 'out': dirs['out'], 'worst': worst, 'status': dirs[worst]['status'],
                     'source': src if ctr else 'flows', 'seen_pct': seen if src else None, 'counters': src,
-                    'counters_since': min((v['first'] for k, v in cper.items() if k[:3] == (dev, idx, src)), default=None) if src else None,
+                    'counters_since': min((v['first'] for v in cper_of.get((dev, idx, src), ())), default=None) if src else None,
                     'days': [e[:5] + [e[7]] for e in days_l]})
     out.sort(key=lambda x: (capacity.RANK[x['status']], -(x[x['worst']]['p95_pct'] or -1), -(x['in']['bytes'] + x['out']['bytes'])))
     counts = {k: sum(1 for x in out if x['status'] == k) for k in capacity.RANK}
@@ -3863,9 +3873,9 @@ def front_stamp():
 
 
 def stamp_index(body, stamp):
-    for f in ('app.css', 'brand.js', 'boot.js'):
-        body = body.replace(f'"{f}"'.encode(), f'"{f}?v={stamp}"'.encode())
-    return body
+    # (2.12.9) the libraries and fonts too: 1.x sent vendor/*.js with a day's max-age and no stamp, so after an upgrade
+    # from it browsers kept ECharts 5.5 under an app.js made for 6.0 for up to a day (charts failed at a customer)
+    return re.sub(rb'(src|href)="((?:vendor|fonts)/[^"?]+|app\.css|brand\.js|boot\.js)"', lambda m: m[1] + b'="' + m[2] + b'?v=' + stamp.encode() + b'"', body)
 
 
 AUTH = None
