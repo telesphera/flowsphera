@@ -139,5 +139,37 @@ class AppsFirstFromRollup(unittest.TestCase):
         self.assertTrue(q and 'FROM flows ' in q[0], q)
 
 
+class CapacityManyInterfaces(unittest.TestCase):
+    """(2.12.9) Capacity of 2,400 SNMP interfaces x 30 days: the per-interface Python was quadratic (72 s here, ~45 s at
+    the customer); indexed it is well under a second and the answer is the same"""
+    def test_fast_and_whole(self):
+        import random
+        import time as _t
+        from unittest import mock
+        import api
+        random.seed(7)
+        today = 1796000000 // 86400 * 86400
+        cday, cper = {}, {}
+        for dev, cnt in (('10.0.0.1', 1000), ('10.0.0.2', 1000), ('10.0.0.3', 400)):
+            for i in range(1, cnt + 1):
+                for d in (0, 1):
+                    for k in range(30):
+                        cday[(dev, i, 'snmp', d, today - k * 86400)] = {'bytes': 10**9, 'm': 288, 'peak': random.random() * 1e9, 'p95': random.random() * 1e8}
+                    cper[(dev, i, 'snmp', d)] = {'bytes': 10**10 + i, 'm': 8640, 'secs': 30 * 86400, 'peak': 1e9, 'p95': 1e8, 'first': today - 29 * 86400}
+        p = {'_t0': today - 29 * 86400, 't1': today + 3600}
+        with mock.patch.object(api, '_five_min', lambda p: 'X'), mock.patch.object(api, '_cap_scope', lambda q: (30, 'UTC', today, dict(p))), \
+                mock.patch.object(api, 'ch', lambda *a, **k: []), mock.patch.object(api, 'counter_days', lambda p: (cday, cper)), \
+                mock.patch.object(api, 'flows_seen', lambda p, c: {}), mock.patch.object(api, 'exporters_cfg', lambda raw=False: {}), \
+                mock.patch.object(api, 'sflow_counters', lambda: {}), mock.patch.object(api, 'view_days', lambda: 90), \
+                mock.patch.object(api.snmp, 'load_settings', lambda: {}), mock.patch.object(api.snmp, 'load_data', lambda: {}):
+            t = _t.time()
+            r = api.api_capacity({})
+            took = _t.time() - t
+        self.assertLess(took, 10, took)
+        self.assertEqual(len(r['interfaces']), 2400)
+        x = next(x for x in r['interfaces'] if (x['device'], x['index']) == ('10.0.0.2', 7))
+        self.assertEqual((x['source'], x['counters_since'], len(x['days']), x['in']['bytes']), ('snmp', today - 29 * 86400, 30, 10**10 + 7))
+
+
 if __name__ == '__main__':
     unittest.main()
