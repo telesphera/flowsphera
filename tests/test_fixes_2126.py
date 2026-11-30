@@ -96,7 +96,7 @@ class FrontEndCache(unittest.TestCase):
 
     def test_real_index_gets_every_stamp(self):
         out = api.stamp_index(open(os.path.join(ROOT, 'web/index.html'), 'rb').read(), 'S').decode()
-        self.assertEqual(out.count('?v=S'), 3)
+        self.assertEqual(out.count('?v=S'), 7)      # (2.12.9) + vendor/ and fonts/
 
     def test_stamp_follows_the_files(self):
         self.assertTrue(api.front_stamp().startswith(f'{api.VERSION}.{api.BUILD}-'))

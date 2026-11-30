@@ -3694,9 +3694,9 @@ def front_stamp():
 
 
 def stamp_index(body, stamp):
-    for f in ('app.css', 'brand.js', 'boot.js'):
-        body = body.replace(f'"{f}"'.encode(), f'"{f}?v={stamp}"'.encode())
-    return body
+    # (2.12.9) the libraries and fonts too: 1.x sent vendor/*.js with a day's max-age and no stamp, so after an upgrade
+    # from it browsers kept ECharts 5.5 under an app.js made for 6.0 for up to a day (charts failed at a customer)
+    return re.sub(rb'(src|href)="((?:vendor|fonts)/[^"?]+|app\.css|brand\.js|boot\.js)"', lambda m: m[1] + b'="' + m[2] + b'?v=' + stamp.encode() + b'"', body)
 
 
 AUTH = None

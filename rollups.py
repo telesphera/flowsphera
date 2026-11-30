@@ -332,7 +332,8 @@ def _fill(ready, log, stop, since=None):
         """one day (lo..hi) of one table; False when stopped"""
         if stop and stop.is_set():       # still waiting for a worker when the collector stopped
             return False
-        at, lo = ready[name], max(lo, since.get(name, 0))
+        at, hole = ready[name], lo <= since.get(name, 0)
+        lo = max(lo, since.get(name, 0))
         if name in fresh:                # the first day of this run: a stop in the middle of it may have left part of it
             fresh.discard(name)
             part = f'ts >= toDateTime({lo}) AND ts < toDateTime({min(hi, at)})'
@@ -351,6 +352,11 @@ def _fill(ready, log, stop, since=None):
             end = beg
             if stop and stop.is_set():
                 return False
+        if hole:
+            # (2.12.9) the hole of a remade table is summed: it is complete now, not when the slowest table of its cutover
+            # is (an upgrade from 1.x on 8.9 G records: new tables filled 48 days while every page read the records)
+            _set(f'ready_from:{name}', 0)
+            _set(f'since:{name}', 0)
         return True
 
     # (1.17.0) several tables at a time: a table's INSERT keeps ~1.3 cores busy whatever max_threads says, so on a
@@ -480,14 +486,18 @@ def relabel_rollups(protos, labels, until, at=None, log=print, stop=None):
         return 0
     # from the first whole hour that still has records: the totals of older hours are all that is left of them
     first = -(-int(old[0]['t']) // 3600) * 3600
-    cond = (f"proto IN ({', '.join(str(int(p)) for p in sorted(protos))}) AND "
-            f"l7 IN ({', '.join(chr(39) + sql_str(x) + chr(39) for x in sorted(labels))})")
+    l7 = f"l7 IN ({', '.join(chr(39) + sql_str(x) + chr(39) for x in sorted(labels))})"
+    # (2.12.9) agg_dscp_svc and agg_app key l7 without proto: the protocol only where the table has it (before: «Missing
+    # columns: 'proto'» every minute, after the same day of the tables before them was summed again)
+    with_proto = f"proto IN ({', '.join(str(int(p)) for p in sorted(protos))}) AND {l7}"
+    cond_of = {name: with_proto if 'proto' in COLUMNS[name] else l7 for name in L7_TABLES}
     hi = min(until, at) if at else until
     while hi > first:
         if stop and stop.is_set():
             return hi
         lo = max(first, (hi - 1) // 86400 * 86400)
         for name in L7_TABLES:
+            cond = cond_of[name]
             ch(f'ALTER TABLE {name} DELETE WHERE ts >= toDateTime({lo}) AND ts < toDateTime({hi}) AND {cond}', timeout=3600,
                settings={'mutations_sync': 2})
             for h in range(lo, hi, 3600):
