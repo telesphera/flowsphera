@@ -1077,7 +1077,7 @@ def api_series(q):
         both = by in ('int_ip', 'net') and q1(q, 't', 'internet') == 'internal'     # a host is the client or the server
         dim = ['int_ip', 'ext_ip'] if both else ['int_ip' if by == 'net' else col]
         # (1.17.0) a day or more of what only hourly tables hold (outside addresses, both ends): hourly points, from them
-        has = lambda st: rollups.source(dim, p['_t0'], p['_t1'], p['_fcols'], use=USE_ROLLUPS, step=st, table=p['_flows'], turn=p.get('_turn'))[1]  # noqa: E731
+        has = lambda st: rollups.source(dim, p['_t0'], p['_t1'], p['_fcols'], use=USE_ROLLUPS, step=st, table=p['_flows'], turn=p.get('_turn'), rollups_only=True)[1]  # noqa: E731
         if rng >= LONG and step % 3600 and not has(step) and has(-(-step // 3600) * 3600):
             step = p['_step'] = p['step'] = -(-step // 3600) * 3600
         s = src(p, dim[:1], bucketed=True)

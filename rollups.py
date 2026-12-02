@@ -573,7 +573,7 @@ def _site_map():
     return {d: x['id'] for x in common.named_sites() for d in (x.get('devices') or [])}
 
 
-def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None):
+def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None, rollups_only=False):
     """FROM-expression for a query over [t0, t1) (t1 None = up to now) that groups by or shows `cols` (a rollup's
     attributes only through any()) and filters on `flt_cols`; `step`: a time series' step (a rollup only when its
     bucket divides it). -> (sql, rollup name or None). Rows have ts, exporter, dir, `cols`, the filter columns,
@@ -581,10 +581,12 @@ def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None
     filters stay with the caller. `table`: what the records are read from (api.host_view for a chosen host);
     `turn`: then its condition for a record to be turned, so the rollups can answer too (see _turned)."""
     if turn and use and table != 'flows':
-        got = _turned(cols, t0, t1, flt_cols, step, turn)
+        got = _turned(cols, t0, t1, flt_cols, step, turn, rollups_only)
         if got:
             return got
-    if CUBES and use and table == 'flows':      # (storage v3 prototype) the cubes answer instead of the per-page rollups
+    # rollups_only: the question «can today's rollups answer at this step?» (api_series picks hourly points from it — the
+    # hybrid's 5-minute cube must not make a day of a host chart 5-minute points from a wide table: Lab #298)
+    if CUBES and use and table == 'flows' and not rollups_only:      # (storage v3 prototype) the cubes answer instead of the per-page rollups
         import cubes
         if CUBES != '2':
             return cubes.source(cols, t0, t1, flt_cols, step=step, ready=cubes_ready(), site_map=_site_map(), now=time.time())   # this module's clock (tests freeze it)
@@ -630,17 +632,17 @@ def _rollup_source(cols, t0, t1, flt_cols, step, use=True, table='flows'):
     return '(' + ' UNION ALL '.join(parts) + ')', name
 
 
-def _turned(cols, t0, t1, flt_cols, step, turn):
+def _turned(cols, t0, t1, flt_cols, step, turn, rollups_only=False):
     """(1.17.0) api.host_view from the rollups: the sessions of the chosen hosts as they are (the caller's filter keeps
     those with a chosen int_ip) + the inside sessions in which one was the server, from a rollup that holds both ends
     (agg_conv), turned round as host_view does — its condition `turn` is over the record's own keys, so the result is
     exact. Rows have a `turned` column. None when either part has no rollup (then the records, as before)."""
     out = [c for c in dict.fromkeys(list(cols) + list(flt_cols)) if c not in ('exporter', 'dir', 'turned')]
-    a_sql, a_name = source(out, t0, t1, flt_cols, True, step)
+    a_sql, a_name = source(out, t0, t1, flt_cols, True, step, rollups_only=rollups_only)
     if not a_name:
         return None
     need = lambda cs: [TURN[c] if c in TURN else c for c in cs if TURN.get(c, c)]      # noqa: E731
-    b_sql, b_name = source(need(out), t0, t1, need(flt_cols) + ['int_ip', 'ext_ip'], True, step)
+    b_sql, b_name = source(need(out), t0, t1, need(flt_cols) + ['int_ip', 'ext_ip'], True, step, rollups_only=rollups_only)
     if not b_name:
         return None
     flipped = f"CAST(if(dir = 'internal', 'internal_back', 'internal') AS {DIR})"
