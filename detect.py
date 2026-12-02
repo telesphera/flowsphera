@@ -1046,6 +1046,7 @@ def recent(cfg, since, until=None, meta=None):
                     'first': r['first_seen'], 'last': r['last_seen'], 'hits': int(r['hits']), 'src': r['src'], 'dst': r['dst'],
                     'ip': r['src'] or r['dst'], 'port': int(r['port']), 'country': info.get('country', ''), 'org': info.get('org', ''),
                     'asn': info.get('asn', 0), 'exporter': r['exporter'], 'stored': True,
+                    'eid': f"{r['kind']}|{r['key']}|{r['first_seen']}",       # (2.13.0) what «Acknowledge» names
                     'addrs': list(info.get('targets', [])) + list(info.get('sources', [])) + list(info.get('hosts', [])) + list(info.get('srcmap', {})),
                     'ports': [int(x) for x in info.get('ports', [])],
                     'fk': _filter_of(r)[0], 'fv': _filter_of(r)[1],

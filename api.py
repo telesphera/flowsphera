@@ -4,6 +4,7 @@
 All user input reaches ClickHouse only as bound query parameters ({name:Type}),
 never by string interpolation; dimension names come from fixed whitelists.
 """
+import calendar
 import hashlib
 import ipaddress
 import json
@@ -2908,13 +2909,25 @@ def api_alerts(q):
             pos.setdefault(f.get('k'), []).append(f)
     for fs in pos.values():
         out = [a for a in out if any(_event_match(a, f) for f in fs)]
+    # (2.13.0, forum #142) acknowledged events: marked (who, when); the page hides them unless it asks for them
+    # (acked=1) — without `limit` (reports, older clients) every event is listed as before
+    try:
+        acks = _acks(out)
+    except CHError:
+        acks = {}
+    for a in out:
+        if a.get('eid') in acks:
+            a['ack'] = acks[a['eid']]
+    n_acked = sum(1 for a in out if 'ack' in a)
     rank = {'crit': 0, 'warn': 1, 'info': 2}
     out.sort(key=lambda a: rank.get(a['sev'], 3))       # stable: the order within a priority stays
     for a in out:
         a.pop('addrs', None)
         a.pop('ports', None)
     res = {'watch': {k: v for k, v in kinds.items()}, 'unfiltered': sorted({f.get('k') for f in flt if f.get('k') not in EVENT_FILTERS}),
-           'stats': {**detect.stats(out, t0, t1, _tz(q)), 'truncated': meta.get('truncated', False)}}
+           'stats': {**detect.stats(out, t0, t1, _tz(q)), 'truncated': meta.get('truncated', False)}, 'acked': n_acked,
+           # the charts count every event (what happened); the lists and the menu's «new» count leave out the acknowledged
+           'open_sev': {k: sum(1 for a in out if a['sev'] == k and 'ack' not in a) for k in ('crit', 'warn', 'info')}}
     # (1.17.0) the page asks for a part: the newest first, of one priority / kind, matching a text; without `limit`
     # every event as before (reports, older clients)
     if 'limit' not in q:
@@ -2923,6 +2936,8 @@ def api_alerts(q):
             res['lanes'] = _event_lanes(out, t0, t1, q)
         return res
     sev, kind, text = q1(q, 'sev', ''), q1(q, 'kind', ''), q1(q, 'q', '').strip().lower()
+    if q1(q, 'acked', '0') != '1':
+        out = [a for a in out if 'ack' not in a]
     sel = [a for a in out if (not sev or a['sev'] == sev) and (not kind or a['kind'] == kind)
            and (not text or text in f"{a.get('title', '')} {a.get('text', '')} {a.get('src', '')} {a.get('dst', '')} {a.get('ip', '')}".lower())]
     sel.sort(key=lambda a: detect.ev_time(a.get('last') or a.get('when')) or t1, reverse=True)
@@ -2934,6 +2949,74 @@ def api_alerts(q):
     if 'hosts' in q:            # (2.8.0, #9) the «By host» lanes of the same priority / kind / text
         res['lanes'] = _event_lanes(sel, t0, t1, q)
     return res
+
+
+# (2.13.0, forum #142) «Acknowledge»: a stored event marked seen by a user, hidden from the lists until «Show
+# acknowledged»; any signed-in user (a NOC viewer too), who and when kept. The table is in schema.sql; made here too
+# in case the web starts before the collector applied it.
+ACK_MAX = 5000
+ACK_DDL = """CREATE TABLE IF NOT EXISTS event_acks (kind LowCardinality(String), key String, first_seen DateTime, user String,
+    at DateTime, undone UInt8, ver UInt64) ENGINE = ReplacingMergeTree(ver) ORDER BY (kind, key, first_seen)
+    TTL first_seen + INTERVAL 120 DAY"""
+_ack_ready = [False]
+
+
+def _ack_table():
+    if not _ack_ready[0]:
+        ch(ACK_DDL)
+        _ack_ready[0] = True
+
+
+def _eid(e):
+    """'kind|key|YYYY-MM-DD hh:mm:ss' -> (kind, key, unix time) or None (a key may hold '|' itself)."""
+    parts = str(e).split('|')
+    if len(parts) < 3 or not parts[0] or len(parts[0]) > 64 or len(e) > 600:
+        return None
+    try:
+        t = int(calendar.timegm(time.strptime(parts[-1], '%Y-%m-%d %H:%M:%S')))
+    except ValueError:
+        return None
+    return parts[0], '|'.join(parts[1:-1]), t
+
+
+def _acks(events):
+    """{eid: {'by', 'at'}} of the stored events among `events` that are acknowledged (not taken back)."""
+    firsts = [a['first'] for a in events if a.get('eid')]
+    if not firsts:
+        return {}
+    _ack_table()
+    rows = ch("""SELECT kind, key, toString(first_seen) AS f, user, toString(at) AS at FROM event_acks FINAL
+            WHERE first_seen >= {a:String} AND first_seen <= {b:String} AND undone = 0""", {'a': min(firsts), 'b': max(firsts)}, fmt='JSON')
+    return {f"{r['kind']}|{r['key']}|{r['f']}": {'by': r['user'], 'at': r['at']} for r in rows}
+
+
+def post_events_ack(body, user):
+    """{ids: [eid …]} or {query: {the Events page's query}} (every stored event it matches, at most ACK_MAX);
+    undo: true takes the acknowledgement back. -> {'ok', 'n'}"""
+    ids = body.get('ids')
+    if isinstance(body.get('query'), dict):
+        q = {k: [str(v)] for k, v in body['query'].items() if k in ('range', 'from', 'to', 'f', 'sev', 'kind', 'q', 'tz')}
+        q.update(limit=['500'], acked=['1' if body.get('undo') else '0'])
+        ids, off = [], 0
+        while len(ids) < ACK_MAX:
+            q['offset'] = [str(off)]
+            res = api_alerts(q)
+            ids += [a['eid'] for a in res['alerts'] if a.get('eid') and (not body.get('undo') or a.get('ack'))]
+            off += 500
+            if off >= res['matched']:
+                break
+    if not isinstance(ids, list) or not ids or len(ids) > ACK_MAX:
+        raise BadRequest('ids: 1 to %d events' % ACK_MAX)
+    keys = [_eid(e) for e in ids]
+    if not all(keys):
+        raise BadRequest('bad event id')
+    _ack_table()
+    now, ver = int(time.time()), time.time_ns()
+    # first_seen as the text the events table gave (the server's time zone, the same both ways)
+    rows = [json.dumps({'kind': k, 'key': key, 'first_seen': str(e).split('|')[-1], 'user': user, 'at': now, 'undone': 1 if body.get('undo') else 0, 'ver': ver})
+            for e, (k, key, t) in zip(ids, keys)]
+    ch('INSERT INTO event_acks FORMAT JSONEachRow', data='\n'.join(rows).encode())
+    return {'ok': True, 'n': len(keys)}
 
 
 def _event_lanes(events, t0, t1, q):
@@ -4226,6 +4309,8 @@ class H(BaseHTTPRequestHandler):
                 AUTH.logout(tok)
                 self.set_cookie('', 0)
                 return self.json(200, {'ok': True})
+            if u.path == '/api/events/ack':      # (2.13.0) any user: a NOC viewer acknowledges too
+                return self.json(200, post_events_ack(body, user))
             if u.path == '/api/me/prefs':        # (1.9.0) any user: their own choices
                 return self.json(200, AUTH.set_prefs(user, body.get('prefs')))
             if u.path == '/api/me/password':

@@ -739,6 +739,10 @@ button.kcard.evcard.on{border-color:rgba(110,165,255,.8);box-shadow:0 0 0 1px rg
 .fchip.evsel button{all:unset;cursor:pointer;padding:0 5px;color:var(--ink2)}
 .evmore{display:flex;justify-content:center;margin-top:12px}
 .evbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 12px}
+/* (2.13.0, forum #142) Acknowledge: who acknowledged, the bar over a list */
+.ackd{font-size:12px;color:var(--ok, #2EE59D);white-space:nowrap;align-self:center;margin-right:2px}
+.evackbar{display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap}
+.evackbar .chk{font-size:12.5px;color:var(--ink2);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 .evbar select,.evbar input{min-width:0}
 .evbar input{flex:1 1 220px;max-width:360px}
 .evbar #evCount{margin-left:auto}

@@ -6,6 +6,12 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 
 ## Unreleased (2.13.0)
 
+### Added
+- **Acknowledge events.** Each security event has an Acknowledge button, and a list has «Acknowledge all»: the events
+  marked seen leave the lists and the menu's count of new events, «Show acknowledged» brings them back with who
+  acknowledged them and when, and Undo takes it back. The charts and the reports still count every event. Any user can
+  acknowledge (an operator on a viewer account too).
+
 ### Fixed
 - **An autonomous system shows where its traffic went, with shares.** The AS row showed one country picked at random from
   its records (Microsoft as «Australia» for all of its traffic, Amazon as «Ireland» for 1 MB of 1 GB); now it shows the

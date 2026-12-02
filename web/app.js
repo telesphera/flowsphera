@@ -3077,13 +3077,34 @@ document.addEventListener('click', e => {
   const o = e.target.closest && e.target.closest('[data-evopen]');
   if (o && !e.target.closest('button, a, input, select') && !String(getSelection())) o.closest('.alert').classList.toggle('open');
 });
+// (2.13.0, forum #142) a stored event can be acknowledged by any user: hidden from the lists until «Show acknowledged»,
+// where it says who and when, with Undo
+const evAckBtn = x => !x.eid ? '' : x.ack
+  ? `<span class="ackd" title="${esc(T('Acknowledged by {u}, {t}', {u:x.ack.by, t:evTime(x.ack.at, true)}))}">✓ ${esc(x.ack.by)}</span><button class="btn" data-ackundo="${esc(x.eid)}">${T('Undo')}</button>`
+  : `<button class="btn" data-ack="${esc(x.eid)}" title="${T('Mark it seen: it leaves the lists (Show acknowledged brings it back)')}">${T('Acknowledge')}</button>`;
+// the bar over a list: show the acknowledged ones or not, acknowledge every event shown (all pages, the same choice)
+function evAckBar(res, again){
+  const n = res.acked || 0, any = (res.alerts || []).some(a => a.eid && !a.ack);
+  return `<span class="evackbar">${n || state.evAcked ? `<label class="chk"><input type="checkbox" data-ackshow ${state.evAcked ? 'checked' : ''}> ${T('Show acknowledged ({n})', {n:fmtN(n)})}</label>` : ''}${any ? `<button class="btn" data-ackall>${T('Acknowledge all')}</button>` : ''}</span>`;
+}
+function wireAckBar(root, res, again){
+  const sh = root.querySelector('[data-ackshow]'); if (sh) sh.onchange = () => { state.evAcked = sh.checked; state.evPage = 0; again(); };
+  const all = root.querySelector('[data-ackall]'); if (all) all.onclick = async () => {
+    const n = (res.matched ?? res.alerts.length) - (state.evAcked ? res.acked || 0 : 0);
+    if (!confirm(T('Acknowledge all {n} events of this list (every page, the same period, filters and choice)? They leave the lists; Show acknowledged brings them back.', {n:fmtN(Math.max(n, 1))}))) return;
+    all.disabled = true;
+    const q = {...periodParams(), f:JSON.stringify(state.filters), ...evQuery(state.evQ && state.view === 'events' ? {q:state.evQ} : {})};
+    try { await apiPost('events/ack', {query:q}); again(); } catch (e) { all.disabled = false; alert(e.message); } };
+}
 function evRow(x, sevs){
   return `<div class="alert ${x.sev}"><span class="sev">${x.sev === 'info' ? 'i' : '!'}</span><div class="body" data-evopen title="${T('Details')}"><b>${esc(x.title)}</b> <span class="evkind" style="--c:${evColor(x.kind)}"></span><p>${esc(x.text)}</p>${evMore(x)}</div>
       <div class="meta"><span class="pill ${x.sev}">${sevs[x.sev] || x.sev}</span><span class="mono">${x.stored && x.first !== x.last ? esc(evRange(x.first, x.last)) : esc(evTime(x.when))}</span>
-        <span class="acts">${evFilter(x) ? `<button class="btn" data-f="${evFilter(x)[0]}" data-v="${esc(evFilter(x)[1])}" title="${esc(`${FILTER_LABEL[evFilter(x)[0]] || evFilter(x)[0]}: ${evFilter(x)[1]}`)}">${T('Filter')}</button>` : ''}${exOf(x) && isAdmin() ? `<button class="btn" data-exc="${esc(JSON.stringify(exOf(x)))}" title="${esc(T('Do not show events of this connection in this direction') + ': ' + exText(exOf(x)))}">${T('Exclude')}</button>` : ''}${x.stored && x.src && isAdmin() ? `<button class="btn" data-ign="${esc(x.src)}" title="${T('Do not record or show events of this address')}">${T('Ignore')}</button>` : ''}</span></div></div>`;
+        <span class="acts">${evAckBtn(x)}${evFilter(x) ? `<button class="btn" data-f="${evFilter(x)[0]}" data-v="${esc(evFilter(x)[1])}" title="${esc(`${FILTER_LABEL[evFilter(x)[0]] || evFilter(x)[0]}: ${evFilter(x)[1]}`)}">${T('Filter')}</button>` : ''}${exOf(x) && isAdmin() ? `<button class="btn" data-exc="${esc(JSON.stringify(exOf(x)))}" title="${esc(T('Do not show events of this connection in this direction') + ': ' + exText(exOf(x)))}">${T('Exclude')}</button>` : ''}${x.stored && x.src && isAdmin() ? `<button class="btn" data-ign="${esc(x.src)}" title="${T('Do not record or show events of this address')}">${T('Ignore')}</button>` : ''}</span></div></div>`;
 }
 // the Exclude / Ignore buttons of a list; `again` shows the page anew after a change
 function wireEvActs(root, again){
+  root.querySelectorAll('[data-ack], [data-ackundo]').forEach(b => b.onclick = async e => { e.stopPropagation(); b.disabled = true;
+    try { await apiPost('events/ack', {ids:[b.dataset.ack || b.dataset.ackundo], undo:!!b.dataset.ackundo}); again(); } catch (err) { b.disabled = false; alert(err.message); } });
   root.querySelectorAll('[data-exc]').forEach(b => b.onclick = async () => { const r = JSON.parse(b.dataset.exc);
     if (!confirm(T('Exclude {rule}? Such events will no longer be shown or notified. You can change it in Settings → Events.', {rule: exText(r)}))) return;
     try { await apiPost('events/exclude', r); again(); } catch (e) { alert(e.message); } });
@@ -3092,7 +3113,7 @@ function wireEvActs(root, again){
     try { await apiPost('events/ignore', {value:b.dataset.ign}); again(); } catch (e) { alert(e.message); } });
 }
 // the page's own choice of priority / kind (not a filter of the other pages): what the list and «All events» show
-const evQuery = (extra = {}) => ({tz:capTz(), ...(state.evSev && state.evSev !== 'all' ? {sev:state.evSev} : {}), ...(state.evKind ? {kind:state.evKind} : {}), ...extra});
+const evQuery = (extra = {}) => ({tz:capTz(), ...(state.evAcked ? {acked:1} : {}), ...(state.evSev && state.evSev !== 'all' ? {sev:state.evSev} : {}), ...(state.evKind ? {kind:state.evKind} : {}), ...extra});
 const evSkip = res => { const skip = (res.unfiltered || []).map(k => FILTER_LABEL[k] || k); return skip.length ? `<p class="note evskip">${T('Not applied to events')}: ${esc(skip.join(', '))}</p>` : ''; };
 const evCut = res => res.stats.truncated ? T('The period has more events than are read at once ({n}): the oldest are left out — choose a shorter period.', {n:fmtN(res.stats.total)}) : '';
 // (1.17.0) Events: visual first — cards, how the number changes over time by kind, the share of each kind; then the
@@ -3105,7 +3126,7 @@ function vThreats(){
     <section class="glass panel s8 evfill">${ph('chart', T('Events over time'), `<span id="evChartSub">${T('how many began, by kind · click a kind to show only it')}</span>`)}<div id="evChart" class="loading" data-wait="bars" style="height:320px"></div><p class="note" id="evChartNote" hidden></p></section>
     <section class="glass panel s4">${ph('pie', T('By kind'), `<span id="evPieSub">${T('of the events in the period')}</span>`)}<div id="evPie" class="loading"></div></section>
     <section class="glass panel s12">${ph('users', T('By host'), `<span id="evLaneSub">${T('when each host\'s events ran')}</span>`, seg('evLaneN', [['10', T('Top 10')], ['50', T('Top 50')], ['0', T('All')]], String(state.evLanes ?? 10)))}<div id="evLanes" class="loading" data-wait="bars" style="height:300px"></div><p class="note" id="evLaneNote" hidden></p></section>
-    <section class="glass panel s8">${ph('list', T('Latest events'), `<span id="evListSub">${T('the newest 30')}</span>`)}<div id="alBox" class="loading"></div></section>
+    <section class="glass panel s8">${ph('list', T('Latest events'), `<span id="evListSub">${T('the newest 30')}</span>`, '<span id="evAckBox"></span>')}<div id="alBox" class="loading"></div></section>
     <section class="glass panel s4">${ph('search', T('What is watched'), '', isAdmin() ? `<button class="btn" id="evCfg">${T('Configure')}</button>` : '')}<div id="watchBox" class="loading"></div></section></div>`;
   if (isAdmin()) document.getElementById('evCfg').onclick = () => { state.view = 'settings'; state.setTab = 'events'; render(); };
   document.getElementById('evAllTop').onclick = () => { state.view = 'events'; state.evPage = 0; render(); };
@@ -3235,6 +3256,7 @@ function vThreats(){
       : !res.alerts.length ? `<div class="empty">${T('No events of this priority')}</div>`
       : '<div class="alerts dense">' + res.alerts.map(e => evRow(e, sevs)).join('') + '</div>'
         + (res.matched > res.alerts.length ? `<div class="evmore"><button class="btn primary" id="evAll">${T('All events ({n})', {n:fmtN(res.matched)})} →</button></div>` : '')));
+    const ab = fill('evAckBox', evAckBar(res)); if (ab) wireAckBar(ab, res, reload);
     if (box) { wireFilters(box); wireEvActs(box, reload); const b = document.getElementById('evAll'); if (b) b.onclick = () => { state.view = 'events'; state.evPage = 0; render(); }; }
   };
   const load = () => api('alerts', evQuery({limit:30, hosts:state.evLanes ?? 10}));
@@ -3248,7 +3270,7 @@ function vEvents(){
   const v = document.getElementById('view'), sevs = SEV(), cur = state.evSev || 'all';
   v.innerHTML = `<div class="grid"><section class="glass panel s12">${ph('list', T('All events'), T('in the chosen period and filters · the newest first'), `<button class="btn" id="evBack">← ${T('Events')}</button>`, true)}
     <div class="evbar"><div id="evSevBox"></div><select id="evKindSel" aria-label="${T('Kind')}"><option value="">${T('All kinds')}</option></select>
-      <input id="evQ" type="search" placeholder="${T('Search: address, text …')}" value="${esc(state.evQ || '')}" autocomplete="off"><span class="note" id="evCount"></span></div>
+      <input id="evQ" type="search" placeholder="${T('Search: address, text …')}" value="${esc(state.evQ || '')}" autocomplete="off"><span class="note" id="evCount"></span><span id="evAckBox2"></span></div>
     <div id="evNote" hidden></div><div id="evList" class="loading"></div><div class="evpager" id="evPager"></div></section></div>`;
   document.getElementById('evBack').onclick = () => { state.view = 'threats'; render(); };
   const seq = renderSeq;
@@ -3266,6 +3288,7 @@ function vEvents(){
       fill('evCount', n ? T('{a}–{b} of {n}', {a, b, n:fmtN(n)}) : '');
       const box = fill('evList', n ? '<div class="alerts dense">' + res.alerts.map(e => evRow(e, sevs)).join('') + '</div>'
         : `<div class="empty">${st.total ? T('No events match') : state.filters.length ? T('No events for these filters in this period') : T('No events — all quiet')}</div>`);
+      const ab = fill('evAckBox2', evAckBar(res)); if (ab) wireAckBar(ab, res, load);
       if (box) { box.classList.remove('loading'); wireFilters(box); wireEvActs(box, load); }
       const pages = Math.ceil(n / EV_PAGE);
       fill('evPager', pages > 1 ? `<button class="btn" data-p="${page - 1}" ${page ? '' : 'disabled'}>← ${T('Newer')}</button><span class="mono">${T('page {p} of {n}', {p:page + 1, n:pages})}</span><button class="btn" data-p="${page + 1}" ${page + 1 < pages ? '' : 'disabled'}>${T('Older')} →</button>` : '');
@@ -6193,7 +6216,7 @@ async function health(){
     // last open (within the last 24 hours), and problems going on now (forum #54: looking at them did not clear it)
     if (['threats', 'events'].includes(state.view)) evSeen(true);
     const seen = evSeen(), now = Math.floor(Date.now() / 1000), fresh = seen && now - seen < 86400;
-    const sv = fresh && now - seen < 60 ? {} : ((await fetch('api/alerts?' + new URLSearchParams(fresh ? {limit:0, from:seen, to:now} : {limit:0})).then(r => r.json())).stats || {}).sev || {};      // (1.17.0) the counts, not every event
+    const sv = fresh && now - seen < 60 ? {} : ((await fetch('api/alerts?' + new URLSearchParams(fresh ? {limit:0, from:seen, to:now} : {limit:0})).then(r => r.json()).then(r => ({stats:{sev:r.open_sev || (r.stats || {}).sev}}))).stats || {}).sev || {};      // (1.17.0) the counts, not every event; (2.13.0) not the acknowledged
     document.getElementById('bellBadge').hidden = !(sv.crit || sv.warn);
   } catch (e) { document.getElementById('collState').textContent = T('API unavailable'); document.getElementById('collDot').className = 'dot crit'; }
 }

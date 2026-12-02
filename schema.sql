@@ -272,3 +272,19 @@ TTL t5 + INTERVAL 90 DAY;
 -- (1.17.2) the rollups' and the interface rates' progress (rollups.ensure makes it too): here, so the rates thread does
 -- not find it missing on a fresh install's first start (it starts before the rollups thread creates it)
 CREATE TABLE IF NOT EXISTS agg_state (k String, v Int64, t DateTime64(3) DEFAULT now64(3)) ENGINE = ReplacingMergeTree(t) ORDER BY k;
+
+-- (2.13.0, forum #142) events acknowledged by a user: (kind, key, first_seen) = one stored event; hidden from the lists
+-- until «Show acknowledged»; `undone` = 1 takes it back. Kept as long as the events (90 days) and a little more.
+CREATE TABLE IF NOT EXISTS event_acks
+(
+    kind       LowCardinality(String),
+    key        String,
+    first_seen DateTime,
+    user       String,
+    at         DateTime,
+    undone     UInt8,
+    ver        UInt64
+)
+ENGINE = ReplacingMergeTree(ver)
+ORDER BY (kind, key, first_seen)
+TTL first_seen + INTERVAL 120 DAY;

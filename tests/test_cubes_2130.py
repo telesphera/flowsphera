@@ -112,3 +112,29 @@ class MultiPeerInterface(unittest.TestCase):
         mesh = [lk for lk in t['links'] if lk['b'] != topology.INTERNET]
         self.assertEqual(len(mesh), 3)
         self.assertTrue(all(lk['a_peers'] == 2 and lk['b_peers'] == 2 for lk in mesh))
+
+
+class Acknowledge(unittest.TestCase):
+    """(2.13.0, forum #142) an acknowledged stored event leaves the page's lists, stays in the charts and the reports"""
+    def test_event_id(self):
+        import api
+        self.assertEqual(api._eid('port_scan|1.2.3.4|x|2026-12-01 10:20:00'), ('port_scan', '1.2.3.4|x', 1796120400))
+        for bad in ('x', 'a|b|2026-13-01 00:00:00', '|b|2026-12-01 00:00:00', 'a|' + 'k' * 700 + '|2026-12-01 00:00:00'):
+            self.assertIsNone(api._eid(bad), bad)
+
+    def test_hidden_from_the_list_not_from_the_charts(self):
+        import api
+        ev = lambda i, ack: {'sev': 'warn', 'kind': 'port_scan', 'title': 't', 'text': '', 'when': '2026-12-01 10:00:00', 'first': '2026-12-01 10:00:00',
+                             'last': '2026-12-01 10:10:00', 'stored': True, 'eid': f'port_scan|k{i}|2026-12-01 10:00:00', 'ip': '1.2.3.4', 'src': '1.2.3.4', 'dst': '', 'port': 0}
+        old = (api.detect.recent, api._alerts_now_cached, api._acks)
+        api.detect.recent = lambda cfg, t0, t1, meta: [ev(0, 0), ev(1, 1), ev(2, 0)]
+        api._alerts_now_cached = lambda kinds: []
+        api._acks = lambda out: {'port_scan|k1|2026-12-01 10:00:00': {'by': 'noc', 'at': '2026-12-01 11:00:00'}}
+        try:
+            q = {'from': ['1796112000'], 'to': ['1796122800'], 'f': ['[]']}
+            page = api.api_alerts({**q, 'limit': ['30']})
+            self.assertEqual((page['matched'], page['acked'], page['stats']['total'], page['open_sev']['warn']), (2, 1, 3, 2))
+            self.assertEqual(api.api_alerts({**q, 'limit': ['30'], 'acked': ['1']})['matched'], 3)
+            self.assertEqual(len(api.api_alerts(q)['alerts']), 3)                      # a report: every event, marked
+        finally:
+            api.detect.recent, api._alerts_now_cached, api._acks = old
