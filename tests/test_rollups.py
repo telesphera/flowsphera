@@ -63,6 +63,10 @@ class Source(unittest.TestCase):
         self.assertEqual(rollups.source(path, NOW - DAY, None, [])[1], 'agg_conv')
         self.assertEqual(rollups.source(path, NOW - DAY, None, ['ext_port'])[1], 'agg_conv_port')
         self.assertEqual(rollups.source(['asn', 'as_org', 'country'], NOW - DAY, None, ['ext_port'])[1], 'agg_ports')
+        # (2.13.0) the country is a key of agg_ports: grouped / filtered exactly under a port filter, not any() per AS
+        self.assertIn('country', rollups.COLUMNS['agg_ports'])
+        self.assertNotIn('country', rollups.ATTRS['agg_ports'])
+        self.assertEqual(rollups.source(['country'], NOW - DAY, None, ['ext_port', 'country'])[1], 'agg_ports')
         self.assertEqual(rollups.source(['ext_port'], NOW - DAY, None, [])[1], 'agg_ports')
         for cols, flt in ((['int_ip'], []), (['ext_ip'], []), (['service'], []), (['int_ip'], ['ext_port'])):
             self.assertNotEqual(rollups.source(cols, NOW - DAY, None, flt)[1], 'agg_conv_port', (cols, flt))
