@@ -537,6 +537,36 @@ _TYPES = {c: t for r in ROLLUPS.values() for c, t, *_ in r['keys'] + r['attrs']}
 TURN = {'int_ip': 'ext_ip', 'ext_ip': 'int_ip', 'int_port': 'ext_port', 'ext_port': 'int_port', 'peer_ip': 'int_ip', 'out_ip': None}
 
 
+# (storage v3 prototype) FT_CUBES=1: queries read the cubes (cubes.py) built next to the rollups (Lab v3proto); the
+# rollups' own tables stay for what reads them directly. Off by default — nothing changes for a real install.
+CUBES = os.environ.get('FT_CUBES') == '1'
+_cubes_ready = [0.0, {}]
+
+
+def cubes_ready():
+    """{cube table: unix time from which it holds every record} for every cube table that exists, asked once a minute.
+    The prototype builds each tier from the first day it holds (the 5-minute tier only the newest days, cubes.FINE_DAYS)
+    to the end, so its oldest bucket is where it starts being whole"""
+    if time.time() - _cubes_ready[0] > 60:
+        try:
+            names = [r['name'] for r in ch("SELECT name FROM system.tables WHERE database = currentDatabase() AND name LIKE 'c\\_%'", fmt='JSON')]
+            got = {}
+            for n in names:
+                t = ch(f'SELECT toUnixTimestamp(min(ts)) AS t, count() > 0 AS any FROM {n}', fmt='JSON')[0]
+                if int(t['any']):
+                    got[n] = int(t['t'])
+            _cubes_ready[:] = [time.time(), got]
+        except CHError:
+            pass
+    return _cubes_ready[1]
+
+
+def _site_map():
+    """{device: site id} for records stored without a site of their own (the prototype's base): every named site's devices"""
+    import common
+    return {d: x['id'] for x in common.named_sites() for d in (x.get('devices') or [])}
+
+
 def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None):
     """FROM-expression for a query over [t0, t1) (t1 None = up to now) that groups by or shows `cols` (a rollup's
     attributes only through any()) and filters on `flt_cols`; `step`: a time series' step (a rollup only when its
@@ -548,6 +578,9 @@ def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None
         got = _turned(cols, t0, t1, flt_cols, step, turn)
         if got:
             return got
+    if CUBES and use and table == 'flows':      # (storage v3 prototype) the cubes answer instead of the per-page rollups
+        import cubes
+        return cubes.source(cols, t0, t1, flt_cols, step=step, ready=cubes_ready(), site_map=_site_map())
     cols = list(dict.fromkeys(list(cols) + [c for c in flt_cols]))
     rcols = ', '.join(['ts', 'exporter', 'dir'] + [f'{RAW_EXPR[c]} AS {c}' if c in RAW_EXPR else c for c in cols if c not in ('exporter', 'dir')])
     raw = lambda cond: f"SELECT {rcols}, bytes, packets, toUInt64(1) AS flows FROM {table} WHERE {cond}"   # noqa: E731

@@ -21,31 +21,35 @@ LC = 'LowCardinality(String)'
 
 # name -> keys (name, type, expression over the records), attributes (any(): the same for every record of a key),
 # tiers (bucket seconds, finest first)
+CUBES_TRAFFIC_KEYS = [('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'), ('service', LC, 'service'), ('l7', LC, 'l7'),
+                      ('proto', 'UInt8', 'proto'), ('country', LC, 'country'), ('city', LC, 'city'), ('asn', 'UInt32', 'asn'),
+                      ('as_org', LC, 'as_org'), ('app', LC, 'app'), ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')]
+
 CUBES = {
     # Overview, Services, QoS, Geo, Through device paths, interface load, Applications — with any of these filters
     'c_traffic': {'keys': [('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'), ('service', LC, 'service'), ('l7', LC, 'l7'),
                            ('proto', 'UInt8', 'proto'), ('country', LC, 'country'), ('city', LC, 'city'), ('asn', 'UInt32', 'asn'),
-                           ('app', LC, 'app'), ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
-                  'attrs': [('as_org', LC), ('lat', 'Float32'), ('lon', 'Float32')],
+                           ('as_org', LC, 'as_org'), ('app', LC, 'app'), ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
+                  'attrs': [('lat', 'Float32'), ('lon', 'Float32')],
                   'tiers': [300, 3600, 86400]},
     # Top hosts, a host's drawer, usage, Through device hosts, application users; a host filter on any page above
     'c_host': {'keys': [('int_ip', 'String', 'int_ip'), ('user_name', LC, 'user_name'), ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'),
                         ('service', LC, 'service'), ('l7', LC, 'l7'), ('proto', 'UInt8', 'proto'), ('country', LC, 'country'),
-                        ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('app', LC, 'app'), ('dscp', 'UInt8', 'dscp'),
-                        ('dscp_out', 'UInt8', 'dscp_out')],
-               'attrs': [('as_org', LC)],
+                        ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('as_org', LC, 'as_org'), ('app', LC, 'app'),
+                        ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
+               'attrs': [],
                'tiers': [300, 3600, 86400]},
-    # Ports and port filters
-    'c_port': {'keys': [('ext_port', 'UInt16', 'ext_port'), ('proto', 'UInt8', 'proto'), ('l7', LC, 'l7'), ('in_if', 'UInt32', 'in_if'),
-                        ('out_if', 'UInt32', 'out_if'), ('service', LC, 'service'), ('country', LC, 'country'), ('asn', 'UInt32', 'asn')],
-               'attrs': [('as_org', LC)],
+    # Ports and port filters — every dimension of c_traffic + the port: QoS / Geo / Through device under a port filter
+    # (they fell to the records with the per-page rollups); the Optiplex's real data: 1/14 of the records an hour
+    'c_port': {'keys': [('ext_port', 'UInt16', 'ext_port')] + [k for k in CUBES_TRAFFIC_KEYS],
+               'attrs': [('lat', 'Float32'), ('lon', 'Float32')],
                'tiers': [300, 3600, 86400]},
     # Conversations, top outside addresses, rivers, Path analysis, a host's inside traffic turned round, port x host x peer
     'c_conv': {'keys': [('int_ip', 'String', 'int_ip'), ('ext_ip', 'String', 'ext_ip'), ('ext_port', 'UInt16', 'ext_port'),
                         ('proto', 'UInt8', 'proto'), ('l7', LC, 'l7'), ('service', LC, 'service'), ('country', LC, 'country'),
                         ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'),
-                        ('nat_ip', 'String', 'nat_ip')],
-               'attrs': [('as_org', LC)],
+                        ('nat_ip', 'String', 'nat_ip'), ('as_org', LC, 'as_org')],
+               'attrs': [],
                'tiers': [3600, 86400]},
 }
 
@@ -97,23 +101,126 @@ def select(cube, bucket, src, where, finer=None, site_map=None):
     return f"SELECT {b} AS ts, {site}, exporter, dir, {keys}{attrs}, {sums} FROM {src} WHERE {where} GROUP BY {group}"
 
 
-def build(ch, db, src_db, days, log=print, settings=None, site_map=None):
-    """the cubes of src_db.flows in db, day by day (days: 'YYYY-MM-DD' strings, any order) -> {table: seconds}.
-    site_map: {exporter: site id} for records without a site of their own (see site_sql)"""
+FINE_DAYS = 2      # (02.12, Lab #295) the 5-minute tier only for the newest days: at 5,000 rec/s five minutes hardly
+# repeat a combination (c_traffic_5m: 1/2.6 of the records, the hour 1/16, the day 1/60) — it serves 6 h and 1-day
+# charts; longer periods read hours and days
+
+
+def build(ch, db, src_db, days, log=print, settings=None, site_map=None, fine_days=FINE_DAYS):
+    """the cubes of src_db.flows in db, day by day (days: 'YYYY-MM-DD' strings) -> {table: seconds}. The finest tier
+    only for the newest `fine_days` days (None = all); a coarser tier is summed from the tier below for the days that
+    tier holds, from the records for the others. site_map: {exporter: site id} for records without a site (site_sql)"""
     st = dict(settings or {}, max_bytes_before_external_group_by=2_000_000_000, prefer_column_name_to_alias=1)
     took = {}
     import time
+    days = sorted(days)
     for cube, r in CUBES.items():
-        prev = None
-        for bucket in r['tiers']:
+        prev, prev_days = None, set()
+        for i, bucket in enumerate(r['tiers']):
             t = table(cube, bucket)
-            ch(ddl(db, cube, bucket))
+            ch(ddl(db, cube, bucket), timeout=600)     # (#295) a CREATE waits while the big insert before it merges
+            mine = days[-fine_days:] if (i == 0 and bucket < 3600 and fine_days) else days
             t0 = time.time()
-            for d in sorted(days):
+            for d in mine:
                 where = f"ts >= toDateTime('{d} 00:00:00') AND ts < toDateTime('{d} 00:00:00') + INTERVAL 1 DAY"
-                src = f'{src_db}.flows' if prev is None else f'{db}.{prev}'
-                ch(f'INSERT INTO {db}.{t} ' + select(cube, bucket, src, where, finer=prev, site_map=site_map), timeout=3600, settings=st)
+                finer = prev if d in prev_days else None
+                src = f'{db}.{prev}' if finer else f'{src_db}.flows'
+                ch(f'INSERT INTO {db}.{t} ' + select(cube, bucket, src, where, finer=finer, site_map=site_map), timeout=3600, settings=st)
             took[t] = round(time.time() - t0, 1)
-            log(f'{t}: built in {took[t]} s')
-            prev = t
+            log(f'{t}: built in {took[t]} s ({len(mine)} days)')
+            prev, prev_days = t, set(mine)
     return took
+
+
+# ---- the router: what a query reads (the storage v3 counterpart of rollups.source) ----
+
+ORDER = ['c_traffic', 'c_port', 'c_host', 'c_conv']     # smallest first: a query takes the first that holds it
+# columns the queries use that are expressions (as in rollups): (expression over a cube's columns, the columns it needs)
+EXPR = {'has_ll': ('lat != 0', ['lat']),
+        'peer_ip': ("if(dir IN ('internal', 'internal_back'), ext_ip, '')", ['ext_ip']),
+        'out_ip': ("if(dir IN ('up', 'down'), ext_ip, '')", ['ext_ip'])}
+RAW_EXPR = {k: v[0] for k, v in EXPR.items()}
+BASE = ('site', 'exporter', 'dir')
+TYPES = {k[0]: k[1] for r in CUBES.values() for k in r['keys']} | {a[0]: a[1] for r in CUBES.values() for a in r['attrs']}
+
+
+def _base_cols(cols):
+    out = []
+    for c in cols:
+        out += EXPR[c][1] if c in EXPR else [c]
+    return set(out) - set(BASE)
+
+
+def pick(cols, flt_cols):
+    """the smallest cube that shows `cols` (keys or attributes) and filters on `flt_cols` (keys only), else None"""
+    show, flt = _base_cols(cols), _base_cols(flt_cols)
+    for name in ORDER:
+        r = CUBES[name]
+        keys, attrs = {k[0] for k in r['keys']}, {a[0] for a in r['attrs']}
+        if show <= keys | attrs and flt <= keys:
+            return name
+    return None
+
+
+def plan(t0, t1, tiers, ready):
+    """[(bucket or None for the records, a, b)] covering [t0, t1): whole buckets of the coarsest tier first, the edges
+    from finer tiers, what is left (< the finest bucket) from the records. tiers: buckets, coarsest first; ready:
+    {bucket: unix time from which that tier holds every record (None = not usable)}"""
+    out = []
+
+    def fill(a0, b0, i):
+        if b0 <= a0:
+            return
+        if i == len(tiers):
+            out.append((None, a0, b0))
+            return
+        B, rf = tiers[i], ready.get(tiers[i])
+        if rf is None:
+            return fill(a0, b0, i + 1)
+        a, b = max(-(-a0 // B) * B, -(-rf // B) * B), b0 // B * B
+        if b - a < B:
+            return fill(a0, b0, i + 1)
+        fill(a0, a, i + 1)
+        out.append((B, a, b))
+        fill(b, b0, i + 1)
+    fill(int(t0), int(t1), 0)
+    return out
+
+
+def source(cols, t0, t1, flt_cols, step=None, ready=None, table='flows', site_map=None, now=None):
+    """FROM-expression over [t0, t1) (t1 None = up to now) with rows: ts, site, exporter, dir, `cols`, the filter
+    columns, bytes, packets, flows (records: sum it) — like rollups.source. A time series' `step` may only use tiers
+    whose bucket divides it. ready: {table name: unix time from which it is complete} (missing = not built).
+    -> (sql, cube name or None)"""
+    import time as _t
+    cols = list(dict.fromkeys(list(cols) + list(flt_cols)))
+    now = int(now or _t.time())
+    rest = [c for c in cols if c not in BASE]
+    rcols = ', '.join(['ts', f'{site_sql(site_map)} AS site', 'exporter', 'dir'] + [f'{RAW_EXPR[c]} AS {c}' if c in RAW_EXPR else c for c in rest])
+    raw = lambda a, b: (f"SELECT {rcols}, bytes, packets, toUInt64(1) AS flows FROM {table} WHERE ts >= toDateTime({a})"  # noqa: E731
+                        + (f" AND ts < toDateTime({b})" if b is not None else ''))
+    name = pick(cols, flt_cols) if table == 'flows' else None
+    ready = ready or {}
+    tiers = sorted([B for B in (CUBES[name]['tiers'] if name else []) if not step or step % B == 0], reverse=True)
+    end = int(t1) if t1 else now
+    if t1 is None and tiers and min(tiers) == 300 and ready.get(table_of(name, 300)) is not None:
+        end = -(-now // 300) * 300          # a period ending now: the current 5 minutes are in the finest tier already
+    parts = plan(int(t0), end, tiers, {B: ready.get(table_of(name, B)) for B in tiers}) if name else [(None, int(t0), end)]
+    if t1 is None:                          # records stamped after the plan's end (a device clock ahead) still count
+        parts.append((None, end, None))
+    if all(B is None for B, _, _ in parts):
+        name = None
+        parts = [(None, int(t0), int(t1) if t1 else None)]
+    ccols = ', '.join(['ts', 'site', 'exporter', 'dir'] + [f"{EXPR[c][0]} AS {c}" if c in EXPR else f"CAST({c}, '{TYPES[c]}') AS {c}" for c in rest])
+    sql = []
+    for B, a, b in parts:
+        if B is None:
+            sql.append(raw(a, b))
+        else:
+            sql.append(f"SELECT {ccols}, toUInt64(bytes) AS bytes, toUInt64(packets) AS packets, toUInt64(flows) AS flows "
+                       f"FROM {table_of(name, B)} WHERE ts >= toDateTime({a}) AND ts < toDateTime({b})")
+    return '(' + ' UNION ALL '.join(sql) + ')', name
+
+
+def table_of(cube, bucket):
+    return table(cube, bucket) if cube else None
