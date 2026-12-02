@@ -550,18 +550,18 @@ _cubes_ready = [0.0, {}]
 
 
 def cubes_ready():
-    """{cube table: unix time from which it holds every record} for every cube table that exists, asked once a minute.
-    The prototype builds each tier from the first day it holds (the 5-minute tier only the newest days, cubes.FINE_DAYS)
-    to the end, so its oldest bucket is where it starts being whole"""
+    """{cube table: unix time from which it holds every record}, from agg_state ('cube:<table>', written when a tier is
+    built), asked once a minute: one small read instead of a min(ts) over every cube table (Lab #299: +2 s on a cold page).
+    A cube table without its state (built by an older prototype) gets it once."""
     if time.time() - _cubes_ready[0] > 60:
         try:
+            st = {r['k'][5:]: int(r['v']) for r in ch("SELECT k, argMax(v, t) AS v FROM agg_state WHERE k LIKE 'cube:%' GROUP BY k", fmt='JSON')}
             names = [r['name'] for r in ch("SELECT name FROM system.tables WHERE database = currentDatabase() AND name LIKE 'c\\_%'", fmt='JSON')]
-            got = {}
             for n in names:
-                t = ch(f'SELECT toUnixTimestamp(min(ts)) AS t, count() > 0 AS any FROM {n}', fmt='JSON')[0]
-                if int(t['any']):
-                    got[n] = int(t['t'])
-            _cubes_ready[:] = [time.time(), got]
+                if n not in st:
+                    ch(f"INSERT INTO agg_state (k, v) SELECT 'cube:{n}', toUnixTimestamp(min(ts)) FROM {n}")
+                    st[n] = int(ch(f"SELECT toUnixTimestamp(min(ts)) AS t FROM {n}", fmt='JSON')[0]['t'])
+            _cubes_ready[:] = [time.time(), {n: st[n] for n in names}]
         except CHError:
             pass
     return _cubes_ready[1]

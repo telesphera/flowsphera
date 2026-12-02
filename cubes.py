@@ -134,6 +134,8 @@ def build(ch, db, src_db, days, log=print, settings=None, site_map=None, fine_da
                 src = f'{db}.{prev}' if finer else f'{src_db}.flows'
                 ch(f'INSERT INTO {db}.{t} ' + select(cube, bucket, src, where, finer=finer, site_map=site_map), timeout=3600, settings=st)
             took[t] = round(time.time() - t0, 1)
+            # (02.12, Lab #299) the router reads when a tier is whole from agg_state, not by scanning 13 tables a minute
+            ch(f"INSERT INTO {db}.agg_state (k, v) SELECT 'cube:{t}', toUnixTimestamp(min(ts)) FROM {db}.{t}")
             log(f'{t}: built in {took[t]} s ({len(mine)} days)')
             prev, prev_days = t, set(mine)
     return took
