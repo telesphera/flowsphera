@@ -450,11 +450,13 @@ def reorient_internal(log=print, stop=None, settle=600):
     return True
 
 
-def raise_keep_days(days):
-    """A new license keeps the stored records longer: the rollups too (never shortened)."""
+def raise_keep_days(days, since=None):
+    """A new license keeps the stored records longer: the rollups too (never shortened). `since`: only the buckets
+    from then on (common.flows_keep_days)."""
+    recent = f' AND ts >= toDateTime({int(since) // CUT * CUT})' if since else ''
     for name in ROLLUPS:
-        if int(ch(f'SELECT count() AS n FROM {name} WHERE keep_days < {int(days)}', fmt='JSON')[0]['n']):
-            ch(f'ALTER TABLE {name} UPDATE keep_days = {int(days)} WHERE keep_days < {int(days)}')
+        if int(ch(f'SELECT count() AS n FROM {name} WHERE keep_days < {int(days)}{recent}', fmt='JSON')[0]['n']):
+            ch(f'ALTER TABLE {name} UPDATE keep_days = {int(days)} WHERE keep_days < {int(days)}{recent}')
 
 
 _cache = {'t': 0, 'st': {}}

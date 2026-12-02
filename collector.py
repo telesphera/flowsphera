@@ -832,7 +832,10 @@ class Receiver:
         days, now, choice = keep_days(), time.time(), retention_choice()
         if days != getattr(self, 'retention_target', None) or now - getattr(self, 'retention_checked', 0) >= 3600:
             try:
-                raised = flows_keep_days(days)
+                # (2.13.0) the hourly look only reads the last day (records buffered during a change); all of them at
+                # the start and when the days changed
+                changed = days != getattr(self, 'retention_target', None)
+                raised = flows_keep_days(days, None if changed else now - 86400)
                 # (2.0.0 build 4) the administrator chose fewer days: stored records are shortened to them as well
                 cut, gone = flows_shorten(days) if choice and choice == days else (0, 0)
                 if days != getattr(self, 'retention_target', None) or raised or cut or gone:

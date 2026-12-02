@@ -4,6 +4,13 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## Unreleased (2.13.0)
+
+### Fixed
+- **Less background reading on big installations.** Once an hour the collector looked through every stored record for
+  ones that still had to be kept longer after a license change; it now looks only at the last day (all of them at the
+  start and when the days kept change).
+
 ## 2.12.9 — 2026-11-30
 
 ### Fixed

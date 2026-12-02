@@ -128,13 +128,13 @@ class Shorten(unittest.TestCase):
 
 
 class Collector(unittest.TestCase):
-    def run_retention(self, choice, ed):
+    def run_retention(self, choice, ed, c=None):
         import collector
-        c = collector.Receiver.__new__(collector.Receiver)
-        calls = []
+        c = c or collector.Receiver.__new__(collector.Receiver)
+        calls, self.since = [], getattr(self, 'since', [])
         with mock.patch.object(collector, 'keep_days', lambda: common.keep_days(ed)), \
                 mock.patch.object(collector, 'retention_choice', lambda: choice), \
-                mock.patch.object(collector, 'flows_keep_days', lambda d: calls.append(('raise', d)) or 0), \
+                mock.patch.object(collector, 'flows_keep_days', lambda d, since=None: calls.append(('raise', d)) or self.since.append(since) or 0), \
                 mock.patch.object(collector, 'flows_shorten', lambda d: calls.append(('shorten', d)) or (0, 0)), \
                 mock.patch.object(collector, 'log', lambda *a: None), \
                 mock.patch.object(common, 'retention_choice', lambda: choice):
@@ -148,6 +148,29 @@ class Collector(unittest.TestCase):
 
     def test_a_choice_shortens(self):
         self.assertEqual(self.run_retention(7, PRO), [('raise', 7), ('shorten', 7)])
+
+    def test_hourly_look_reads_only_the_last_day(self):
+        """(2.13.0) all the records at the start; the hourly look again only the last day — a whole-table count every hour
+        read 19.8 M rows on the Optiplex (8.9 G at a customer)"""
+        import collector, time
+        c = collector.Receiver.__new__(collector.Receiver)
+        self.since = []
+        self.run_retention(None, PRO, c)
+        c.retention_checked -= 3601                 # an hour later, the same days
+        self.run_retention(None, PRO, c)
+        self.assertIsNone(self.since[0])
+        self.assertLess(abs(self.since[1] - (time.time() - 86400)), 60)
+
+    def test_since_bounds_the_sql(self):
+        seen = []
+        tq = "CREATE TABLE flows (ts DateTime, keep_days UInt16) ENGINE = MergeTree ORDER BY ts TTL ts + toIntervalDay(keep_days)"
+        def fake(sql, *a, **k):
+            seen.append(sql)
+            return [{'q': tq}] if 'create_table_query' in sql else [{'n': '0'}]
+        with mock.patch.object(common, 'ch', fake), mock.patch.object(rollups, 'ready_from', lambda *a: None):
+            common.flows_keep_days(90, 1_800_000_000)
+        cnt = [q for q in seen if 'count()' in q]
+        self.assertTrue(cnt and all('ts >= toDateTime(1800000000)' in q for q in cnt), cnt)
 
 
 class FifteenMinutes(unittest.TestCase):

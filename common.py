@@ -958,12 +958,14 @@ def flows_shorten(days):
     return n, dropped
 
 
-def flows_keep_days(days):
+def flows_keep_days(days, since=None):
     """Flow details are kept per record: the collector writes `keep_days` (the edition's retention) with each one
     and the TTL of `flows` is ts + keep_days. Raises the records still stored to `days` when they have fewer (a new
     license keeps what is there longer; nothing is ever shortened, so an ended license deletes no data) -> how many
     records were raised. Tables from before 1.3.1 (one TTL for the whole table) are moved to per-record days first,
-    each record keeping that TTL."""
+    each record keeping that TTL. `since` (unix): (2.13.0) only the records from then on — the hourly look for records
+    buffered during a change (a whole-table count every hour read every record: 19.8 M rows an hour on the Optiplex,
+    8.9 G at a customer); None = all of them (at the start and when the days changed)."""
     global _TTL_RE
     rows = ch("SELECT create_table_query AS q FROM system.tables WHERE database = currentDatabase() AND name = 'flows'", fmt='JSON')
     if not rows:
@@ -981,13 +983,14 @@ def flows_keep_days(days):
                'SETTINGS mutations_sync = 2', timeout=3600)
         ch('ALTER TABLE flows MODIFY TTL ts + toIntervalDay(keep_days)', timeout=600)
     days = int(days)
-    n = int(ch(f'SELECT count() AS n FROM flows WHERE keep_days < {days}', fmt='JSON')[0]['n'])
+    recent = f' AND ts >= toDateTime({int(since)})' if since else ''
+    n = int(ch(f'SELECT count() AS n FROM flows WHERE keep_days < {days}{recent}', fmt='JSON')[0]['n'])
     if n:
-        ch(f'ALTER TABLE flows UPDATE keep_days = {days} WHERE keep_days < {days}')
+        ch(f'ALTER TABLE flows UPDATE keep_days = {days} WHERE keep_days < {days}{recent}')
     try:                    # the 5-minute totals of those records are kept as long (rollups.py, 1.3.3)
         import rollups
         if rollups.ready_from() is not None:
-            rollups.raise_keep_days(days)
+            rollups.raise_keep_days(days, since)
     except CHError:
         pass
     return n
