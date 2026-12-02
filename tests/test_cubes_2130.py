@@ -99,3 +99,16 @@ class SiteAndLate(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MultiPeerInterface(unittest.TestCase):
+    """(2.13.0, forum #130) a WireGuard interface with a peer per site: each end says how many devices it leads to"""
+    def test_peers_counted_per_interface(self):
+        import topology
+        cfg = {'10.0.0.1': {'name': 'ZL', 'if_addrs': {'7': ['10.0.0.1/28']}}, '10.0.0.2': {'name': 'HV', 'if_addrs': {'7': ['10.0.0.2/28']}},
+               '10.0.0.3': {'name': 'ZN', 'if_addrs': {'7': ['10.0.0.3/28']}}}
+        ifaces = [{'exporter': d, 'iface': 7, 'out_bytes': 10, 'in_bytes': 10, 'up': 0, 'down': 0, 'internal': 20} for d in cfg]
+        t = topology.build(cfg, [], ifaces, set(cfg))
+        mesh = [lk for lk in t['links'] if lk['b'] != topology.INTERNET]
+        self.assertEqual(len(mesh), 3)
+        self.assertTrue(all(lk['a_peers'] == 2 and lk['b_peers'] == 2 for lk in mesh))

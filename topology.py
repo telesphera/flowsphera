@@ -297,6 +297,17 @@ def build(cfg, near, ifaces, exporting, pairs=(), fixed=()):
              for d in devs}
     if any(lk['b'] == INTERNET for lk in links):
         nodes[INTERNET] = {'ip': INTERNET, 'exporting': False, 'name': 'Internet'}
+    # (2.13.0, forum #130) one interface towards several devices (a WireGuard interface with a peer per site, a shared
+    # segment): its counters hold the traffic of all of them, so one link's ends cannot be compared — `a_peers` /
+    # `b_peers` = how many devices that end's interface leads to (the UI says so instead of «recorded 1 % of …»)
+    ends = {}
+    for lk in links:
+        for e in ('a', 'b'):
+            if lk[e] != INTERNET and lk[e + '_if'] is not None and lk['b'] != INTERNET:
+                ends[(lk[e], lk[e + '_if'])] = ends.get((lk[e], lk[e + '_if']), 0) + 1
+    for lk in links:
+        for e in ('a', 'b'):
+            lk[e + '_peers'] = ends.get((lk[e], lk[e + '_if']), 1) if lk['b'] != INTERNET else 1
     return {'nodes': nodes, 'links': links}
 
 

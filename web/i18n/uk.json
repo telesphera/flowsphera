@@ -1349,6 +1349,7 @@
  "{d} carried other traffic on its interface towards {p}, but not this: it probably went another way (asymmetric routing, another exit) or through a tunnel.": "{d} мав інший трафік на інтерфейсі в бік {p}, але не цей: найімовірніше, він пішов іншим шляхом (асиметрична маршрутизація, інший вихід) або через тунель.",
  "{d} recorded nothing at all on its interface towards {p}: check that NetFlow is on for it.": "{d} не записав зовсім нічого на інтерфейсі в бік {p}: перевірте, що на ньому ввімкнено NetFlow.",
  "{t} recorded {p}% of what {f} sent towards it.": "{t} записав {p}% того, що {f} надіслав у його бік.",
+ "{ends}: one interface for several peers (as with WireGuard), its counters hold the traffic of all of them — so the two ends of this link are not compared; the totals per interface are in Through device.": "{ends}: один інтерфейс для кількох пірів (як у WireGuard), його лічильники містять трафік усіх — тому кінці цього з'єднання не порівнюються; підсумки за інтерфейсом — на сторінці «Через пристрій».",
  "NetFlow is probably off on that interface (FortiGate: set netflow-sampler both; tunnel interfaces need it too). Until then FlowSphera sees this link from one end only.": "Найімовірніше, на цьому інтерфейсі вимкнено NetFlow (FortiGate: set netflow-sampler both; тунельним інтерфейсам він теж потрібен). Доти FlowSphera бачить цей зв’язок лише з одного боку.",
  "One end silent": "Один кінець мовчить",
  "its interface records nothing — NetFlow off?": "його інтерфейс нічого не записує — NetFlow вимкнено?",

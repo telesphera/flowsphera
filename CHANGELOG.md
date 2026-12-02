@@ -12,6 +12,12 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   countries of its traffic by bytes, e.g. «US 69 % · CA 26 % · FR 2 % +85», full names on hover.
 - **A router with two WANs is named on both.** The address of a second WAN (or of any other interface of a device,
   entered by hand or read by SNMP) showed as a bare IP in Usage and the top lists; now it carries the device's name.
+- **Path analysis: a link no longer runs through a device it does not pass.** In a full mesh (three sites over WireGuard)
+  the link between sites 2 and 3 was drawn straight through the card of site 1 and read as traffic through it (at another
+  window size it missed the card); now it goes round the cards in its way.
+- **Links: one interface for several peers is said so.** A WireGuard interface with a peer per site counts the traffic
+  of all of them; comparing it with one peer gave «recorded 1 % of what … sent». Now the table says that interface
+  leads to several devices and does not compare the two ends of such a link.
 - **Events over midnight show both dates.** An event from 03:00 one day to 02:40 the next read «03:00 – 02:40», as if it
   ended before it began; now both ends carry their day.
 - **The search box offers `app:` for a word.** Typing «sip» offered `service:`, `l7:`, `city:` and `asn:` but not `app:`;

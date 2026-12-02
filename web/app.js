@@ -2031,6 +2031,16 @@ function linkHints(l, nmOf, live){
     if (live) out.push(T('Over 2 minutes a quiet end may not have reported its sessions yet: see the Period view.'));
     return out;
   }
+  // (2.13.0, forum #130) an end whose interface leads to several devices (WireGuard with a peer per site): its counters
+  // are the traffic of all of them — «ZN recorded 1 % of what ZL sent» compared ZL's whole wg interface with one peer
+  const multi = [[A, l.a_name, l.a_peers], [B, l.b_name, l.b_peers]].filter(x => (x[2] || 1) > 1);
+  const differ = [[l.a_out, l.b_in], [l.b_out, l.a_in]].some(([sent, got]) => sent >= 100e3 && got < sent * .9);
+  if (multi.length) {
+    if (!differ) return out;
+    out.push(T('{ends}: one interface for several peers (as with WireGuard), its counters hold the traffic of all of them — so the two ends of this link are not compared; the totals per interface are in Through device.',
+      {ends:multi.map(([d, iface, n]) => `${d} <span class="mono">${esc(iface || '?')}</span> (${n})`).join(', ')}));
+    return out;
+  }
   for (const [f, t, sent, got] of [[A, B, l.a_out, l.b_in], [B, A, l.b_out, l.a_in]])
     if (sent >= 100e3 && got < sent * .9) out.push(T('{t} recorded {p}% of what {f} sent towards it.', {t, f, p:Math.round(100 * got / sent)}));
   if (out.length) out.push(T('Usual in a working network: sampled exports, sessions reported at different times, traffic coming back another way, tunnels (the inner traffic is recorded on the tunnel interface), traffic to the device itself, policy drops.'));
@@ -2217,21 +2227,34 @@ function createTopoMap(host, opts){
       }
       const L = A.x <= B.x ? A : B, R = L === A ? B : A, flip = L !== A, an = anchor.get(l) || {}, ea = (flip ? an.b : an.a) || {dy:0, n:1}, eb = (flip ? an.a : an.b) || {dy:0, n:1};
       const xa = L.x + L.w / 2, xb = R.x - R.w / 2, ya = L.y + ea.dy, yb = R.y + eb.dy, xm = (xa + xb) / 2;
-      const curve = off => { const p = new Path2D(); p.moveTo(xa, ya + off); p.bezierCurveTo(xm, ya + off, xm, yb + off, xb, yb + off); return p; };
-      if (thin()) { thinLine(curve(0), l); geoms.set(l, mkGeo(cubicPts([xa, ya], [xm, ya], [xm, yb], [xb, yb]), flip)); }
+      // (2.13.0, forum #130/#131) a card of a column between the two ends, at the height the ribbon passes: the ribbon
+      // went straight through it and read as traffic through that device (a WireGuard full mesh drawn through site 1;
+      // full screen, at another size, missed the card). Now it goes round under the cards in its way
+      const lo = Math.min(ya, yb) - w / 2 - 6, hi = Math.max(ya, yb) + w / 2 + 6;
+      const block = [...pos.entries()].filter(([ip, P]) => ip !== l.a && ip !== l.b && P.c > L.c && P.c < R.c && P.w && P.y - P.h / 2 < hi && P.y + P.h / 2 > lo).map(([, P]) => P);
+      // under them; no room under (a full column): over them
+      const below = block.length ? Math.max(...block.map(P => P.y + P.h / 2)) + 26 + w / 2 : 0;
+      const yB = !block.length ? 0 : below <= H - 6 - w / 2 ? below : Math.min(...block.map(P => P.y - P.h / 2)) - 26 - w / 2;
+      const xl = block.length ? Math.min(...block.map(P => P.x - P.w / 2)) - 14 : 0, xr = block.length ? Math.max(...block.map(P => P.x + P.w / 2)) + 14 : 0;
+      const curve = off => { const p = new Path2D(); p.moveTo(xa, ya + off);
+        if (!block.length) { p.bezierCurveTo(xm, ya + off, xm, yb + off, xb, yb + off); return p; }
+        const m1 = (xa + xl) / 2, m2 = (xr + xb) / 2;
+        p.bezierCurveTo(m1, ya + off, m1, yB + off, xl, yB + off); p.lineTo(xr, yB + off); p.bezierCurveTo(m2, yB + off, m2, yb + off, xb, yb + off); return p; };
+      const pts = () => block.length ? [...cubicPts([xa, ya], [(xa + xl) / 2, ya], [(xa + xl) / 2, yB], [xl, yB]), ...cubicPts([xr, yB], [(xr + xb) / 2, yB], [(xr + xb) / 2, yb], [xb, yb])]
+        : cubicPts([xa, ya], [xm, ya], [xm, yb], [xb, yb]);
+      if (thin()) { thinLine(curve(0), l); geoms.set(l, mkGeo(pts(), flip)); }
       if (w && l.state !== 'adjacent') ribbon(curve, l, w, true);
       if (look) { ctx.setLineDash([5, 5]); ctx.strokeStyle = look[0]; ctx.lineWidth = 1.6; ctx.stroke(curve(w ? w / 2 + 4 : 0)); ctx.setLineDash([]); }
       else if (!w && !thin()) quiet(curve(0));
       // interface · address at each end, on the side the ribbon bends away from (two lines when one does not fit)
-      const la = flip ? [l.b_name, l.b_addr] : [l.a_name, l.a_addr], lb = flip ? [l.a_name, l.a_addr] : [l.b_name, l.b_addr], room = (xb - xa) / 2 - (look ? 44 : 12);     // half the gap each: the state sits in the middle
+      const la = flip ? [l.b_name, l.b_addr] : [l.a_name, l.a_addr], lb = flip ? [l.a_name, l.a_addr] : [l.b_name, l.b_addr], room = (block.length ? Math.min(xl - xa, xb - xr) : (xb - xa) / 2) - (look ? 44 : 12);     // half the gap each (round cards: up to them): the state sits in the middle
       // several links on a card side: each label in its slot above its ribbon; a lone link: the side its ribbon bends away from
       const sideOf = (e, bendsUp) => e.n > 1 ? -1 : bendsUp ? 1 : -1;
       labels.push({parts:la, x:xa + 7, y:ya, align:'left', side:sideOf(ea, yb < ya - 2), w, room, dim});
       if (l.b !== 'internet') labels.push({parts:lb, x:xb - 7, y:yb, align:'right', side:eb.n > 1 ? sideOf(eb, false) : (ya > yb + 2 ? -1 : 1), w, room, dim});
-      if (look) pills.push([look[1], xm, (ya + yb) / 2, look[0], dim]);
+      if (look) pills.push([look[1], xm, block.length ? yB : (ya + yb) / 2, look[0], dim]);
       ctx.globalAlpha = 1;
-      const hit = new Path2D(); hit.moveTo(xa, ya); hit.bezierCurveTo(xm, ya, xm, yb, xb, yb);
-      shapes.push({stroke:hit, sw:Math.max(12, w + 6), l, tip:tipOf(l)});
+      shapes.push({stroke:curve(0), sw:Math.max(12, w + 6), l, tip:tipOf(l)});
     }
     // interface name over its address (as on Through device), on a dark plate
     const NAME_F = '700 11px JetBrains Mono, monospace', ADDR_F = '500 10px JetBrains Mono, monospace';
