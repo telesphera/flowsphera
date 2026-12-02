@@ -31,9 +31,12 @@ ROLLUPS = {
                     'attrs': [('as_org', 'LowCardinality(String)')]},
     # (1.17.0) + asn (its org and country as attributes): the AS of a port's traffic (Services, a port filter) from the
     # totals — on prod +14 % rows
-    'agg_ports': {'bucket': 300, 'v': 2, 'keys': [('ext_port', 'UInt16', 'ext_port'), ('proto', 'UInt8', 'proto'), ('l7', 'LowCardinality(String)', 'l7'),
-                  ('service', 'LowCardinality(String)', 'service'), ('asn', 'UInt32', 'asn')],
-                  'attrs': [('as_org', 'LowCardinality(String)'), ('country', 'LowCardinality(String)')]},
+    # (2.13.0, v3) the country a key, not any() per AS: a network of one AS spans countries (a CDN), and Top countries
+    # under a port filter put all its traffic in one of them (the Optiplex, 6 h of port 443: PL 432 MB / 817 records
+    # against the records' 415 MB / 682) — +13 % rows on real data
+    'agg_ports': {'bucket': 300, 'v': 3, 'keys': [('ext_port', 'UInt16', 'ext_port'), ('proto', 'UInt8', 'proto'), ('l7', 'LowCardinality(String)', 'l7'),
+                  ('service', 'LowCardinality(String)', 'service'), ('asn', 'UInt32', 'asn'), ('country', 'LowCardinality(String)', 'country')],
+                  'attrs': [('as_org', 'LowCardinality(String)')]},
     'agg_geo': {'bucket': 300, 'keys': [('country', 'LowCardinality(String)', 'country'), ('city', 'LowCardinality(String)', 'city'),
                 ('has_ll', 'UInt8', 'lat != 0')],
                 'attrs': [('lat', 'Float32'), ('lon', 'Float32')]},

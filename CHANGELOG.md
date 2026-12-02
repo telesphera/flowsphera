@@ -7,6 +7,9 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Fixed
+- **Countries under a port filter are exact.** Top countries (and the country of an AS) on the Ports and Services pages
+  with a port filter could put the traffic of a network that spans several countries (a CDN) into one of them. The
+  per-port totals now keep the country of every record; they are summed again once after the upgrade.
 - **Less background reading on big installations.** Once an hour the collector looked through every stored record for
   ones that still had to be kept longer after a license change; it now looks only at the last day (all of them at the
   start and when the days kept change).
