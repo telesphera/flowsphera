@@ -218,7 +218,9 @@ def source(cols, t0, t1, flt_cols, step=None, ready=None, table='flows', site_ma
     if all(B is None for B, _, _ in parts):
         name = None
         parts = [(None, int(t0), int(t1) if t1 else None)]
-    ccols = ', '.join(['ts', 'site', 'exporter', 'dir'] + [f"{EXPR[c][0]} AS {c}" if c in EXPR else f"CAST({c}, '{TYPES[c]}') AS {c}" for c in rest])
+    # the cube's columns — only when a cube answers (a column no cube holds, int_port, sends the whole period to the
+    # records; Lab #298: KeyError while building this list for a host's inside traffic by port)
+    ccols = ', '.join(['ts', 'site', 'exporter', 'dir'] + [f"{EXPR[c][0]} AS {c}" if c in EXPR else f"CAST({c}, '{TYPES[c]}') AS {c}" for c in rest]) if name else ''
     sql = []
     for B, a, b in parts:
         if B is None:
