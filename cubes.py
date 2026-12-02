@@ -44,7 +44,14 @@ CUBES = {
     'c_port': {'keys': [('ext_port', 'UInt16', 'ext_port')] + [k for k in CUBES_TRAFFIC_KEYS],
                'attrs': [('lat', 'Float32'), ('lon', 'Float32')],
                'tiers': [300, 3600, 86400]},
-    # Conversations, top outside addresses, rivers, Path analysis, a host's inside traffic turned round, port x host x peer
+    # (02.12) the conversations without the port: rivers, Through device, Path analysis, top outside addresses — c_conv
+    # with the port is ~2x the rows (Optiplex: agg_conv 1.1 M vs agg_conv_port 2.1 M), and those pages never ask the port
+    'c_pair': {'keys': [('int_ip', 'String', 'int_ip'), ('ext_ip', 'String', 'ext_ip'), ('service', LC, 'service'),
+                        ('country', LC, 'country'), ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('as_org', LC, 'as_org'),
+                        ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'), ('nat_ip', 'String', 'nat_ip')],
+               'attrs': [],
+               'tiers': [3600, 86400]},
+    # Conversations with the port, port x host x peer, a host's inside traffic turned round under a port filter
     'c_conv': {'keys': [('int_ip', 'String', 'int_ip'), ('ext_ip', 'String', 'ext_ip'), ('ext_port', 'UInt16', 'ext_port'),
                         ('proto', 'UInt8', 'proto'), ('l7', LC, 'l7'), ('service', LC, 'service'), ('country', LC, 'country'),
                         ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'),
@@ -134,7 +141,7 @@ def build(ch, db, src_db, days, log=print, settings=None, site_map=None, fine_da
 
 # ---- the router: what a query reads (the storage v3 counterpart of rollups.source) ----
 
-ORDER = ['c_traffic', 'c_port', 'c_host', 'c_conv']     # smallest first: a query takes the first that holds it
+ORDER = ['c_traffic', 'c_host', 'c_port', 'c_pair', 'c_conv']     # smallest first: a query takes the first that holds it
 # columns the queries use that are expressions (as in rollups): (expression over a cube's columns, the columns it needs)
 EXPR = {'has_ll': ('lat != 0', ['lat']),
         'peer_ip': ("if(dir IN ('internal', 'internal_back'), ext_ip, '')", ['ext_ip']),

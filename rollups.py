@@ -539,7 +539,10 @@ TURN = {'int_ip': 'ext_ip', 'ext_ip': 'int_ip', 'int_port': 'ext_port', 'ext_por
 
 # (storage v3 prototype) FT_CUBES=1: queries read the cubes (cubes.py) built next to the rollups (Lab v3proto); the
 # rollups' own tables stay for what reads them directly. Off by default — nothing changes for a real install.
-CUBES = os.environ.get('FT_CUBES') == '1'
+# FT_CUBES=1: the cubes answer every query; FT_CUBES=2 (hybrid, 02.12): today's narrow rollups first (small, fast for a
+# plain page), the cubes only where a query would read the records (a filter no rollup holds, QoS × country, Geo × port…)
+CUBES = os.environ.get('FT_CUBES', '')
+CUBES = '' if CUBES in ('', '0') else CUBES
 _cubes_ready = [0.0, {}]
 
 
@@ -580,7 +583,18 @@ def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None
             return got
     if CUBES and use and table == 'flows':      # (storage v3 prototype) the cubes answer instead of the per-page rollups
         import cubes
-        return cubes.source(cols, t0, t1, flt_cols, step=step, ready=cubes_ready(), site_map=_site_map())
+        if CUBES != '2':
+            return cubes.source(cols, t0, t1, flt_cols, step=step, ready=cubes_ready(), site_map=_site_map(), now=time.time())   # this module's clock (tests freeze it)
+        sql, name = _rollup_source(cols, t0, t1, flt_cols, step)
+        if name:
+            return sql, name
+        got = cubes.source(cols, t0, t1, flt_cols, step=step, ready=cubes_ready(), site_map=_site_map(), now=time.time())
+        return got if got[1] else (sql, name)
+    return _rollup_source(cols, t0, t1, flt_cols, step, use, table)
+
+
+def _rollup_source(cols, t0, t1, flt_cols, step, use=True, table='flows'):
+    """today's rollups (PREFER) with the records at the edges, or the records alone (name None)"""
     cols = list(dict.fromkeys(list(cols) + [c for c in flt_cols]))
     rcols = ', '.join(['ts', 'exporter', 'dir'] + [f'{RAW_EXPR[c]} AS {c}' if c in RAW_EXPR else c for c in cols if c not in ('exporter', 'dir')])
     raw = lambda cond: f"SELECT {rcols}, bytes, packets, toUInt64(1) AS flows FROM {table} WHERE {cond}"   # noqa: E731
