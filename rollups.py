@@ -117,6 +117,11 @@ for _c, _r in cubes.CUBES.items():
     for _b in _r['tiers']:
         ROLLUPS[cubes.table(_c, _b)] = {'bucket': _b, 'v': CUBE_V, 'cube': True,
                                         'keys': [('site', 'LowCardinality(String)', SITE_KEY)] + list(_r['keys']), 'attrs': list(_r['attrs'])}
+        # (03.12, Lab #301) a day tier's history is summed from its hour tier, not read from the records again: a day of
+        # records in one query was the slowest step of an upgrade (every day waited for it); the same keys and the same
+        # retention (keep_days per row), sums of sums are the sums. The view still reads the records.
+        if _b > min(_r['tiers']):
+            ROLLUPS[cubes.table(_c, _b)]['from'] = cubes.table(_c, max(t for t in _r['tiers'] if t < _b))
 CUT = max(r['bucket'] for r in ROLLUPS.values())    # the longest bucket (a day is a multiple of every bucket)
 FILL_WORKERS = min(3, max(1, (os.cpu_count() or 1) // 3))     # (1.17.0) tables filled at a time (see _fill)
 LATE = 2 * 3600     # records may reach the collector this late (a multiple of every bucket): see _late()
@@ -163,6 +168,15 @@ def _select(r, where):
     group = ', '.join([bucket, 'exporter', 'dir'] + [_site_expr() if k[2] == SITE_KEY else k[0] for k in r['keys']])
     return (f"SELECT {bucket} AS ts, exporter, dir, {keys}{attrs}, max(keep_days) AS keep_days, "
             f"sum(bytes) AS bytes, sum(packets) AS packets, count() AS flows FROM flows WHERE {where} GROUP BY {group}")
+
+
+def _select_up(r, src, where):
+    """(03.12) a coarser tier from the finer one (r['from']): its rows summed into the longer bucket"""
+    bucket = f"toStartOfInterval(ts, toIntervalSecond({r['bucket']}))"
+    keys = [k[0] for k in r['keys']]
+    attrs = ''.join(f', any({a[0]}) AS {a[0]}' for a in r['attrs'])
+    return (f"SELECT {bucket} AS ts, exporter, dir, {', '.join(keys)}{attrs}, max(keep_days) AS keep_days, sum(bytes) AS bytes, "
+            f"sum(packets) AS packets, sum(flows) AS flows FROM {src} WHERE {where} GROUP BY {', '.join([bucket, 'exporter', 'dir'] + keys)}")
 
 
 def _get_state():
@@ -377,9 +391,11 @@ def _fill(ready, log, stop, since=None):
         # it is filled an hour at a time, newest first, and its progress kept after each
         step = 86400 if ROLLUPS[name]['bucket'] < 3600 else ROLLUPS[name]['bucket']
         end = min(hi, at)
+        up = ROLLUPS[name].get('from')
         while end > lo:
             beg = max(lo, (end - 1) // step * step)
-            ch(f'INSERT INTO {name} ' + _select(ROLLUPS[name], f'ts >= toDateTime({beg}) AND ts < toDateTime({end})'), timeout=3600,
+            part = f'ts >= toDateTime({beg}) AND ts < toDateTime({end})'
+            ch(f'INSERT INTO {name} ' + (_select_up(ROLLUPS[name], up, part) if up else _select(ROLLUPS[name], part)), timeout=3600,
                settings={'max_threads': 2, 'max_bytes_before_external_group_by': 200_000_000})
             _set(f'ready_from:{name}', beg)
             end = beg
@@ -401,7 +417,11 @@ def _fill(ready, log, stop, since=None):
         while hi > first:
             lo = max(first, (hi - 1) // 86400 * 86400)      # a day boundary is a boundary of every bucket
             names = sorted((name for name, at in ready.items() if at > lo and since.get(name, 0) < hi), key=lambda name: -ROLLUPS[name]['bucket'])
-            done = [f.result() for f in [pool.submit(day, name, lo, hi) for name in names]]
+            # (03.12) the tables summed from a finer one after it: that one's day first
+            later = [n for n in names if ROLLUPS[n].get('from') in names]
+            done = [f.result() for f in [pool.submit(day, name, lo, hi) for name in names if name not in later]]
+            if all(done) and later:
+                done += [f.result() for f in [pool.submit(day, name, lo, hi) for name in later]]
             hi, n = lo, n + 1
             if not all(done) or (stop and stop.is_set()):
                 return False

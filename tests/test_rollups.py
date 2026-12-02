@@ -215,6 +215,7 @@ class Fill(unittest.TestCase):
             res = rollups._fill(dict(ready), lambda *a: None, stop)
         finally:
             rollups.ch = old
+        self.last_calls = calls
         ins = [(m[1], int(m[2]), int(m[3])) for q in calls
                if (m := re.match(r'INSERT INTO ((?:agg|c)_\w+) SELECT .* ts >= toDateTime\((\d+)\) AND ts < toDateTime\((\d+)\)', q))]
         prog = [(m[1], int(m[2])) for q in calls if (m := re.match(r"INSERT INTO agg_state \(k, v\) VALUES \('ready_from:(\w+)', (\d+)\)", q))]
@@ -238,6 +239,20 @@ class Fill(unittest.TestCase):
             mine = [v for n, v in prog if n == name]
             self.assertEqual(mine[-1], 0, name)                                           # complete
             self.assertEqual(mine[:-1], steps, name)                                      # progress after each step
+
+    def test_day_tier_summed_from_its_hour_tier_after_it(self):
+        # (03.12, Lab #301) a cube's day tier is filled from its hour tier, each day after that tier's day
+        end = NOW // 3600 * 3600
+        res, ins, prog = self.run_fill({n: end for n in rollups.ROLLUPS}, end - 2 * DAY)
+        self.assertTrue(res)
+        day_tiers = [n for n, r in rollups.ROLLUPS.items() if r.get('from')]
+        self.assertTrue(day_tiers)
+        for name in day_tiers:
+            up = rollups.ROLLUPS[name]['from']
+            for b, e in [(b, e) for n, b, e in ins if n == name]:
+                self.assertLess(max(i for i, (n, b2, e2) in enumerate(ins) if n == up and b2 >= b and e2 <= e),
+                                min(i for i, (n, b2, e2) in enumerate(ins) if n == name and b2 == b), name)
+        self.assertTrue(all(f'FROM {rollups.ROLLUPS[n]["from"]} WHERE' in q for q in self.last_calls for n in day_tiers if q.startswith(f'INSERT INTO {n} SELECT')))
 
     def test_stop_keeps_what_was_done(self):
         import threading
