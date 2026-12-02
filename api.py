@@ -3263,12 +3263,15 @@ def api_sites_summary(q):
     overlap = None
     if sum(1 for x in out if not x['default']) >= 2:
         try:
-            name_of = {x['id']: x['name'] for x in out}
-            rows = ch(f"""SELECT int_ip, groupUniqArray(site) AS s FROM {src(p, ['int_ip', 'site'])} AND site != ''
+            # the site by the record's device and today's sites (as the site: filter reads it): a site stored in a cube row
+            # is the one of when it was summed — the history before a site was made says «default» there
+            devs = {a: x['name'] for x in out if not x['default'] for d in x['devices'] for a in device_ips(d)}
+            p['ovk'], p['ovv'] = list(devs), [devs[a] for a in devs]
+            rows = ch(f"""SELECT int_ip, groupUniqArray(transform(toString(exporter), {{ovk:Array(String)}}, {{ovv:Array(String)}}, '')) AS s
+                    FROM {src(p, ['int_ip'])} AND exporter IN {{ovk:Array(String)}}
                     GROUP BY int_ip HAVING length(s) > 1 ORDER BY length(s) DESC, int_ip LIMIT 1000""", p, fmt='JSON', timeout=20)
             if rows:
-                overlap = {'n': len(rows), 'more': len(rows) >= 1000,
-                           'examples': [[r['int_ip'], sorted(name_of.get(x, x) for x in r['s'])] for r in rows[:3]]}
+                overlap = {'n': len(rows), 'more': len(rows) >= 1000, 'examples': [[r['int_ip'], sorted(r['s'])] for r in rows[:3]]}
         except CHError:
             overlap = None
     return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step,

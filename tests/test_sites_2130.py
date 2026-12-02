@@ -85,8 +85,8 @@ class Sites(unittest.TestCase):
 
         def fake_ch(sql, params=None, fmt=None, **k):
             seen.append(sql)
-            if 'groupUniqArray(site)' in sql:       # (2.13.0) addresses in two sites
-                return [{'int_ip': '192.168.1.10', 's': ['hq', 'lviv']}]
+            if 'groupUniqArray(transform' in sql:       # (2.13.0) addresses in two sites
+                return [{'int_ip': '192.168.1.10', 's': ['HQ', 'Lviv']}]
             if 'exporter_stats' in sql:
                 return [{'exporter': '10.0.0.1', 'lu': str(int(now) - 30)}, {'exporter': '10.0.0.2', 'lu': str(int(now) - 3600)}]
             if 'service' in sql and 'GROUP BY exporter, service' in sql:
