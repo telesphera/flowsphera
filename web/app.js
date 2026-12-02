@@ -2996,15 +2996,17 @@ const EV_KINDS = () => ({
 });
 const SEV = () => ({crit:T('critical'), warn:T('warning'), info:T('info')});
 // stored times are UTC 'YYYY-MM-DD hh:mm:ss': local time, with the day when not today
-function evTime(s){
+function evTime(s, withDay = false){
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(String(s))) return String(s);
   const d = new Date(String(s).replace(' ', 'T') + 'Z'), today = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString(LOC, today ? {hour:'2-digit', minute:'2-digit'} : {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  return d.toLocaleString(LOC, today && !withDay ? {hour:'2-digit', minute:'2-digit'} : {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
 }
 // a stored event's span: the day once when both ends are on it
 function evRange(a, b){
   const d = s => new Date(String(s).replace(' ', 'T') + 'Z');
-  if (!/^\d{4}-/.test(String(a)) || d(a).toDateString() !== d(b).toDateString()) return `${evTime(a)} – ${evTime(b)}`;
+  if (!/^\d{4}-/.test(String(a))) return `${evTime(a)} – ${evTime(b)}`;
+  // (2.13.0, forum #134) over midnight both ends carry their day: «29 Nov, 03:00 – 02:40» read as ending before it began
+  if (d(a).toDateString() !== d(b).toDateString()) return `${evTime(a, true)} – ${evTime(b, true)}`;
   return `${evTime(a)} – ${d(b).toLocaleTimeString(LOC, {hour:'2-digit', minute:'2-digit'})}`;
 }
 // the filter an event's button sets: the server names it for stored events (an outside attacker is an outside
@@ -5974,7 +5976,8 @@ function qSuggest(word, redraw){
     if (r.f.k === 'service') { netNames().filter(n => n.toLowerCase().includes(w.replace(/_/g, ' ').toLowerCase())).slice(0, 3).forEach(n => out.push({text:`${pre}net:${netTyped(n)}`, label:`${pre}net:${netTyped(n)}`, note:T('named network'), apply:true}));
       (META.sites || []).filter(x => x.name.toLowerCase().includes(w.replace(/_/g, ' ').toLowerCase())).slice(0, 3).forEach(x => out.push({text:`${pre}site:${netTyped(x.name)}`, label:`${pre}site:${netTyped(x.name)}`, note:T('site'), apply:true}));
       (META.devices || []).filter(d => (d.name || '').toLowerCase().includes(w.toLowerCase())).slice(0, 3).forEach(d => out.push({text:`${pre}device:${d.name}`, label:`${pre}device:${d.name}`, note:T('device'), apply:true}));
-      ['l7', 'city', 'asn'].forEach(k => out.push({text:`${pre}${k}:${w}`, label:`${pre}${k}:${w}`, note:info[k][1], apply:true})); }
+      // (2.13.0, forum #133) app: too when a device names applications (FortiGate / Palo Alto App-ID)
+      ['l7', ...(META && META.apps && info.app ? ['app'] : []), 'city', 'asn'].forEach(k => out.push({text:`${pre}${k}:${w}`, label:`${pre}${k}:${w}`, note:info[k][1], apply:true})); }
     if (r.f.k === 'l7') out.push({text:`${pre}service:${w}`, label:`${pre}service:${w}`, note:info.service[1], apply:true});
   }
   return out;

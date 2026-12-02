@@ -7,6 +7,10 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Fixed
+- **Events over midnight show both dates.** An event from 03:00 one day to 02:40 the next read «03:00 – 02:40», as if it
+  ended before it began; now both ends carry their day.
+- **The search box offers `app:` for a word.** Typing «sip» offered `service:`, `l7:`, `city:` and `asn:` but not `app:`;
+  now `app:` is offered too when a device sends application names (FortiGate / Palo Alto App-ID).
 - **The installer checks the disk first.** With less than 4 GB free it stops at once with a clear message (how much is
   free, how much is needed) instead of failing deep in the database step on a small cloud image.
 - **The installer no longer waits for the GeoIP place index.** It downloads the GeoIP databases and builds the index of
