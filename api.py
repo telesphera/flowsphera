@@ -722,12 +722,14 @@ def turn_cond(nets=0):
 
 def host_view(period, nets=0):
     """The records of the period with the hosts {hv} (a list) on the inside side. Between inside hosts int_ip is the client:
-    a session in which the host is the server (ext_ip) is turned round — int_ip / int_port = the host, ext_ip /
-    ext_port = its client — and its directions swapped, so for the host too 'internal' = sent, 'internal_back' =
-    received (the queries count dir IN ('up', 'internal') as sent). `turned` = 1 on those records."""
+    a session in which the host is the server (ext_ip) is turned round — int_ip = the host, ext_ip = its client — and
+    its directions swapped, so for the host too 'internal' = sent, 'internal_back' =
+    received (the queries count dir IN ('up', 'internal') as sent). `turned` = 1 on those records.
+    (2.13.0, Yegor 02.12) The PORTS are not turned: ext_port stays the session's service port (the server's) and int_port
+    the client's — so for a server Ports and port: show the ports it serves (445, 3389 …), not its clients' source ports
+    (thousands of ephemeral ones). Where a record is shown as a row (Flows), api_flows puts the host's own port on its side."""
     of, r = host_of(nets), turn_cond(nets)
     return (f"(SELECT * REPLACE (if({r}, ext_ip, int_ip) AS int_ip, if({r}, int_ip, ext_ip) AS ext_ip, "
-            f"if({r}, ext_port, int_port) AS int_port, if({r}, int_port, ext_port) AS ext_port, "
             f"CAST(if({r}, if(dir = 'internal', 'internal_back', 'internal'), toString(dir)) AS {DIR_HOST}) AS dir), toUInt8({r}) AS turned "
             f"FROM flows WHERE {period} AND ({of('int_ip')} OR {of('ext_ip')}))")     # IN: the index is used
 
@@ -1659,7 +1661,9 @@ def api_path(q):
 def api_flows(q):
     where, p, rng, step = scope(q)
     p['lim'] = max(1, min(q1(q, 'limit', '50', int), 1000))
-    rows = ch(f"""SELECT toUnixTimestamp(ts) AS t, toFloat64(ts_start) AS t0, exporter, in_if, out_if, toString(dir) AS dir, int_ip, int_port, ext_ip, ext_port,
+    # (2.13.0) a chosen host's turned records keep the ports as recorded (host_view): as a row, its own port goes beside it
+    ports = "if(turned, ext_port, int_port) AS int_port, ext_ip, if(turned, int_port, ext_port) AS ext_port" if 'hv' in p else 'int_port, ext_ip, ext_port'
+    rows = ch(f"""SELECT toUnixTimestamp(ts) AS t, toFloat64(ts_start) AS t0, exporter, in_if, out_if, toString(dir) AS dir, int_ip, {ports},
             proto, nat_ip, nat_port, bytes, packets, l7, service, country, city, asn, as_org, sampling, dscp, dscp_out, app, user_name
         FROM {p['_flows']} WHERE {where} ORDER BY ts DESC LIMIT {{lim:UInt16}}""", p, fmt='JSON')
     ids, _ = app_names()

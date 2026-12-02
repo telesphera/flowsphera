@@ -134,14 +134,13 @@ class Source(unittest.TestCase):
         sql, name = rollups.source(['int_ip', 'ext_ip', 'turned'], NOW - DAY, NOW, {'int_ip'}, table='(host view)', turn=turn)
         self.assertEqual(name, 'agg_conv+agg_conv')
         self.assertIn('ext_ip AS int_ip, int_ip AS ext_ip', sql)
-        # a port of a turned session is its int_port, which no rollup holds; a rollup not ready yet: the records
+        # (2.13.0) a turned session keeps its service port (ext_port): a server's ports come from the per-port tables too
+        self.assertEqual(rollups.source(['ext_port'], NOW - DAY, NOW, {'int_ip'}, table='(host view)', turn=turn)[1], 'agg_port_host+agg_conv_port')
+        # a rollup not ready yet: the records
         # its protocols and services (with their L7 name) from agg_conv_port, which holds the L7 name too
         self.assertEqual(rollups.source(['l7'], NOW - DAY, NOW, {'int_ip'}, table='(host view)', turn=turn)[1], 'agg_host_svc+agg_conv_port')
         self.assertEqual(rollups.source(['service', 'l7', 'proto'], NOW - DAY, NOW, {'int_ip'}, table='(host view)', turn=turn)[1],
                          'agg_host_svc+agg_conv_port')
-        sql, name = rollups.source(['ext_port'], NOW - DAY, NOW, {'int_ip'}, table='(host view)', turn=turn)
-        self.assertIsNone(name)
-        self.assertIn('FROM (host view)', sql)
         self.state(**{n: 0 for n in rollups.ROLLUPS if n != 'agg_conv'})
         self.assertIsNone(rollups.source(['service'], NOW - DAY, NOW, {'int_ip'}, table='(host view)', turn=turn)[1])
 

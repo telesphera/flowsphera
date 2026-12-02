@@ -537,7 +537,9 @@ _TYPES = {c: t for r in ROLLUPS.values() for c, t, *_ in r['keys'] + r['attrs']}
 
 # (1.17.0) a chosen host's sessions as the server, turned round to it (api.host_view): each column of the turned row
 # from the column of the record (None: '' — the address beyond the internet edge, never in an inside session)
-TURN = {'int_ip': 'ext_ip', 'ext_ip': 'int_ip', 'int_port': 'ext_port', 'ext_port': 'int_port', 'peer_ip': 'int_ip', 'out_ip': None}
+# (2.13.0, Yegor 02.12) the ports are not turned: ext_port stays the session's service port (api.host_view) — a server's Ports
+# show what it serves, and they come from agg_conv_port like any other port (before: its clients' source ports, from the records)
+TURN = {'int_ip': 'ext_ip', 'ext_ip': 'int_ip', 'peer_ip': 'int_ip', 'out_ip': None}
 
 
 def source(cols, t0, t1, flt_cols, use=True, step=None, table='flows', turn=None):
