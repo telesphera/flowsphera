@@ -1404,6 +1404,7 @@
  "Site went silent: {site}": "Сайт замовк: {site}",
  "None of its {n} devices has sent flows since {t} UTC.": {"one": "Його {n} пристрій не надсилає потоки з {t} UTC.", "few": "Жоден з його {n} пристроїв не надсилає потоки з {t} UTC.", "many": "Жоден з його {n} пристроїв не надсилає потоки з {t} UTC.", "other": "Жоден з його {n} пристроїв не надсилає потоки з {t} UTC."},
  "every device of a site you made has sent no flows for this long (a site link down, or the export of all its devices off); not while no device at all sends": "кожен пристрій створеного вами сайту не надсилає потоки стільки часу (обірвано зв'язок із сайтом або вимкнено експорт усіх його пристроїв); не спрацьовує, коли не надсилає жоден пристрій",
+ "Show only the events of {s}": "Показати лише події {s}",
  "{t} recorded {p}% of what {f} sent towards it.": "{t} записав {p}% того, що {f} надіслав у його бік.",
  "Acknowledged by {u}, {t}": "Підтвердив {u}, {t}",
  "Mark it seen: it leaves the lists (Show acknowledged brings it back)": "Позначити як переглянуту: подія зникне зі списків («Показати підтверджені» поверне її)",

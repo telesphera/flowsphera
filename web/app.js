@@ -1721,6 +1721,7 @@ function vSites(){
   let pov = state.stPov || null, sel = null, selT = null;
   const defView = () => ((ME && ME.prefs) || {}).sites_view || 'lanes';
   let VIEW = state.stView || defView();
+  const rps = x => { const v = x.flows / D.secs; return v >= 10 ? fmtN(v) : v.toFixed(1); };    // (2.13.0) records/s of a site
   const mbit = b => b * 8 / D.secs / 1e6, M = x => x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
   const touches = (p, n) => p.a === n || p.b === n;
   const openSite = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
@@ -1806,7 +1807,7 @@ function vSites(){
       <span class="sc-name">${esc(x.name)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
       <span class="sc-v"><b class="d">↓ ${fmtB(x.down)}</b><b class="u">↑ ${fmtB(x.up)}</b></span>
       ${sparkSvg(x.series.map(r => r[1]), C.down)}
-      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
+      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span><span class="mono">${rps(x)} ${T('records/s')}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
     const un = D.s.unassigned;
     fill('stCards', D.sites.map(card).join('') + (un ? `<div class="glass sitecard rest"><span class="sc-name">${T('Not in a site')}</span><span class="nat">${Tn(un.devices.length, '{n} device', '{n} devices')}: ${esc(un.devices.map(devLabel).join(', '))}</span></div>` : ''));
     document.querySelectorAll('#stCards [data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
@@ -1814,9 +1815,9 @@ function vSites(){
   function table(){
     fill('stSub', Tn(D.sites.length, '{n} site', '{n} sites'));
     const t = document.getElementById('stTable'); if (!t) return; t.classList.remove('loading');
-    t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('Downloaded')}</th><th class="num">${T('Uploaded')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
+    t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('Downloaded')}</th><th class="num">${T('Uploaded')}</th><th class="num">${T('Records/s')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
       ${D.sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
-        <td class="num">${x.online}/${x.devices.length}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="num">${x.online}/${x.devices.length}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td class="num mono">${rps(x)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
     t.querySelectorAll('[data-open]').forEach(r => r.onclick = () => openSite(r.dataset.open));
   }
   function povCard(){
@@ -3377,7 +3378,7 @@ function wireAckBar(root, res, again){
     try { await apiPost('events/ack', {query:q}); again(); } catch (e) { all.disabled = false; alert(e.message); } };
 }
 function evRow(x, sevs){
-  return `<div class="alert ${x.sev}"><span class="sev">${x.sev === 'info' ? 'i' : '!'}</span><div class="body" data-evopen title="${T('Details')}"><b>${esc(x.title)}</b> <span class="evkind" style="--c:${evColor(x.kind)}"></span><p>${esc(x.text)}</p>${evMore(x)}</div>
+  return `<div class="alert ${x.sev}"><span class="sev">${x.sev === 'info' ? 'i' : '!'}</span><div class="body" data-evopen title="${T('Details')}"><b>${esc(x.title)}</b> <span class="evkind" style="--c:${evColor(x.kind)}"></span>${x.site ? `<button class="evsite" data-f="site" data-v="${esc(x.site)}" title="${esc(T('Show only the events of {s}', {s:x.site}))}">${icon(SITE_ICON, 12)}${esc(x.site)}</button>` : ''}<p>${esc(x.text)}</p>${evMore(x)}</div>
       <div class="meta"><span class="pill ${x.sev}">${sevs[x.sev] || x.sev}</span><span class="mono">${x.stored && x.first !== x.last ? esc(evRange(x.first, x.last)) : esc(evTime(x.when))}</span>
         <span class="acts">${evAckBtn(x)}${evFilter(x) ? `<button class="btn" data-f="${evFilter(x)[0]}" data-v="${esc(evFilter(x)[1])}" title="${esc(`${FILTER_LABEL[evFilter(x)[0]] || evFilter(x)[0]}: ${evFilter(x)[1]}`)}">${T('Filter')}</button>` : ''}${exOf(x) && isAdmin() ? `<button class="btn" data-exc="${esc(JSON.stringify(exOf(x)))}" title="${esc(T('Do not show events of this connection in this direction') + ': ' + exText(exOf(x)))}">${T('Exclude')}</button>` : ''}${x.stored && x.src && isAdmin() ? `<button class="btn" data-ign="${esc(x.src)}" title="${T('Do not record or show events of this address')}">${T('Ignore')}</button>` : ''}</span></div></div>`;
 }

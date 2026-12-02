@@ -2919,6 +2919,13 @@ def api_alerts(q):
         if a.get('eid') in acks:
             a['ack'] = acks[a['eid']]
     n_acked = sum(1 for a in out if 'ack' in a)
+    # (2.13.0) the site of the event's device (a site made by hand; «Default» says nothing)
+    site_of = {ip: x['name'] for x in sites_public() if not x['default'] for d in x['devices'] for ip in device_ips(d)}
+    if site_of:
+        for a in out:
+            dev = a.get('exporter') or a.get('device')
+            if dev in site_of:
+                a['site'] = site_of[dev]
     rank = {'crit': 0, 'warn': 1, 'info': 2}
     out.sort(key=lambda a: rank.get(a['sev'], 3))       # stable: the order within a priority stays
     for a in out:
