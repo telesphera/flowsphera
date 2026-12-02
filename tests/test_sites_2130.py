@@ -85,6 +85,8 @@ class Sites(unittest.TestCase):
 
         def fake_ch(sql, params=None, fmt=None, **k):
             seen.append(sql)
+            if 'groupUniqArray(site)' in sql:       # (2.13.0) addresses in two sites
+                return [{'int_ip': '192.168.1.10', 's': ['hq', 'lviv']}]
             if 'exporter_stats' in sql:
                 return [{'exporter': '10.0.0.1', 'lu': str(int(now) - 30)}, {'exporter': '10.0.0.2', 'lu': str(int(now) - 3600)}]
             if 'service' in sql and 'GROUP BY exporter, service' in sql:
@@ -98,6 +100,8 @@ class Sites(unittest.TestCase):
                 mock.patch.object(api, 'meta_devices', lambda: [{'ip': '10.0.0.1'}, {'ip': '10.0.0.2'}, {'ip': '10.1.0.1'}, {'ip': '10.5.0.1'}]), \
                 mock.patch.object(api, 'known_devices', lambda: ['10.0.0.1', '10.0.0.2', '10.1.0.1', '10.5.0.1']):
             r = api.api_sites_summary({'range': ['24h'], 'f': [json.dumps([{'k': 'site', 'v': 'Lviv'}, {'k': 'device', 'v': '10.1.0.1'}])]})
+        self.assertEqual(r['overlap']['n'], 1)
+        self.assertEqual(r['overlap']['examples'][0][0], '192.168.1.10')
         dflt, kyiv = r['sites'][0], r['sites'][1]
         self.assertEqual((kyiv['up'], kyiv['down'], kyiv['top_service'], kyiv['series']), (10, 20, 'Zoom', [(100, 5)]))   # edge only
         self.assertEqual((kyiv['online'], kyiv['events'], kyiv['events_crit']), (1, 1, 1))     # events: any device of the site

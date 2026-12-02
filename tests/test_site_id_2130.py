@@ -29,11 +29,13 @@ class SiteId(unittest.TestCase):
         self.assertEqual(common.site_id('10.0.0.9'), common.DEFAULT_SITE)
 
     def test_change_seen_after_the_cache_time(self):
-        write([{'id': 'hq', 'name': 'HQ', 'devices': ['10.0.0.1']}])
-        self.assertEqual(common.site_id('10.0.0.1'), 'hq')
-        write([{'id': 'br', 'name': 'Branch', 'devices': ['10.0.0.1']}])
-        os.utime(common.SITES_FILE, (1, 2_000_000_000))           # another mtime, whatever the file system's resolution
-        self.assertEqual(common.site_id('10.0.0.1'), 'hq')          # within 5 s: the cached map
+        # the clock frozen: a busy disk made the two writes take over 5 s (a loaded Optiplex, 03.12) and the test flaky
+        with mock.patch('time.time', lambda: 9_000_000_000):
+            write([{'id': 'hq', 'name': 'HQ', 'devices': ['10.0.0.1']}])
+            self.assertEqual(common.site_id('10.0.0.1'), 'hq')
+            write([{'id': 'br', 'name': 'Branch', 'devices': ['10.0.0.1']}])
+            os.utime(common.SITES_FILE, (1, 2_000_000_000))           # another mtime, whatever the file system's resolution
+            self.assertEqual(common.site_id('10.0.0.1'), 'hq')          # within 5 s: the cached map
         with mock.patch('time.time', lambda: 9_999_999_999):
             self.assertEqual(common.site_id('10.0.0.1'), 'br')
 
