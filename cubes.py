@@ -31,35 +31,39 @@ CUBES = {
                            ('proto', 'UInt8', 'proto'), ('country', LC, 'country'), ('city', LC, 'city'), ('asn', 'UInt32', 'asn'),
                            ('as_org', LC, 'as_org'), ('app', LC, 'app'), ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
                   'attrs': [('lat', 'Float32'), ('lon', 'Float32')],
-                  'tiers': [300, 3600, 86400]},
+                  'tiers': [3600, 86400]},
     # Top hosts, a host's drawer, usage, Through device hosts, application users; a host filter on any page above
     'c_host': {'keys': [('int_ip', 'String', 'int_ip'), ('user_name', LC, 'user_name'), ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'),
                         ('service', LC, 'service'), ('l7', LC, 'l7'), ('proto', 'UInt8', 'proto'), ('country', LC, 'country'),
                         ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('as_org', LC, 'as_org'), ('app', LC, 'app'),
                         ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
                'attrs': [],
-               'tiers': [300, 3600, 86400]},
+               'tiers': [3600, 86400]},
     # Ports and port filters — every dimension of c_traffic + the port: QoS / Geo / Through device under a port filter
     # (they fell to the records with the per-page rollups); the Optiplex's real data: 1/14 of the records an hour
     'c_port': {'keys': [('ext_port', 'UInt16', 'ext_port')] + [k for k in CUBES_TRAFFIC_KEYS],
                'attrs': [('lat', 'Float32'), ('lon', 'Float32')],
-               'tiers': [300, 3600, 86400]},
+               'tiers': [3600, 86400]},
     # (02.12) the conversations without the port: rivers, Through device, Path analysis, top outside addresses — c_conv
     # with the port is ~2x the rows (Optiplex: agg_conv 1.1 M vs agg_conv_port 2.1 M), and those pages never ask the port
     'c_pair': {'keys': [('int_ip', 'String', 'int_ip'), ('ext_ip', 'String', 'ext_ip'), ('service', LC, 'service'),
                         ('country', LC, 'country'), ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('as_org', LC, 'as_org'),
-                        ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'), ('nat_ip', 'String', 'nat_ip')],
+                        ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'), ('nat_ip', 'String', 'nat_ip'),
+                        ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
                'attrs': [],
                'tiers': [3600, 86400]},
     # Conversations with the port, port x host x peer, a host's inside traffic turned round under a port filter
     'c_conv': {'keys': [('int_ip', 'String', 'int_ip'), ('ext_ip', 'String', 'ext_ip'), ('ext_port', 'UInt16', 'ext_port'),
                         ('proto', 'UInt8', 'proto'), ('l7', LC, 'l7'), ('service', LC, 'service'), ('country', LC, 'country'),
                         ('city', LC, 'city'), ('asn', 'UInt32', 'asn'), ('in_if', 'UInt32', 'in_if'), ('out_if', 'UInt32', 'out_if'),
-                        ('nat_ip', 'String', 'nat_ip'), ('as_org', LC, 'as_org')],
+                        ('nat_ip', 'String', 'nat_ip'), ('as_org', LC, 'as_org'), ('dscp', 'UInt8', 'dscp'), ('dscp_out', 'UInt8', 'dscp_out')],
                'attrs': [],
                'tiers': [3600, 86400]},
 }
 
+# (02.12, Lab #298/#299) no 5-minute tier in the wide cubes: it held 1/3 of the records (5.5 of 7.7 GB) and pressed on the
+# page cache; short periods are answered by today's narrow 5-minute rollups (hybrid), a filtered short period by the
+# hours of a cube and the records of < 1 h at each edge
 TIER_NAME = {300: '5m', 3600: '1h', 86400: '1d'}
 
 
