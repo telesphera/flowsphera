@@ -81,6 +81,8 @@ KINDS = {
     # (2.10.0) the operator's own rules (custom_rules.py): this switch and priority are the master ones, each rule has
     # its own priority
     'custom':       {'on': True, 'sev': 'warn'},
+    # (2.13.0) every device of a site made by hand has sent nothing for `silent_min` minutes (site_silent())
+    'site_silent':  {'on': True, 'sev': 'crit', 'silent_min': 5},
 }
 NAMES = {'port_scan': N_('Port scan'), 'brute_force': N_('Password guessing'), 'probes': N_('Probes of management services'),
          'heavy_client': N_('Aggressive client'), 'ddos': N_('DDoS / flood'), 'inside_scan': N_('Inside host scans the internet'),
@@ -88,10 +90,10 @@ NAMES = {'port_scan': N_('Port scan'), 'brute_force': N_('Password guessing'), '
          'new_country': N_('New destination'), 'malware_contact': N_('Contact with malware infrastructure'),
          'listed_contact': N_('Contact with a listed address'), 'listed_inbound': N_('Listed addresses calling us'),
          'link_load': N_('Link near capacity'), 'db_recovered': N_('Database recovered after an unclean stop'),
-         'custom': N_('Your own rules')}
+         'custom': N_('Your own rules'), 'site_silent': N_('Site went silent')}
 LIMITS = {'ports': (2, 65535), 'services': (2, 100), 'hosts': (2, 100000), 'sessions': (2, 10 ** 7), 'factor': (2, 1000),
           'min_sessions': (1, 10 ** 8), 'min_mbps': (1, 10 ** 6), 'refl_mbps': (1, 10 ** 6), 'minutes': (1, 10), 'pct': (10, 100), 'span': (5, 60),
-          'hosts_busy': (2, 100000)}
+          'hosts_busy': (2, 100000), 'silent_min': (2, 240)}
 GAPS = {'probes': 86400, 'listed_inbound': 86400}    # an event goes on while its activity comes back within this gap (default 1 hour)
 GAP = 3600
 # big groupings may spill to disk instead of failing (as the API's heavy queries)
@@ -974,6 +976,10 @@ class Detector:
         done = self.state().get('done') or (now - BACKFILL) // WINDOW * WINDOW
         done = max(done, (now - BACKFILL) // WINDOW * WINDOW)     # off for days: only the last one
         found = 0
+        try:
+            self.silent_sites(now)
+        except (CHError, OSError, ValueError, KeyError) as ex:
+            self.log(f'WARN site silent: {str(ex)[:200]}')
         while done + WINDOW <= now - LAG:
             if self.rep.build(lists, cfg['own_list']):      # a list downloaded meanwhile (only file times are compared)
                 self.log(f'reputation: {self.rep.size:,} networks from {len(lists)} list{"s" if len(lists) != 1 else ""}'
@@ -988,6 +994,18 @@ class Detector:
             done += WINDOW
             self.save_state(done)
         return found
+
+    def silent_sites(self, now=None):
+        """(2.13.0) «Site went silent» every minute, outside the 10-minute windows: a NOC wants it at once"""
+        cfg = load_config()
+        k = cfg['kinds'].get('site_silent') or {}
+        hits = site_silent(int(now or time.time()), int(k.get('silent_min', 5)))
+        new = []
+        for h in hits:
+            store([h], h['info']['since'], int(now or time.time()), new)
+        if new and k.get('on', True):
+            self.notifier.push([{'kind': r['kind'], 'row': r} for r in new], cfg['kinds'], int(now or time.time()))
+        return len(hits)
 
     def update_lists(self):
         try:
@@ -1095,6 +1113,35 @@ def _lists(names):
     return ', '.join(reputation.title(n) for n in names)
 
 
+SILENT_SEEN = 7 * 86400      # a site whose devices sent nothing for longer is gone, not silent: no event
+
+
+def site_silent(now, minutes=5):
+    """(2.13.0) The sites made by hand whose every device (with its earlier addresses) has sent nothing for `minutes`
+    but something in the last SILENT_SEEN; none while no device at all sends (the collector or the whole network is
+    down: not a site's own event). -> hits for store(): key = the site's id, info: site, devices, since (unix)"""
+    import common
+    sites = [x for x in common.named_sites() if x.get("devices")]
+    if not sites:
+        return []
+    last = {r['exporter']: int(r['t']) for r in ch("""SELECT exporter, toUnixTimestamp(max(ts)) AS t FROM exporter_stats
+            WHERE ts >= toDateTime({since:UInt32}) GROUP BY exporter""", {'since': now - SILENT_SEEN}, fmt='JSON')}
+    cut = now - minutes * 60
+    if not any(t >= cut for t in last.values()):
+        return []
+    exp = common.load_exporters()
+    out = []
+    for x in sites:
+        ips = [a for d in x['devices'] for a in [d] + [str(v) for v in (exp.get(d, {}).get('aliases') or [])]]
+        seen = [last[a] for a in ips if a in last]
+        if not seen or max(seen) >= cut:
+            continue
+        since = max(seen)
+        out.append({'kind': 'site_silent', 'key': str(x.get('id') or x['name']), 'exporter': x['devices'][0], 'src': '', 'dst': '', 'port': 0, 'proto': 0,
+                    'value': float(len(x['devices'])), 'info': {'site': x['name'], 'devices': len(x['devices']), 'since': since}})
+    return out
+
+
 def describe(r):
     """Title and text of a stored event in the language of the request."""
     title, text = _describe(r)
@@ -1188,6 +1235,10 @@ def _describe(r):
         return (tr('Aggressive client'),
                 tr('{who}: {sessions} sessions to {svc}, up to {peak} in 10 min.', **many) if int(r['hits']) > 1
                 else tr('{who}: {sessions} sessions to {svc} in 10 min.', **many))
+    if kind == 'site_silent':          # (2.13.0)
+        t = time.strftime('%Y-%m-%d %H:%M', time.gmtime(int(i.get('since', 0))))
+        return (tr('Site went silent: {site}', site=i.get('site', '')),
+                trn(int(i.get('devices', 0)), 'Its device has sent no flows since {t} UTC.', 'None of its {n} devices has sent flows since {t} UTC.', n=i.get('devices', 0), t=t))
     if kind == 'db_recovered':
         return (tr('Database recovered after an unclean stop'), _recovered(i))
     if kind == 'link_load':

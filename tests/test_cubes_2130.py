@@ -182,3 +182,31 @@ class SitesGraph(unittest.TestCase):
         p = {(x['a'], x['b']): x for x in r['pairs']}
         self.assertEqual((p[('ZL', 'ZN')]['ab'], p[('ZL', 'ZN')]['ba']), (50, 20))        # both ends shared: the smaller
         self.assertEqual(r['transit'], [{'hub': 'ZL', 'a': 'HV', 'b': 'ZN', 'bytes': 33}])
+
+
+class SiteSilent(unittest.TestCase):
+    """(2.13.0) «Site went silent»: every device of a site made by hand quiet, not while nothing at all sends"""
+    def run_check(self, last, now=1_800_000_000):
+        import detect
+        old = (common.named_sites, detect.ch, common.load_exporters)
+        common.named_sites = lambda: [{'id': 'od', 'name': 'Odesa', 'devices': ['10.5.0.1', '10.5.0.2']}, {'id': 'kv', 'name': 'Kyiv', 'devices': ['10.0.0.1']},
+                                      {'id': 'e', 'name': 'Empty', 'devices': []}]
+        common.load_exporters = lambda: {'10.5.0.2': {'aliases': ['10.5.9.9']}}
+        detect.ch = lambda q, p=None, **k: [{'exporter': e, 't': now - age} for e, age in last.items()]
+        try:
+            return detect.site_silent(now, 5)
+        finally:
+            common.named_sites, detect.ch, common.load_exporters = old
+
+    def test_whole_site_quiet(self):
+        hits = self.run_check({'10.5.0.1': 900, '10.5.0.2': 700, '10.0.0.1': 20})
+        self.assertEqual([(h['key'], h['info']['since']) for h in hits], [('od', 1_800_000_000 - 700)])
+
+    def test_one_device_still_sends_by_its_old_address(self):
+        self.assertEqual(self.run_check({'10.5.0.1': 900, '10.5.9.9': 30, '10.0.0.1': 20}), [])
+
+    def test_nothing_sends_at_all(self):
+        self.assertEqual(self.run_check({'10.5.0.1': 900, '10.0.0.1': 800}), [])
+
+    def test_gone_for_a_week_is_no_event(self):
+        self.assertEqual(self.run_check({'10.0.0.1': 20}), [])

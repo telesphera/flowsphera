@@ -3304,6 +3304,7 @@ const EV_KINDS = () => ({
   burst:[T('Traffic burst'), T('5 minutes ×8 above the host’s daily median'), {}],
   new_country:[T('New destination'), T('a host contacts a country for the first time this week'), {}],
   custom:[T('Your own rules'), T('the rules you write below («Your own rules»): this switch turns them all on or off, each has its own priority'), {}],
+  site_silent:[T('Site went silent'), T('every device of a site you made has sent no flows for this long (a site link down, or the export of all its devices off); not while no device at all sends'), {silent_min:T('minutes')}],
 });
 const SEV = () => ({crit:T('critical'), warn:T('warning'), info:T('info')});
 // stored times are UTC 'YYYY-MM-DD hh:mm:ss': local time, with the day when not today
@@ -3332,7 +3333,7 @@ const evFilter = x => x.fk && x.fv ? [x.fk, x.fv] : x.ip ? ['ip', x.ip] : x.devi
 // health, the license and the reports share the grey
 const EV_COLOR = {port_scan:'#FF9F43', brute_force:'#FF5C7A', probes:'#6E9BFF', heavy_client:'#FFD166', ddos:'#E8384F', inside_scan:'#C77DFF',
   lateral_scan:'#8B5CFF', link_load:'#27D3F5', malware_contact:'#FF4FA0', listed_contact:'#F7A1C4', listed_inbound:'#2F7BFF',
-  sustained_upload:'#2EE59D', burst:'#3FC8B4', new_country:'#A3E635', custom:'#F5C451'};
+  sustained_upload:'#2EE59D', burst:'#3FC8B4', new_country:'#A3E635', custom:'#F5C451', site_silent:'#FF7A45'};
 const evColor = k => EV_COLOR[k] || C.other;
 const cap1 = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 // one event as a card: what happened, priority, when, and its buttons (Filter / Exclude / Ignore)
@@ -3344,7 +3345,7 @@ function evMore(x){
   const t0 = x.stored ? evSec(x.first) : null, t1 = x.stored ? evSec(x.last) : null, f = evFilter(x);
   const go = t0 && t1 && f ? JSON.stringify({f:[{k:f[0], v:f[1]}, ...(x.exporter ? [{k:'device', v:x.exporter}] : [])], t0:t0 - 300, t1:t1 + 600}) : '';
   const where = [x.country, x.org, x.asn ? 'AS' + x.asn : ''].filter(Boolean).map(esc).join(' · ');
-  const seen = x.stored ? esc(evRange(x.first, x.last)) + (x.hits > 1 ? ` <span class="nat">${Tn(x.hits, 'in {n} ten-minute window', 'in {n} ten-minute windows')}</span>` : '') : '';
+  const seen = x.stored ? esc(evRange(x.first, x.last)) + (x.hits > 1 && x.kind !== 'site_silent' ? ` <span class="nat">${Tn(x.hits, 'in {n} ten-minute window', 'in {n} ten-minute windows')}</span>` : '') : '';
   return `<div class="evdet">${row(T('Device'), x.exporter ? esc(devName(x.exporter)) + (devName(x.exporter) !== x.exporter ? ` <span class="nat mono">${esc(x.exporter)}</span>` : '') : '')}
     ${x.rule ? row(T('Rule'), `<span class="mono">${esc(cuFilterText(x.rule.filters) || T('all traffic'))}</span>`) : ''}${row(T('From'), end(x.src, x.dst ? 0 : x.port))}${row(T('To'), end(x.dst, x.port))}${row(T('Outside end'), where)}${row(T('Seen'), seen)}
     ${go ? `<span class="k"></span><span class="v"><button class="btn" type="button" data-evflows="${esc(go)}">${T('Show the flows')}</button></span>` : ''}</div>`;

@@ -7,6 +7,9 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Added
+- **«Site went silent» event.** When every device of a site you made has sent no flows for 5 minutes (adjustable in
+  Settings → Events), a critical event starts and is notified; it lasts while the site is silent. It does not fire while
+  no device at all sends (that is the collector or the whole network, not one site).
 - **Sites: a NOC map of your locations.** The map spans the page and opens full screen (with a link for a wall
   screen). Lines between sites come from the links Path analysis finds (a tunnel's subnet, LLDP, a link set by hand),
   never from addresses, so client sites that reuse the same private networks stay apart. Each line shows the traffic
