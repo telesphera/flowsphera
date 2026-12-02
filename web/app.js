@@ -1692,57 +1692,336 @@ function usageDelta(cur, prev, big){        // ↑ 12% against the period before
 }
 // (2.13.0) Sites: every site at a glance — the cards and the map first, the table last (Yegor's rule); a click on a
 // site opens the Overview narrowed to it (filter site:). The totals are its edge devices' (all of them when none is marked)
+// (2.13.0, Yegor 01.12, mockup v4 made real) Sites: a NOC page. The map is full width and opens full screen; the lines
+// between sites come from Path analysis' L3 topology (api/sites/graph, never address → site: client sites reuse private
+// networks); download / upload are RELATIVE to a «Point of View» site (click a site, as in Path analysis), none = all
+// sites alike (a mesh has no main site); a hub that carries traffic between two other sites shows it. Views as Path
+// analysis: Classic (the Overview map's lines) · Lines · Two lanes, each user's own default. Then the pairs and the
+// routes through a hub, what needs attention, a card per site and the table of every site.
+const ST_EYE = 'M1.5 9S4.2 4 9 4s7.5 5 7.5 5-2.7 5-7.5 5S1.5 9 1.5 9zM9 11a2 2 0 1 0 0-4a2 2 0 0 0 0 4z',
+  ST_HUB = 'M9 11a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM3 4l4.5 3.6M15 4l-4.5 3.6M3 14l4.5-3.6M15 14l-4.5-3.6',
+  ST_LINK = 'M7 11l4-4M6 8L4.5 9.5a2.5 2.5 0 0 0 3.5 3.5L9.5 11.5M12 10l1.5-1.5A2.5 2.5 0 0 0 10 5L8.5 6.5',
+  ST_BELL = 'M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5h-12zM7.5 15.5a1.5 1.5 0 0 0 3 0';
+const LAMP_I = 'M9 2.2a5 5 0 0 0-3 9c.6.5.9 1.1.9 1.8h4.2c0-.7.3-1.3.9-1.8a5 5 0 0 0-3-9M7 15.2h4M7.6 17h2.8';
+const ST_VIEWS = () => [['classic', T('Classic')], ['lines', T('Lines')], ['lanes', T('Two lanes')]];
 function vSites(){
   const v = document.getElementById('view');
   // (2.13.0, Yegor 30.11) «Default» always exists, so the page is always there (a server before it: the Overview)
   if (!(META.sites || []).length) { state.view = 'overview'; render(); return; }
   v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
-    <div id="stCards" class="s12 sitecards"></div>
-    <section class="glass panel s12" id="stMapSec">${ph('globe', T('Sites on the map'), T('the size of a mark is the site\'s traffic · click a site to open it'))}<div id="stMap" class="loading" data-wait="map" style="height:380px"></div></section>
+    <section class="glass panel s12 st-map" id="stMapSec">${ph('globe', T('Sites on the map'), '', '<span id="stTools" class="st-tools"></span>', false, maxBtn())}
+      <div class="st-mapbox loading" data-wait="map" id="stBox"><div id="stMap"></div><canvas id="stFx"></canvas><div id="stBoxes"></div>
+        <div class="st-legend legend" id="stLegend"></div><div id="stStrip"></div><div class="st-povcard" id="stPovCard"></div><div class="st-hint nat" id="stHint"></div></div></section>
+    <section class="glass panel s7 st-pairs">${ph(ST_LINK, T('Between sites'), T('every pair and the routes carried through a hub · click a row to see it on the map'))}<div id="stPairs" class="loading"></div></section>
+    <section class="glass panel s5" id="stAttn">${ph(ST_BELL, T('Needs attention'), '<span id="stAttnSub"></span>')}<div id="stAttnBox" class="loading"></div></section>
+    <div id="stCards" class="s12 sitecards st-cards"></div>
     <section class="glass panel s12">${ph('list', T('All sites'), `<span id="stSub"></span>`)}<div id="stTable" class="loading"></div></section></div>`;
-  const seq = renderSeq;
+  const seq = renderSeq, qs = new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)});
+  let D = null, by = {}, chart = null, fx = null, ctx = null, G = [], parts = [], last = 0, acc = new Map(), RECTS = [], TAKEN = [], FIXED = [], raf = 0, TOP6 = new Set();
+  let pov = state.stPov || null, sel = null, selT = null;
+  const defView = () => ((ME && ME.prefs) || {}).sites_view || 'lanes';
+  let VIEW = state.stView || defView();
+  const mbit = b => b * 8 / D.secs / 1e6, M = x => x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+  const touches = (p, n) => p.a === n || p.b === n;
+  const openSite = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
+  const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.country ? esc(ccName(x.country)) : '';
+  const quiet = x => x.devices.length && !x.online;
+  const since = x => x.last ? evTime(new Date(x.last * 1000).toISOString().slice(0, 19).replace('T', ' ')) : '—';
+  // relative to the point of view: hops from it (Path analysis: hops from the internet); the nearer end sends «download»
+  const hops = () => { const h = new Map(); if (!pov) return h; h.set(pov, 0); const q = [pov];
+    while (q.length) { const c = q.shift(); for (const p of D.P) { const o = p.a === c ? p.b : p.b === c ? p.a : null; if (o && !h.has(o)) { h.set(o, h.get(c) + 1); q.push(o); } } } return h; };
+  const rel = (p, H) => { const aNear = (H.get(p.a) ?? 99) <= (H.get(p.b) ?? 99); return {aNear, down:aNear ? p.ab : p.ba, up:aNear ? p.ba : p.ab}; };
+  const povSum = n => { let d = 0, u = 0; for (const p of D.P) { if (p.a === n) { u += p.ab; d += p.ba; } else if (p.b === n) { u += p.ba; d += p.ab; } }
+    return {d, u, carried:D.T.filter(t => t.hub === n).reduce((a, t) => a + t.bytes, 0)}; };
   (async () => {
-    let d; try { d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`); }
-    catch (e) { fill('stCards', errBox(e)); return; }
+    let s, g;
+    try { [s, g] = await Promise.all([apiFetch(`api/sites/summary?${qs}`), apiFetch(`api/sites/graph?${qs}`)]); }
+    catch (e) { ['stPairs', 'stAttnBox', 'stTable'].forEach(id => fill(id, errBox(e))); return; }
     if (seq !== renderSeq) return;
     // (2.13.0) an empty «Default» (every device is in a site of its own) is left out here; Settings → Devices shows it
-    const sites = d.sites.filter(x => !x.default || x.devices.length || d.sites.length === 1), open = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
-    const devs = sites.reduce((a, x) => a + x.devices.length, 0), on = sites.reduce((a, x) => a + x.online, 0);
-    const kc = (ic, k, val, sub, col) => `<section class="glass panel kcard s3" style="grid-template-columns:auto 1fr"><span class="ico">${icon(ICO[ic] || ic, 22)}</span><span class="k">${k}</span><span class="v"${col ? ` style="color:${col}"` : ''}>${val}</span><span class="nat" style="grid-column:2">${sub}</span></section>`;
-    fill('stKpi', kc(SITE_ICON, T('Sites'), sites.length, Tn(devs, '{n} device in them', '{n} devices in them'))
-      + kc(DEV_ICON, T('Devices on air'), `${on} / ${devs}`, on === devs ? T('every device sends') : T('{n} silent for over 3 minutes', {n:devs - on}), on === devs ? '' : '#FFB84D')
-      + kc('pulse', T('Downloaded'), fmtB(sites.reduce((a, x) => a + x.down, 0)), rangeLabel(), C.down)
-      + kc('pulse', T('Uploaded'), fmtB(sites.reduce((a, x) => a + x.up, 0)), rangeLabel(), C.up));
+    const sites = s.sites.filter(x => !x.default || x.devices.length || s.sites.length === 1);
+    const S = sites.filter(x => x.lat != null).map(x => ({...x, ll:[x.lon, x.lat]}));
+    by = Object.fromEntries(S.map(x => [x.name, x]));
+    const P = g.pairs.filter(p => by[p.a] && by[p.b]).map(p => ({...p, silent:['gap', 'silent'].includes(p.state) || quiet(by[p.a]) || quiet(by[p.b])}));
+    D = {S, P, T:g.transit.filter(t => by[t.hub] && by[t.a] && by[t.b]), main:g.main, secs:g.secs, sites, s};
+    if (pov && !by[pov]) pov = null;
+    kpis(); tools(); pairs(); attention(); cards(); table(); map();
+  })();
+
+  function kpis(){
+    const devs = D.sites.reduce((a, x) => a + x.devices.length, 0), q = D.sites.filter(quiet), carried = D.T.reduce((a, t) => a + t.bytes, 0);
+    const kc = (ic, k, val, sub, warn) => `<section class="glass panel kcard s3" style="grid-template-columns:auto 1fr"><span class="ico">${icon(ICO[ic] || ic, 22)}</span><span class="k">${k}</span><span class="v"${warn ? ' style="color:#FFB84D"' : ''}>${val}</span><span class="nat" style="grid-column:2">${sub}</span></section>`;
+    fill('stKpi', kc(SITE_ICON, T('Sites'), D.sites.length, Tn(devs, '{n} device in them', '{n} devices in them') + (D.P.length > 1 ? ' · ' + (D.main ? T('main: {s}', {s:esc(D.main)}) : T('a mesh: no main site')) : ''))
+      + kc('pulse', T('Sites on air'), `${D.sites.length - q.length} / ${D.sites.length}`, q.length ? T('{s}: no flows since {t}', {s:esc(q.map(x => x.name).join(', ')), t:since(q[0])}) : T('every site sends'), q.length)
+      + kc(ST_LINK, T('Between sites'), fmtB(D.P.reduce((a, p) => a + p.ab + p.ba, 0)), `${Tn(D.P.length, '{n} site pair', '{n} site pairs')} · ${rangeLabel()}`)
+      + kc(ST_HUB, T('Carried for other sites'), fmtB(carried), D.T.length ? `${esc([...new Set(D.T.map(t => t.hub))].join(', '))} · ${Tn(D.T.length, '{n} route through it', '{n} routes through them')}` : T('no site carries traffic for others')));
+      }
+  function tools(){
+    const def = defView();
+    fill('stTools', `<span class="nat">${T('Seen from')}</span><label class="sel glass st-pov">${icon(ST_EYE, 16)}<select id="stPov" aria-label="${T('Seen from')}"><option value="">${T('all sites alike')}</option>${D.S.map(x => `<option${x.name === pov ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <span class="nat">${T('View')}</span><div class="seg st-scale">${ST_VIEWS().map(([k, l]) => `<button type="button" data-sv="${k}" aria-pressed="${k === VIEW}"${k === def ? ` title="${T('Your default view')}"` : ''}>${k === def ? `<span class="lamp on" aria-hidden="true">${icon(LAMP_I, 13)}</span>` : ''}${l}</button>`).join('')}</div>
+      <button type="button" class="btn lampbtn" id="stDef" ${VIEW === def ? 'disabled' : ''}><span class="lamp${VIEW === def ? ' on' : ''}" aria-hidden="true">${icon(LAMP_I, 14)}</span>${VIEW === def ? T('Your default view') : T('Make it my default')}</button>`);
+    document.getElementById('stPov').onchange = e => setPov(e.target.value || null);
+    document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { VIEW = state.stView = b.dataset.sv; tools(); classic(); });
+    document.getElementById('stDef').onclick = async () => { const b = document.getElementById('stDef'); b.disabled = true;
+      try { ME = await apiPost('me/prefs', {prefs:{sites_view:VIEW}}); } catch (e) { b.disabled = false; alert(e.message); return; } tools(); };
+  }
+  function setPov(n){ pov = state.stPov = n; sel = selT = null; const s = document.getElementById('stPov'); if (s) s.value = n || ''; pairs(); povCard(); boxes(); legend(); classic(); }
+
+  // between sites: with a point of view ↓/↑ as that site sees them (cyan / orange); without: both directions of the pair
+  // in the «between sites» colour; the routes through a hub below
+  function pairs(){
+    const H = hops(), rows = D.P.map((p, i) => ({p, i})), mx = Math.max(1, ...D.P.map(p => p.ab + p.ba)), many = D.P.length > 12;
+    const show = many ? rows.filter(r => !pov || touches(r.p, pov)).slice(0, 12) : rows;
+    let html = !D.P.length ? `<div class="empty">${D.S.length < 2 ? T('One site on the map: lines between sites appear with a second site.') : T('No link between your sites was found: Path analysis finds them by a shared subnet (a tunnel), LLDP or a link set by hand.')}</div>`
+      : '<div class="blist">' + show.map(({p, i}) => { const t = p.ab + p.ba, r = rel(p, H), mine = pov && touches(p, pov);
+      const a = mine && p.b === pov ? p.b : p.a, b = a === p.a ? p.b : p.a, down = mine ? (p.a === pov ? p.ba : p.ab) : r.down, up = mine ? (p.a === pov ? p.ab : p.ba) : r.up;
+      const vals = p.silent ? `<span style="color:${AMBER}">${T('silent')}</span>` : pov ? `<span class="d">↓${M(mbit(down))}</span> <span class="u">↑${M(mbit(up))}</span>` : `${M(mbit(t))} ${T('Mbit/s')}`;
+      const bar = pov ? `<i class="d" style="width:${(100 * down / (t || 1)).toFixed(1)}%;background:${C.down}"></i><i class="u" style="flex:1;background:${C.up}"></i>`
+        : `<i class="d" style="width:${(100 * p.ab / (t || 1)).toFixed(1)}%;background:${C.int}"></i><i class="u" style="flex:1;background:${hexA(C.int, .55)}"></i>`;
+      return `<button type="button" class="brow ${i === sel ? 'on' : ''} ${pov && !mine ? 'far' : ''}" data-i="${i}"><span class="n">${esc(a)}<span class="arr">⇄</span>${esc(b)}</span><span class="t">${fmtB(t)}</span><span class="p">${vals}</span>
+        <span class="bar2" style="width:${(100 * t / mx).toFixed(1)}%">${p.silent ? `<i style="flex:1;background:${AMBER}"></i>` : bar}</span>
+        ${i === sel ? `<span class="st-det"><span>${p.links.map(l => `${esc(devLabel(l[0]))} <span class="mono">${esc(l[1])}</span> ⇄ ${esc(devLabel(l[3]))} <span class="mono">${esc(l[4])}</span>`).join(' · ')}</span><span>${esc(p.a)} → ${fmtB(p.ab)} · ${esc(p.b)} → ${fmtB(p.ba)} · ${T('average for the period')}</span>${p.services.length ? `<span>${p.services.map(([n]) => `<span class="tag">${esc(dv(n))}</span>`).join(' ')}</span>` : ''}</span>` : ''}</button>`; }).join('');
+    if (D.T.length) html += `<div class="st-sub nat">${icon(ST_HUB, 14)} ${T('carried through a hub')}</div>` + D.T.map((t, j) => `<button type="button" class="brow ${selT === j ? 'on' : ''}" data-t="${j}"><span class="n">${esc(t.a)}<span class="arr">⇄</span>${esc(t.b)} <span class="tag">${T('via {s}', {s:esc(t.hub)})}</span></span><span class="t">${fmtB(t.bytes)}</span><span class="p">${M(mbit(t.bytes))} ${T('Mbit/s')}</span>
+      <span class="bar2" style="width:${(100 * t.bytes / mx).toFixed(1)}%"><i style="flex:1;background:repeating-linear-gradient(90deg,${C.int} 0 6px,transparent 6px 9px)"></i></span></button>`).join('');
+    const el = fill('stPairs', html + (D.P.length ? '</div>' : '')); if (!el) return; el.classList.remove('loading');
+    el.querySelectorAll('[data-i]').forEach(r => r.onclick = () => { sel = +r.dataset.i === sel ? null : +r.dataset.i; selT = null; pairs(); boxes(); classic(); });
+    el.querySelectorAll('[data-t]').forEach(r => r.onclick = () => { selT = +r.dataset.t === selT ? null : +r.dataset.t; sel = null; pairs(); boxes(); classic(); });
+  }
+  function attention(){
+    const q = D.sites.filter(quiet), part = D.sites.filter(x => !quiet(x) && x.online < x.devices.length), ev = D.sites.filter(x => x.events_crit || x.events_warn);
+    const row = (sev, title, text, when, acts = '') => `<div class="alert ${sev}"><span class="sev">${sev === 'info' ? 'i' : '!'}</span><div class="body"><b>${title}</b><p>${text}</p></div><div class="meta"><span>${when}</span><span class="acts">${acts}</span></div></div>`;
+    const items = q.map(x => row('crit', T('{s} went silent', {s:esc(x.name)}), T('No flows from its {n} devices since {t}.', {n:x.devices.length, t:since(x)}) + (D.P.some(p => touches(p, x.name) && ['gap', 'silent'].includes(p.state)) ? ' ' + T('The link to it is down too, not only the flow export.') : ''), since(x), `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`))
+      .concat(part.map(x => row('warn', T('{s}: {n} of {all} devices silent', {s:esc(x.name), n:x.devices.length - x.online, all:x.devices.length}), T('Its other devices send; check the export of the silent ones in Settings → Devices.'), '', `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`)))
+      .concat(ev.map(x => row(x.events_crit ? 'crit' : 'warn', `${esc(x.name)}: ${Tn(x.events, '{n} event', '{n} events')}`, T('Security events of its devices in the period.'), rangeLabel(), `<button class="btn" data-evsite="${esc(x.name)}">${T('Events')}</button>`)))
+      .concat(D.T.length ? [row('info', T('{s} carries traffic between other sites', {s:esc(D.T[0].hub)}), D.T.map(t => `${esc(t.a)} ⇄ ${esc(t.b)}: ${fmtB(t.bytes)} ${T('via {s}', {s:esc(t.hub)})}`).join(' · ') + '. ' + T('Those sites have no direct link: their traffic goes through the hub.'), rangeLabel())] : []);
+    fill('stAttnSub', items.length ? Tn(items.length, '{n} item', '{n} items') : T('nothing'));
+    const el = fill('stAttnBox', items.length ? `<div class="alerts">${items.join('')}</div>` : `<div class="empty">${T('Every site sends; nothing needs attention.')}</div>`); if (!el) return; el.classList.remove('loading');
+    el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
+    el.querySelectorAll('[data-evsite]').forEach(b => b.onclick = () => { state.filters = state.filters.filter(f => f.k !== 'site'); putFilter({k:'site', v:b.dataset.evsite, neg:false}); state.view = 'threats'; render(); });
+  }
+  function cards(){
     const dot = x => !x.devices.length ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
-    const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.country ? esc(ccName(x.country)) : '';
     const card = x => `<button type="button" class="glass sitecard" data-open="${esc(x.name)}"><span class="sdot ${dot(x)}"></span>
       <span class="sc-name">${esc(x.name)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
       <span class="sc-v"><b class="d">↓ ${fmtB(x.down)}</b><b class="u">↑ ${fmtB(x.up)}</b></span>
       ${sparkSvg(x.series.map(r => r[1]), C.down)}
-      <span class="sc-meta">${x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
-    const un = d.unassigned;
-    fill('stCards', sites.map(card).join('') + (un ? `<div class="glass sitecard rest"><span class="sc-name">${T('Not in a site')}</span><span class="nat">${Tn(un.devices.length, '{n} device', '{n} devices')}: ${esc(un.devices.map(devLabel).join(', '))}</span><span class="sc-v"><b class="d">↓ ${fmtB(un.down)}</b><b class="u">↑ ${fmtB(un.up)}</b></span></div>` : ''));
-    document.querySelectorAll('#stCards [data-open]').forEach(b => b.onclick = () => open(b.dataset.open));
-    // the map: a mark per placed site, its size the site's traffic
-    const mapEl = document.getElementById('stMap'), placed = sites.filter(x => x.lat != null);
-    mapEl.classList.remove('loading');
-    if (!placed.length) mapEl.innerHTML = `<div class="empty">${T('No site is on the map: give a site its City and Country in Settings → Devices → Sites.')}</div>`;
-    else { const c = mkChart(mapEl), big = Math.max(1, ...placed.map(x => x.up + x.down));
-      c.setOption({animation:false, tooltip:{...tipBase(), trigger:'item', formatter:pt => pt.data ? `<b>${esc(pt.data.name)}</b><br>↓ ${fmtB(pt.data.down)} · ↑ ${fmtB(pt.data.up)}<br><span style="opacity:.7">${T('Click: open this site')}</span>` : ''},
-        geo:{map:'world', roam:true, zoom:1.2, center:[15, 35], scaleLimit:{min:1, max:60}, label:{show:false}, itemStyle:{areaColor:'rgba(30,56,120,.38)', borderColor:'rgba(110,160,255,.38)', borderWidth:.5}, emphasis:{label:{show:false}, itemStyle:{areaColor:'rgba(47,123,255,.45)'}}},
-        series:[{type:'scatter', coordinateSystem:'geo', data:placed.map(x => ({name:x.name, value:[x.lon, x.lat], up:x.up, down:x.down, symbolSize:10 + 26 * Math.sqrt((x.up + x.down) / big)})),
-          itemStyle:{color:C.down, shadowBlur:12, shadowColor:hexA(C.down, .8)}, label:{show:true, position:'right', formatter:'{b}', color:'#F2F6FF', fontFamily:'Manrope', fontWeight:700, textBorderColor:'rgba(4,10,28,.95)', textBorderWidth:3}}]});
-      c.on('click', pt => { if (pt.data && pt.data.name) open(pt.data.name); });
-      const lo = Math.min(...placed.map(x => x.lon)), hi = Math.max(...placed.map(x => x.lon)), la0 = Math.min(...placed.map(x => x.lat)), la1 = Math.max(...placed.map(x => x.lat));
-      c.setOption({geo:{center:[(lo + hi) / 2, (la0 + la1) / 2], zoom:Math.min(placed.length > 1 ? 40 : 6, Math.max(1.2, 160 / Math.max(hi - lo + 6, (la1 - la0 + 4) * 1.6)))}}); }
-    // the table
-    fill('stSub', Tn(sites.length, '{n} site', '{n} sites'));
-    const t = document.getElementById('stTable'); t.classList.remove('loading');
+      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
+    const un = D.s.unassigned;
+    fill('stCards', D.sites.map(card).join('') + (un ? `<div class="glass sitecard rest"><span class="sc-name">${T('Not in a site')}</span><span class="nat">${Tn(un.devices.length, '{n} device', '{n} devices')}: ${esc(un.devices.map(devLabel).join(', '))}</span></div>` : ''));
+    document.querySelectorAll('#stCards [data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
+  }
+  function table(){
+    fill('stSub', Tn(D.sites.length, '{n} site', '{n} sites'));
+    const t = document.getElementById('stTable'); if (!t) return; t.classList.remove('loading');
     t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('Downloaded')}</th><th class="num">${T('Uploaded')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
-      ${sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
+      ${D.sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
         <td class="num">${x.online}/${x.devices.length}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
-    t.querySelectorAll('[data-open]').forEach(r => r.onclick = () => open(r.dataset.open));
-  })();
+    t.querySelectorAll('[data-open]').forEach(r => r.onclick = () => openSite(r.dataset.open));
+  }
+  function povCard(){
+    const el = document.getElementById('stPovCard'); if (!el) return;
+    if (!pov) { el.innerHTML = `<b>${T('All sites alike')}</b><span class="nat">${D.P.length > 1 ? (D.main ? T('{s} carries most of the traffic between sites: it is the main site.', {s:esc(D.main)}) : T('A mesh: no site carries most of the traffic.')) + ' ' : ''}${T('Click a site to look from it: its traffic turns into ↓ download and ↑ upload.')}</span>`; return; }
+    const x = povSum(pov), np = D.P.filter(p => touches(p, pov)).length;
+    el.innerHTML = `<b>${icon(ST_EYE, 14)} ${T('Seen from {s}', {s:esc(pov)})}</b><span><span class="d">↓ ${fmtB(x.d)}</span> · <span class="u">↑ ${fmtB(x.u)}</span> ${Tn(np, 'with {n} site', 'with {n} sites')}</span>${x.carried ? `<span>${icon(ST_HUB, 13)} ${T('carries {v} between other sites', {v:`<b>${fmtB(x.carried)}</b>`})}</span>` : ''}<button type="button" class="btn tiny" data-allsites>${T('All sites alike')}</button>`;
+    el.querySelector('[data-allsites]').onclick = () => setPov(null);
+  }
+  function legend(){
+    const el = document.getElementById('stLegend'); if (!el) return;
+    el.innerHTML = pov ? `<span><i class="bar" style="background:${C.down}"></i>${T('download to {s}', {s:esc(pov)})}</span><span><i class="bar" style="background:${C.up}"></i>${T('upload from it')}</span>${D.T.length ? `<span><i class="bar dash" style="color:${C.int}"></i>${T('through a hub')}</span>` : ''}<span><i class="bar dash" style="color:${AMBER}"></i>${T('silent')}</span>`
+      : `<span><i class="bar" style="background:${C.int}"></i>${T('between sites, both ways')}</span>${D.T.length ? `<span><i class="bar dash" style="color:${C.int}"></i>${T('through a hub')}</span>` : ''}<span><i class="bar dash" style="color:${AMBER}"></i>${T('silent')}</span>`;
+    fill('stHint', pov ? T('click another site to look from it · click a line to see what goes over it') : T('click a site to look from it · click a line to see what goes over it'));
+    const q = D.sites.filter(quiet);
+    fill('stStrip', q.length ? `<div class="st-strip"><span class="sev">!</span><span>${T('{s}: no flows since {t}', {s:`<b>${esc(q[0].name)}</b>`, t:since(q[0])})}${q.length > 1 ? ` · ${T('{n} more', {n:q.length - 1})}` : ''}</span><button type="button" class="btn tiny" data-attn>${T('Details')} ↓</button></div>` : '');
+    const a = document.querySelector('[data-attn]'); if (a) a.onclick = () => document.getElementById('stAttn').scrollIntoView({behavior:'smooth'});
+  }
+
+  // ---------------- the map ----------------
+  const SPR = {};
+  const sprite = col => { if (SPR[col]) return SPR[col]; const c = document.createElement('canvas'), n = 32; c.width = c.height = n; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.2, col); gr.addColorStop(.5, col + '55'); gr.addColorStop(1, col + '00');
+    g.fillStyle = gr; g.fillRect(0, 0, n, n); return (SPR[col] = c); };
+  const px = ll => chart.convertToPixel('geo', ll);
+  function quad(a, b, k){
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], c = [mx - dy * k, my + dx * k];
+    const at = t => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; };
+    let L = 0, p = a; for (let t = .05; t <= 1.001; t += .05) { const q = at(t); L += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; }
+    const off = (t, o) => { const [x, y] = at(t), dx_ = 2 * (1 - t) * (c[0] - a[0]) + 2 * t * (b[0] - c[0]), dy_ = 2 * (1 - t) * (c[1] - a[1]) + 2 * t * (b[1] - c[1]), n = Math.hypot(dx_, dy_) || 1;
+      return [x - dy_ / n * o, y + dx_ / n * o]; };
+    return {a, b, c, k, len:Math.max(1, L), at, off};
+  }
+  const LW = 3;            // two lanes: one per direction, 6 px apart
+  function layout(){       // the bend of each line: no other site's point, no box, clear of the lines laid already
+    const pins = D.S.map(x => ({n:x.name, p:px(x.ll)}));
+    const hit = (x, y, own) => { let c = 0;
+      for (const r of RECTS) if (!own.includes(r.n) && x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) c += 30;
+      for (const q of pins) if (!own.includes(q.n) && Math.hypot(q.p[0] - x, q.p[1] - y) < 18) c += 40; return c; };
+    const order = D.P.map((p, i) => i).sort((x, y) => (D.P[y].ab + D.P[y].ba) - (D.P[x].ab + D.P[x].ba)), laid = [];
+    G = [];
+    for (const i of order) { const p = D.P[i], a = px(by[p.a].ll), b = px(by[p.b].ll); let best = null;
+      for (const k of [0, .08, -.08, .16, -.16, .24, -.24, .32, -.32, .42, -.42]) { const g = quad(a, b, k); let cost = k * k * 120;
+        for (let t = .04; t <= .96; t += .03) { const [x, y] = g.at(t); cost += hit(x, y, [p.a, p.b]);
+          for (const o of laid) for (let u = .1; u <= .9; u += .08) { const [ox, oy] = o.at(u), dd = Math.hypot(ox - x, oy - y); if (dd < 30) cost += (30 - dd) * .8; } }
+        if (!best || cost < best.cost) best = {g, cost}; }
+      laid.push(best.g); G[i] = {i, p, g:best.g}; }
+  }
+  const compact = x => D.S.length > 10 && x.name !== pov && !quiet(x) && x.name !== D.main && !(sel != null && touches(D.P[sel], x.name)) && !(selT != null && [D.T[selT].a, D.T[selT].b, D.T[selT].hub].includes(x.name));
+  function placeBoxes(W, H){     // each box: one of 16 places around its point covering no line, no other box, no point, on the map
+    const pts = [], mx = Math.max(1, ...D.P.map(p => p.ab + p.ba));
+    for (const L of G) if (L) { const w = 4 + 12 * Math.sqrt((L.p.ab + L.p.ba) / mx); for (let t = .03; t <= .97; t += .03) pts.push([...L.g.at(t), w]); }
+    const pins = D.S.map(x => px(x.ll)), done = [];
+    for (const x of [...D.S].sort((a, b) => (compact(a) ? 1 : 0) - (compact(b) ? 1 : 0))) { const [cx, cy] = px(x.ll), [w, h] = x.sz || [120, 50], cand = [];
+      for (const f of [1, 2.4]) { const gp = 10 * f; cand.push([cx + gp, cy - h / 2], [cx - w - gp, cy - h / 2], [cx - w / 2, cy - h - gp], [cx - w / 2, cy + gp], [cx + gp, cy - h - gp + 6], [cx + gp, cy + gp - 6], [cx - w - gp, cy - h - gp + 6], [cx - w - gp, cy + gp - 6]); }
+      let best = null;
+      for (const [bx, by_] of cand) { let cost = Math.hypot(bx + w / 2 - cx, by_ + h / 2 - cy) * .05;
+        if (bx < 4 || by_ < 4 || bx + w > W - 4 || by_ + h > H - 4) cost += 1000;
+        for (const [qx, qy, wg] of pts) if (qx > bx - 5 && qx < bx + w + 5 && qy > by_ - 5 && qy < by_ + h + 5) cost += wg;
+        for (const q of pins) if (q[0] > bx - 7 && q[0] < bx + w + 7 && q[1] > by_ - 7 && q[1] < by_ + h + 7 && !(q[0] === cx && q[1] === cy)) cost += 200;
+        for (const d of done) if (bx < d.x + d.w + 6 && bx + w + 6 > d.x && by_ < d.y + d.h + 6 && by_ + h + 6 > d.y) cost += 500;
+        for (const r of FIXED) if (bx < r.x + r.w && bx + w > r.x && by_ < r.y + r.h && by_ + h > r.y) cost += 800;
+        if (!best || cost < best.cost) best = {bx, by_, cost}; }
+      x.bx = best.bx; x.by = best.by_; done.push({x:x.bx, y:x.by, w, h}); }
+  }
+  function geom(){
+    if (!chart || chart.isDisposed()) return;
+    const box = fx.parentNode.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    fx.width = box.width * dpr; fx.height = box.height * dpr; fx.style.width = box.width + 'px'; fx.style.height = box.height + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    FIXED = [...fx.parentNode.querySelectorAll('.st-legend,.st-strip,.st-povcard,.st-hint')].filter(e => e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return {x:b.left - box.left - 6, y:b.top - box.top - 6, w:b.width + 12, h:b.height + 12}; });
+    boxes(true);
+    document.querySelectorAll('.st-dev').forEach(e => { const b = e.getBoundingClientRect(); if (by[e.dataset.s]) by[e.dataset.s].sz = [b.width, b.height]; });
+    RECTS = [];
+    for (let pass = 0; pass < 4; pass++) { layout(); placeBoxes(box.width, box.height); RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); }
+    boxes(); parts = []; classic();
+  }
+  function boxes(measure = false){
+    const el = document.getElementById('stBoxes'); if (!el || !chart) return;
+    const on = new Set(sel != null ? [D.P[sel].a, D.P[sel].b] : selT != null ? [D.T[selT].a, D.T[selT].b, D.T[selT].hub] : []);
+    el.innerHTML = D.S.map(x => { const [cx, cy] = px(x.ll), c = compact(x), isPov = x.name === pov, q = quiet(x);
+      return `<span class="st-pin${q ? ' quiet' : ''}${isPov ? ' pov' : ''}" style="left:${cx}px;top:${cy}px"></span><button type="button" class="st-dev ${c ? 'mini' : ''} ${on.has(x.name) ? 'on' : ''} ${isPov ? 'pov' : ''}" data-s="${esc(x.name)}" title="${T('Click: look from this site')}" style="left:${measure || x.bx == null ? cx + 10 : x.bx}px;top:${measure || x.by == null ? cy - 10 : x.by}px">
+        <span class="st-dn">${icon(isPov ? ST_EYE : SITE_ICON, 13)}${esc(x.name)}${x.name === D.main ? `<span class="st-tg">${T('main')}</span>` : ''}${D.T.some(t => t.hub === x.name) && !c ? `<span class="st-tg hub">${T('hub')}</span>` : ''}</span>${c ? '' : `<span class="st-ds">${place(x) || '&nbsp;'}</span><span class="st-dm">${q ? `<b style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</b>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>`}<i class="st-sd" style="background:${q ? RED : x.online < x.devices.length ? AMBER : '#3DDC97'}"></i></button>`; }).join('');
+    el.querySelectorAll('.st-dev').forEach(b => b.onclick = () => setPov(b.dataset.s === pov ? null : b.dataset.s));
+  }
+  // Classic = the Overview map's lines (ECharts lines, one point each); the point runs at one of three speeds by Mbit/s
+  function classic(){
+    if (!chart || chart.isDisposed()) return;
+    const on = VIEW === 'classic', H = hops(), mmax = Math.max(1e-9, ...D.P.filter(p => !p.silent).flatMap(p => [mbit(p.ab), mbit(p.ba)]));
+    const focus = p => sel != null ? D.P[sel] === p : selT != null ? [[D.T[selT].a, D.T[selT].hub], [D.T[selT].hub, D.T[selT].b]].some(([x, y]) => touches(p, x) && touches(p, y)) : !pov || touches(p, pov);
+    const tiers = [[], [], []];
+    if (on) for (const L of G) { if (!L || L.p.silent) continue; const p = L.p, r = rel(p, H);
+      for (const fwd of [true, false]) { const m = mbit(fwd ? p.ab : p.ba); if (!m) continue; const share = Math.sqrt(m / mmax), tier = share < .4 ? 0 : share < .75 ? 1 : 2;
+        const col = !pov ? C.int : (fwd === r.aNear ? C.down : C.up), dk = 2.5 / Math.max(60, Math.hypot(L.g.b[0] - L.g.a[0], L.g.b[1] - L.g.a[1])), k = -L.g.k + (fwd ? -dk : dk);
+        tiers[tier].push({coords:fwd ? [by[p.a].ll, by[p.b].ll] : [by[p.b].ll, by[p.a].ll], lineStyle:{color:col, curveness:fwd ? k : -k, opacity:focus(p) ? .75 : .18}}); } }
+    const tr = on ? D.T.flatMap((t, j) => [[t.a, t.hub], [t.hub, t.b]].map(([x, y]) => { const L = G.find(q => q && touches(q.p, x) && touches(q.p, y)); if (!L) return null;
+        const cv = L.p.a === x ? -L.g.k : L.g.k;
+        return {coords:[by[x].ll, by[y].ll], lineStyle:{color:'#E6DCFF', type:'dashed', curveness:cv, opacity:selT === j || (pov && t.hub === pov) || (!pov && sel == null && selT == null) ? .7 : .12}}; }).filter(Boolean)) : [];
+    chart.setOption({series:[0, 1, 2].map(i => ({id:'cl' + i, type:'lines', coordinateSystem:'geo', zlevel:2, silent:true, data:tiers[i],
+        effect:{show:!reduceMotion, period:[4.2, 2.4, 1.1][i], trailLength:0, symbol:'circle', symbolSize:5}, lineStyle:{width:1.4, opacity:.75}}))
+      .concat([{id:'clT', type:'lines', coordinateSystem:'geo', zlevel:2, silent:true, data:tr, effect:{show:!reduceMotion, period:3.2, trailLength:0, symbol:'circle', symbolSize:3.5, color:'#E6DCFF'}, lineStyle:{width:1}}])});
+  }
+  function chip(L, H){          // the speed on a line, on a dark chip where nothing else is
+    const p = L.p, mine = pov && touches(p, pov), r = rel(p, H);
+    let txt;
+    if (p.silent) txt = [[T('silent'), AMBER]];
+    else if (pov) { const d = mine ? (p.a === pov ? p.ba : p.ab) : r.down, u = mine ? (p.a === pov ? p.ab : p.ba) : r.up; txt = [[`↓ ${M(mbit(d))}`, C.down], [`↑ ${M(mbit(u))}`, C.up], [T('Mbit/s'), C.ink3]]; }
+    else txt = [[`${M(mbit(p.ab))} ⇄ ${M(mbit(p.ba))}`, '#C9B8FF'], [T('Mbit/s'), C.ink3]];
+    if (D.P.length > 12 && !p.silent && sel !== L.i && !(mine && TOP6.has(L.i))) return;     // many sites: the point of view's 6 busiest lines carry numbers
+    ctx.font = '600 11px JetBrains Mono, monospace'; const ws = txt.map(([x]) => ctx.measureText(x).width), w = ws.reduce((a, b) => a + b, 0) + 6 * (txt.length - 1) + 12, h = 18;
+    const ts = [.5]; for (let k = .04; k <= .3; k += .04) ts.push(.5 - k, .5 + k);
+    let pos = null;
+    search: for (const off of [0, -13, 13]) for (const t of ts) { const [x, y] = L.g.at(t), [x2, y2] = L.g.at(Math.min(1, t + .01)), nl = Math.hypot(x2 - x, y2 - y) || 1;
+      const rr = {x:x - (y2 - y) / nl * off - w / 2, y:y + (x2 - x) / nl * off - h / 2};
+      if (![...RECTS, ...TAKEN, ...FIXED].some(q => rr.x < q.x + q.w + 3 && rr.x + w + 3 > q.x && rr.y < q.y + q.h + 3 && rr.y + h + 3 > q.y)) { pos = rr; break search; } }
+    if (!pos) return; TAKEN.push({x:pos.x, y:pos.y, w, h});
+    ctx.globalAlpha = pov && !mine && sel !== L.i ? .6 : 1; ctx.fillStyle = 'rgba(6,13,34,.88)'; ctx.beginPath(); ctx.roundRect(pos.x, pos.y, w, h, 6); ctx.fill();
+    let x = pos.x + 6; txt.forEach(([s, col], k) => { ctx.fillStyle = col; ctx.fillText(s, x, pos.y + 13); x += ws[k] + 6; }); ctx.globalAlpha = 1;
+  }
+  function endLabel(pt, site, name, addr){
+    ctx.font = '700 11px JetBrains Mono, monospace'; const w1 = ctx.measureText(name).width; ctx.font = '500 10px JetBrains Mono, monospace';
+    const w = Math.max(w1, ctx.measureText(addr).width) + 10, h = addr ? 30 : 18, right = (site.bx ?? 0) > pt[0], below = (site.by ?? 0) + (site.sz || [0, 0])[1] / 2 < pt[1];
+    const x = right ? pt[0] - 10 - w : pt[0] + 10, y = below ? pt[1] + 10 : pt[1] - 40;
+    TAKEN.push({x, y, w, h}); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(6,13,34,.86)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
+    ctx.font = '700 11px JetBrains Mono, monospace'; ctx.fillStyle = C.ink; ctx.fillText(name, x + 5, y + 12); if (addr) { ctx.font = '500 10px JetBrains Mono, monospace'; ctx.fillStyle = C.ink2; ctx.fillText(addr, x + 5, y + 24); }
+  }
+  function badge(x, y, text){    // the hub's own line: what it carries for the others
+    ctx.font = '700 11px JetBrains Mono, monospace'; const w = ctx.measureText(text).width + 30, h = 20;
+    const free = ([bx, by_]) => ![...RECTS, ...TAKEN, ...FIXED].some(q => bx < q.x + q.w + 3 && bx + w + 3 > q.x && by_ < q.y + q.h + 3 && by_ + h + 3 > q.y);
+    const c = [[x - w / 2, y + 14], [x - w / 2, y - 34], [x - w - 14, y - 10], [x + 14, y - 10], [x - w / 2, y + 40], [x - w / 2, y - 60]].find(free) || [x - w / 2, y + 14];
+    TAKEN.push({x:c[0], y:c[1], w, h}); ctx.fillStyle = 'rgba(6,13,34,.92)'; ctx.strokeStyle = 'rgba(139,92,255,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(c[0], c[1], w, h, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#D9CCFF'; ctx.fillText('⇆ ' + text, c[0] + 9, c[1] + 14);
+  }
+  // Path analysis → Lines: per direction, √(Mbit/s ÷ busiest) sets how many points, how big and how fast
+  function frame(now){
+    raf = requestAnimationFrame(frame);
+    if (!chart || chart.isDisposed() || !ctx) return;
+    const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, fx.width, fx.height); ctx.restore();
+    if (!G.length) return;
+    const H = hops(), focus = L => sel != null ? sel === L.i : selT != null ? [[D.T[selT].a, D.T[selT].hub], [D.T[selT].hub, D.T[selT].b]].some(([x, y]) => touches(L.p, x) && touches(L.p, y)) : !pov || touches(L.p, pov);
+    for (const L of G) { if (!L) continue; const {g, p} = L, dim = focus(L) ? 1 : .28;
+      ctx.beginPath(); ctx.moveTo(g.a[0], g.a[1]); ctx.quadraticCurveTo(g.c[0], g.c[1], g.b[0], g.b[1]);
+      if (p.silent) { ctx.setLineDash([2, 6]); ctx.lineCap = 'round'; ctx.strokeStyle = AMBER; ctx.lineWidth = 1.6; ctx.globalAlpha = dim; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt'; }
+      else if (VIEW === 'lines') { ctx.strokeStyle = 'rgba(120,160,255,.55)'; ctx.lineWidth = sel === L.i ? 2 : 1.3; ctx.globalAlpha = dim; ctx.stroke(); }
+      else if (VIEW === 'lanes') { const r = rel(p, H);
+        for (const fwd of [true, false]) { ctx.beginPath(); for (let t = 0; t <= 1.0001; t += 1 / 40) { const [x, y] = g.off(t, fwd ? LW : -LW); t ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+          ctx.strokeStyle = !pov ? 'rgba(120,160,255,.55)' : (fwd === r.aNear ? 'rgba(39,211,245,.5)' : 'rgba(255,159,67,.5)'); ctx.lineWidth = sel === L.i ? 1.6 : 1.1; ctx.globalAlpha = dim; ctx.stroke(); } } }
+    ctx.globalAlpha = 1;
+    if (VIEW === 'classic' || reduceMotion) parts = [];
+    else {
+      const mmax = Math.max(1e-9, ...G.filter(Boolean).flatMap(L => L.p.silent ? [] : [mbit(L.p.ab), mbit(L.p.ba)])), slow = D.P.length > 12 ? .6 : 1;
+      for (const L of G) { if (!L || L.p.silent) continue; const r = rel(L.p, H);
+        for (const fwd of [true, false]) { const m = mbit(fwd ? L.p.ab : L.p.ba); if (!m) continue; const share = Math.min(1, Math.sqrt(m / mmax)), key = (fwd ? '>' : '<') + L.i;
+          let a = (acc.get(key) ?? Math.random()) + Math.max(.25, 13 * share) * dt * slow;
+          const col = !pov ? C.int : (fwd === r.aNear ? C.down : C.up);
+          while (a >= 1) { a -= 1; parts.push({segs:[{L, fwd}], s:0, v:(60 + 80 * share) / L.g.len, col, size:1.5 + 1.3 * share}); }
+          acc.set(key, a); } }
+      // through a hub: a point that runs a → hub → b over both lines (small, violet)
+      for (const [j, t] of D.T.entries()) { const key = 'T' + j, L1 = G.find(L => L && touches(L.p, t.a) && touches(L.p, t.hub)), L2 = G.find(L => L && touches(L.p, t.hub) && touches(L.p, t.b)); if (!L1 || !L2) continue;
+        let a = (acc.get(key) ?? Math.random()) + 3 * dt;
+        while (a >= 1) { a -= 1; const ab = Math.random() < .5;
+          const s1 = ab ? {L:L1, fwd:L1.p.a === t.a} : {L:L2, fwd:L2.p.a === t.b}, s2 = ab ? {L:L2, fwd:L2.p.a === t.hub} : {L:L1, fwd:L1.p.a === t.hub};
+          parts.push({segs:[s1, s2], s:0, v:70 / (L1.g.len + L2.g.len) * 2, col:'#E6DCFF', size:1.1, transit:j}); }
+        acc.set(key, a); }
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = parts.length - 1; k >= 0; k--) { const q = parts[k]; q.s += q.v * dt * (q.segs.length > 1 ? .5 : 1); if (q.s >= 1) { parts.splice(k, 1); continue; }
+        const n = q.segs.length, u = q.s * n, seg = q.segs[Math.min(n - 1, Math.floor(u))], f = u - Math.floor(u);
+        const [x, y] = VIEW === 'lanes' ? seg.L.g.off(seg.fwd ? f : 1 - f, seg.fwd ? LW : -LW) : seg.L.g.at(seg.fwd ? f : 1 - f);
+        const on = q.transit != null ? (selT === q.transit || (pov && D.T[q.transit].hub === pov) || (!pov && sel == null && selT == null)) : focus(seg.L);
+        const a = (on ? 1 : .3) * .95 * Math.min(1, q.s * 6, (1 - q.s) * 6), d = q.size * 5;
+        ctx.globalAlpha = a; ctx.drawImage(sprite(q.col), x - d / 2, y - d / 2, d, d); }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+    TAKEN = []; TOP6 = new Set(D.P.map((p, i) => ({p, i})).filter(x => pov && touches(x.p, pov)).sort((x, y) => (y.p.ab + y.p.ba) - (x.p.ab + x.p.ba)).slice(0, 6).map(x => x.i));
+    const Sx = sel != null ? G[sel] : null;
+    if (Sx && Sx.p.links[0]) { const l = Sx.p.links[0]; endLabel(Sx.g.a, by[Sx.p.a], l[1], (l[2] || '').split('/')[0]); endLabel(Sx.g.b, by[Sx.p.b], l[4], (l[5] || '').split('/')[0]); }
+    if (selT != null) { const t = D.T[selT], [hx, hy] = px(by[t.hub].ll); badge(hx, hy, T('carries {v} {a} ⇄ {b}', {v:fmtB(t.bytes), a:t.a, b:t.b})); }
+    else if (pov && D.T.some(t => t.hub === pov)) { const [hx, hy] = px(by[pov].ll); badge(hx, hy, T('carries {v} between other sites', {v:fmtB(povSum(pov).carried)})); }
+    for (const L of G) if (L) chip(L, H);
+  }
+  function fit(){                // the sites fill the map: center and zoom from their extent
+    const lo = D.S.map(x => x.ll[0]), la = D.S.map(x => x.ll[1]), el = document.getElementById('stMap'), W = el.clientWidth, Hh = el.clientHeight;
+    chart.setOption({geo:{center:[(Math.min(...lo) + Math.max(...lo)) / 2, (Math.min(...la) + Math.max(...la)) / 2 - .4], zoom:1}});
+    if (D.S.length < 2) { chart.setOption({geo:{zoom:8}}); return; }
+    const a = px([Math.min(...lo), Math.max(...la)]), b = px([Math.max(...lo), Math.min(...la)]), k = Math.min((W - 380) / Math.max(1, b[0] - a[0]), (Hh - 190) / Math.max(1, b[1] - a[1]));
+    chart.setOption({geo:{zoom:Math.min(40, Math.max(1, k))}});
+  }
+  function map(){
+    const box = document.getElementById('stBox'); if (!box) return; box.classList.remove('loading');
+    if (!D.S.length) { box.innerHTML = `<div class="empty">${T('No site is on the map: give a site its City and Country in Settings → Devices → Sites.')}</div>`; legend(); return; }
+    if (!echarts.getMap('world')) { box.innerHTML = '<div class="empty">' + T('Failed to load world map outlines') + '</div>'; return; }
+    fx = document.getElementById('stFx'); ctx = fx.getContext('2d');
+    chart = mkChart(document.getElementById('stMap'));
+    chart.setOption({animation:false, backgroundColor:'transparent', geo:{map:'world', roam:true, center:[18, 50], zoom:4, scaleLimit:{min:1, max:60}, label:{show:false}, silent:true,
+      itemStyle:{areaColor:'rgba(30,56,120,.38)', borderColor:'rgba(110,160,255,.38)', borderWidth:.5}}});
+    legend(); povCard(); fit();
+    chart.on('georoam', () => requestAnimationFrame(geom));
+    setTimeout(geom, 60); setTimeout(geom, 400);
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (chart && !chart.isDisposed()) { chart.resize(); fit(); geom(); } })); ro.observe(box); onCleanup(() => ro.disconnect()); }
+    // the canvas lets the pointer through (drag and zoom the map); a click near a line picks it
+    chart.getZr().on('click', e => { const x = e.offsetX, y = e.offsetY; let best = null, bd = 10;
+      for (const L of G) if (L) for (let t = 0; t <= 1; t += .02) { const [a, b] = L.g.at(t), d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; best = L.i; } }
+      sel = best; selT = null; pairs(); boxes(); classic(); });
+    raf = requestAnimationFrame(frame); onCleanup(() => cancelAnimationFrame(raf));
+  }
 }
 function vUsage(){
   // (1.18.0) the shared period at the top, as on every page: no head panel and no period switch of its own (Yegor)

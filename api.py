@@ -3298,6 +3298,101 @@ def api_sites_links(q):
     return {'links': sorted(pairs.values(), key=lambda x: -x['bytes'])}
 
 
+def api_sites_graph(q):
+    """(2.13.0, Yegor 01.12) The traffic between sites for the Sites page map: built on Path analysis' L3 topology (device
+    links between sites: a tunnel subnet, LLDP, set by hand) — never from address → site, because client sites reuse the
+    same private networks. `pairs`: [{a, b, ab, ba (bytes each way), state, links: [[dev, iface, addr, dev, iface, addr]],
+    services: [[name, bytes]]}]; `transit`: [{hub, a, b, bytes}] what a site carries between two other sites (in on an
+    interface towards one, out towards the other; a WireGuard interface with exactly two other sites' peers counts the
+    traffic in and out of it); `main`: the site in the most pairs when it is in at least 60 % of the traffic between
+    sites (a mesh: none); `secs`: the period's length (the page shows Mbit/s)."""
+    try:          # as on the Sites summary: a site: / device: filter does not narrow the page that shows every site
+        flt = [f for f in json.loads(q.get('f', ['[]'])[0]) if isinstance(f, dict) and f.get('k') not in ('site', 'device')]
+    except (ValueError, TypeError):
+        raise BadRequest('bad filter JSON')
+    q = {**q, 'f': [json.dumps(flt)]}
+    topo = network_topology(q)[0]
+    where, p, rng, step = scope(q)
+    sites = sites_public()
+    named = {d for x in sites if not x['default'] for d in x['devices']}
+    site_of = {d: x['name'] for x in sites if not x['default'] for d in x['devices']}
+    dflt = next((x['name'] for x in sites if x['default']), None)
+    for d in topo['nodes']:
+        if d != topology.INTERNET and d not in named and dflt:
+            site_of[d] = dflt                      # «Default» holds every device in no other site
+    rank = {'gap': 3, 'silent': 2, 'one_sided': 2, 'observed': 1, 'adjacent': 0, 'unobserved': 0}
+    pairs, toward = {}, {}
+    for lk in topo['links']:
+        if topology.INTERNET in (lk['a'], lk['b']):
+            continue
+        sa, sb = site_of.get(lk['a']), site_of.get(lk['b'])
+        if not sa or not sb or sa == sb:
+            continue
+        # one way's bytes: the end whose interface leads only to this neighbour counts it exactly (a WireGuard interface
+        # with a peer per site counts all of them); both such ends: the larger (sampling, late sessions); neither: the smaller
+        def way(out_v, out_peers, in_v, in_peers):
+            sure = [int(v) for v, n in ((out_v, out_peers), (in_v, in_peers)) if (n or 1) == 1]
+            return max(sure) if sure else min(int(out_v), int(in_v))
+        a2b = way(lk['a_out'], lk.get('a_peers'), lk['b_in'], lk.get('b_peers'))
+        b2a = way(lk['b_out'], lk.get('b_peers'), lk['a_in'], lk.get('a_peers'))
+        key = tuple(sorted((sa, sb)))
+        e = pairs.setdefault(key, {'a': key[0], 'b': key[1], 'ab': 0, 'ba': 0, 'state': 'adjacent', 'links': [], 'services': []})
+        fwd = key[0] == sa
+        e['ab'] += a2b if fwd else b2a
+        e['ba'] += b2a if fwd else a2b
+        e['links'].append([lk['a'], lk['a_name'], lk['a_addr'], lk['b'], lk['b_name'], lk['b_addr']] if fwd else [lk['b'], lk['b_name'], lk['b_addr'], lk['a'], lk['a_name'], lk['a_addr']])
+        if rank.get(lk['state'], 0) > rank.get(e['state'], 0):
+            e['state'] = lk['state']
+        for d, i, other in ((lk['a'], lk['a_if'], sb), (lk['b'], lk['b_if'], sa)):
+            if i is not None:
+                toward.setdefault((d, int(i)), set()).add(other)
+    # what goes out on each pair's interfaces, by service (exact from the rollups / cubes; one query for every device)
+    devs = sorted({d for d, _ in toward})
+    svc_of, transit = {}, {}
+    if devs:
+        p['tdevs'] = devs
+        for r in ch(f"""SELECT exporter, out_if AS i, service, sum(bytes) AS b FROM {src(p, ['out_if', 'service'])}
+                AND exporter IN {{tdevs:Array(String)}} GROUP BY exporter, i, service""", p, fmt='JSON'):
+            for other in toward.get((r['exporter'], int(r['i'])), ()):
+                mine = site_of.get(r['exporter'])
+                k = tuple(sorted((mine, other)))
+                if k in pairs:
+                    svc_of.setdefault(k, {}).setdefault(r['service'] or '', 0)
+                    svc_of[k][r['service'] or ''] += int(r['b'])
+        # a hub: in on an interface towards one site, out on one towards another
+        for r in ch(f"""SELECT exporter, in_if AS a, out_if AS z, sum(bytes) AS b FROM {src(p, ['in_if', 'out_if'])}
+                AND exporter IN {{tdevs:Array(String)}} GROUP BY exporter, a, z""", p, fmt='JSON'):
+            hub = site_of.get(r['exporter'])
+            fr, to = toward.get((r['exporter'], int(r['a'])), set()), toward.get((r['exporter'], int(r['z'])), set())
+            if r['a'] == r['z']:
+                if len(fr) != 2:
+                    continue                        # in and out on one interface towards more than two sites: who with whom is unknown
+                x, y = sorted(fr)
+            elif len(fr) == 1 and len(to) == 1 and fr != to:
+                x, y = next(iter(fr)), next(iter(to))
+            else:
+                continue
+            if hub in (x, y):
+                continue
+            k = (hub,) + tuple(sorted((x, y)))
+            transit[k] = transit.get(k, 0) + int(r['b'])
+    out = []
+    for k, e in pairs.items():
+        e['services'] = [[n, b] for n, b in sorted(svc_of.get(k, {}).items(), key=lambda x: -x[1]) if n][:3]
+        out.append(e)
+    out.sort(key=lambda e: -(e['ab'] + e['ba']))
+    tot = sum(e['ab'] + e['ba'] for e in out) or 1
+    share, deg = {}, {}
+    for e in out:
+        for n in (e['a'], e['b']):
+            share[n] = share.get(n, 0) + e['ab'] + e['ba']
+            deg[n] = deg.get(n, 0) + 1
+    top = sorted(share.items(), key=lambda x: (-deg[x[0]], -x[1]))[:1]
+    main = top[0][0] if top and top[0][1] / tot >= .6 and len(share) > 2 else None
+    return {'pairs': out, 'transit': [{'hub': h, 'a': a, 'b': b, 'bytes': v} for (h, a, b), v in sorted(transit.items(), key=lambda x: -x[1]) if v],
+            'main': main, 'secs': max(1, int((p['_t1'] or time.time()) - p['_t0']))}
+
+
 def api_sites(q):
     return {'sites': sites_public()}
 
@@ -4024,7 +4119,7 @@ class Cache:
 
 
 CACHE = Cache()
-ROUTES = {'/api/sites': api_sites, '/api/sites/summary': api_sites_summary, '/api/sites/links': api_sites_links, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
+ROUTES = {'/api/sites': api_sites, '/api/sites/graph': api_sites_graph, '/api/sites/summary': api_sites_summary, '/api/sites/links': api_sites_links, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
           '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
           '/api/alerts': api_alerts, '/api/ifload': api_ifload, '/api/ingest': api_ingest, '/api/apps': api_apps,
           '/api/capacity': api_capacity, '/api/capacity/iface': api_capacity_iface, '/api/usage': api_usage, '/api/qos': api_qos, '/api/conversations': api_conversations}

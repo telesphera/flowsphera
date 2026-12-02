@@ -1071,3 +1071,45 @@ html.kiosk .updpill{display:none}
 .sitecard .sc-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2)}
 .legend .devlinks{display:inline-flex;align-items:center;gap:6px;opacity:.55;font-size:inherit}
 .legend .devlinks.on{opacity:1}
+/* (2.13.0) Sites: the map full width (full screen like the Overview panels), a box per site, the lines between them */
+.st-map{display:flex;flex-direction:column}
+.st-map .ph .right{gap:12px;flex-wrap:wrap}
+.st-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.st-mapbox{position:relative;height:calc(100vh - 312px);min-height:520px;border-radius:12px;overflow:hidden}
+section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
+#stMap,#stFx,#stBoxes{position:absolute;inset:0}
+#stFx,#stBoxes{pointer-events:none}
+.st-pov select{min-width:170px}
+.st-scale button{font-size:12px}
+.st-pin{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#3DDC97;border:1.5px solid rgba(6,13,34,.9);pointer-events:none}
+.st-pin.quiet{background:var(--crit)} .st-pin.pov{width:12px;height:12px;margin:-6px 0 0 -6px;background:var(--down)}
+.st-dev{all:unset;position:absolute;pointer-events:auto;cursor:pointer;display:grid;gap:1px;padding:7px 26px 7px 10px;border-radius:10px;background:rgba(14,26,58,.78);border:1px solid rgba(110,160,255,.28);white-space:nowrap}
+.st-dev:hover,.st-dev:focus-visible{border-color:rgba(110,165,255,.7)}
+.st-dev.on{border-color:rgba(139,92,255,.9);box-shadow:0 0 0 1px rgba(139,92,255,.6)}
+.st-dev.pov{border-color:var(--down);box-shadow:0 0 0 1px var(--down)}
+.st-dev.mini{padding:3px 20px 3px 8px;border-radius:8px}
+.st-dev.mini .st-dn{font-size:11.5px;font-weight:600}
+.st-dev.mini .st-sd{top:7px;right:7px;width:6px;height:6px}
+.st-dn{display:flex;align-items:center;gap:6px;font:700 12.5px var(--f-body);color:var(--ink)}
+.st-dn svg{color:var(--ink2)} .st-dev.pov .st-dn svg{color:var(--down)}
+.st-ds{font-size:11px;color:var(--ink2)}
+.st-dm{font:500 11px var(--f-mono);color:var(--ink)}
+.st-sd{position:absolute;right:9px;top:9px;width:7px;height:7px;border-radius:50%}
+.st-tg{margin-left:2px;font:800 9px var(--f-body);letter-spacing:.5px;text-transform:uppercase;color:var(--down);border:1px solid rgba(39,211,245,.45);border-radius:6px;padding:0 5px;line-height:14px}
+.st-tg.hub{color:#D9CCFF;border-color:rgba(139,92,255,.6)}
+.st-legend{position:absolute;right:12px;top:10px;padding:6px 10px;border-radius:10px;background:rgba(6,13,34,.78)}
+.st-strip{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:10px;padding:6px 8px 6px 6px;border-radius:12px;background:rgba(40,12,24,.88);border:1px solid rgba(255,92,122,.5);font-size:13px}
+.st-strip .sev{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--crit);color:#10131c;font:800 11px var(--f-mono)}
+.st-povcard{position:absolute;left:12px;bottom:12px;max-width:360px;display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:rgba(6,13,34,.84);border:1px solid rgba(110,160,255,.28);font-size:12.5px}
+.st-povcard > b{display:flex;align-items:center;gap:6px} .st-povcard .btn{justify-self:start;margin-top:2px}
+.st-hint{position:absolute;right:14px;bottom:10px;font-size:12px}
+.st-pairs .blist{gap:0} .st-pairs .brow{padding:5px 8px}
+.brow.on{background:rgba(47,123,255,.14);box-shadow:inset 0 0 0 1px rgba(110,165,255,.35)}
+.brow.far{opacity:.55}
+.st-pairs .brow .n{font-family:var(--f-body);font-weight:700}
+.st-pairs .brow .p{min-width:96px;white-space:nowrap}
+.st-det{grid-column:1/-1;display:grid;gap:5px;font-size:12px;color:var(--ink2);margin-top:2px}
+.st-sub{display:flex;align-items:center;gap:6px;margin:10px 8px 4px;font-size:12px}
+.st-cards{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.st-cards .sitecard{min-width:0}
+

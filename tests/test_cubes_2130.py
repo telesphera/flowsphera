@@ -138,3 +138,47 @@ class Acknowledge(unittest.TestCase):
             self.assertEqual(len(api.api_alerts(q)['alerts']), 3)                      # a report: every event, marked
         finally:
             api.detect.recent, api._alerts_now_cached, api._acks = old
+
+
+class SitesGraph(unittest.TestCase):
+    """(2.13.0) traffic between sites from the L3 topology: both ways per pair, a hub's transit, a WireGuard hairpin"""
+    def run_graph(self, links, rows_svc, rows_if, sites):
+        import api
+        topo = {'nodes': {d: {} for lk in links for d in (lk['a'], lk['b'])}, 'links': links}
+        old = (api.network_topology, api.sites_public, api.ch, api.scope, api.src)
+        api.network_topology = lambda q: (topo,)
+        api.sites_public = lambda: sites
+        api.scope = lambda q: ('1', {'_t0': 0, '_t1': 3600}, '1h', 60)
+        api.src = lambda p, cols, **k: 'x WHERE 1'
+        api.ch = lambda q, p=None, **k: rows_svc if 'service' in q else rows_if
+        try:
+            return api.api_sites_graph({'f': ['[]']})
+        finally:
+            api.network_topology, api.sites_public, api.ch, api.scope, api.src = old
+
+    def lk(self, a, ai, b, bi, ab, ba, ap=1, bp=1):
+        return {'a': a, 'b': b, 'a_if': ai, 'b_if': bi, 'a_out': ab, 'b_in': ab, 'b_out': ba, 'a_in': ba, 'a_peers': ap, 'b_peers': bp,
+                'a_name': f'if{ai}', 'b_name': f'if{bi}', 'a_addr': '', 'b_addr': '', 'state': 'observed'}
+
+    def site(self, n, devs, dflt=False):
+        return {'id': n, 'name': n, 'devices': devs, 'default': dflt}
+
+    def test_hub_transit_and_both_ways(self):
+        sites = [self.site('Default', [], True), self.site('HQ', ['1']), self.site('L', ['2']), self.site('W', ['3'])]
+        links = [self.lk('1', 5, '2', 1, 100, 40), self.lk('3', 1, '1', 6, 30, 70)]
+        r = self.run_graph(links, [{'exporter': '1', 'i': 5, 'service': 'SMB', 'b': 9}], [{'exporter': '1', 'a': 5, 'z': 6, 'b': 25}], sites)
+        p = {(x['a'], x['b']): x for x in r['pairs']}
+        self.assertEqual((p[('HQ', 'L')]['ab'], p[('HQ', 'L')]['ba']), (100, 40))
+        self.assertEqual((p[('HQ', 'W')]['ab'], p[('HQ', 'W')]['ba']), (70, 30))        # sorted names: HQ first, the link ran W → HQ
+        self.assertEqual(p[('HQ', 'L')]['services'], [['SMB', 9]])
+        self.assertEqual(r['transit'], [{'hub': 'HQ', 'a': 'L', 'b': 'W', 'bytes': 25}])
+
+    def test_wireguard_hairpin_and_multi_peer_ends(self):
+        # ZL's one wg interface (7) leads to ZN and HV: its counters hold both; the far ends count each way exactly
+        sites = [self.site('Default', [], True), self.site('ZL', ['1']), self.site('ZN', ['2']), self.site('HV', ['3'])]
+        links = [dict(self.lk('1', 7, '2', 7, 0, 0, 2, 2), a_out=500, b_in=50, b_out=20, a_in=300),
+                 dict(self.lk('1', 7, '3', 7, 0, 0, 2, 2), a_out=500, b_in=400, b_out=280, a_in=300)]
+        r = self.run_graph(links, [], [{'exporter': '1', 'a': 7, 'z': 7, 'b': 33}], sites)
+        p = {(x['a'], x['b']): x for x in r['pairs']}
+        self.assertEqual((p[('ZL', 'ZN')]['ab'], p[('ZL', 'ZN')]['ba']), (50, 20))        # both ends shared: the smaller
+        self.assertEqual(r['transit'], [{'hub': 'ZL', 'a': 'HV', 'b': 'ZN', 'bytes': 33}])
