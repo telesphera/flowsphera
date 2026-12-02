@@ -1026,6 +1026,9 @@ function sketchGraph(devs){
 const errBox = e => `<div class="err">${T('Failed to load: ')}${esc(e.message)}</div>`;
 // (1.18.0) «All conversations →» in a panel's header (Overview, Flows): the page with the same period and filters
 document.addEventListener('click', e => { if (e.target.closest('[data-to-conv]')) { state.view = 'conversations'; render(); } });
+// (2.13.0) the Overview's Sites panel: all sites → the Sites page; a site → the Overview of that site
+document.addEventListener('click', e => { if (e.target.closest('[data-to-sites]')) { state.view = 'sites'; render(); return; }
+  const b = e.target.closest('[data-ovsite]'); if (b) { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:b.dataset.ovsite, neg:false}); render(); } });
 function wireFilters(root){
   root.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); addFilter(b.dataset.f, b.dataset.v, e.shiftKey); }));
   root.querySelectorAll('[data-host]').forEach(tr => tr.addEventListener('click', () => openHost(tr.dataset.host)));
@@ -1126,7 +1129,9 @@ const OV_KINDS = () => ({
   asn:{ic:'nodes', t:T('Autonomous systems'), sub:T('who actually serves the traffic'), box:'asBox'},
   conv:{ic:'conv', t:T('Top conversations'), sub:isInternal() ? T('client → server') : T('inside → outside address'), box:'convBox', right:`<button class="lnk" data-to-conv>${T('All conversations →')}</button>`},
   recent:{ic:'list', t:T('Recent flows'), sub:T('new network activity'), box:'recentBox', right:`<button class="lnk" id="toFlows">${T('All')}</button>`},
-  trend:{ic:'chart', t:T('Traffic trend'), sub:rangeLabel(), box:'cTrend', chart:true}});
+  trend:{ic:'chart', t:T('Traffic trend'), sub:rangeLabel(), box:'cTrend', chart:true},
+  // (2.13.0) with sites you made: each site on air or silent, its traffic and events (a NOC wall)
+  ...((META.sites || []).some(x => x.id !== 'default') ? {sites:{ic:SITE_ICON, t:T('Sites'), sub:T('on air, traffic and events'), box:'siteBox', right:`<button class="lnk" data-to-sites>${T('All sites →')}</button>`}} : {})});
 const ovOk = a => Array.isArray(a) && a.length === OV_DEFAULT.length && new Set(a).size === a.length && a.every(k => k in OV_KINDS());
 function ovSlots(){ if (ovOk(state.ovPanels)) return state.ovPanels.slice();
   const p = ((ME && ME.prefs) || {}).overview_panels, a = p ? String(p).split(',') : null; return ovOk(a) ? a : OV_DEFAULT.slice(); }
@@ -1180,6 +1185,14 @@ function vOverview(){
   ccBox:() => section('ccBox', async () => ccList(await api('top', {dim:'country', limit:lim('ccBox', 5)}))),       // (2.11.0)
   asBox:() => section('asBox', async () => { const t = await api('top', {dim:'asn', limit:lim('asBox', 5)});
     return `<div class="tw"><table class="compact"><thead><tr><th>${T('Autonomous system')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th></tr></thead><tbody>${t.rows.map(r => `<tr><td><div class="two-line">${r.k !== '0' ? `<button class="link ipl" data-f="asn" data-v="${esc(r.k)}">${esc(r.as_org || 'AS' + r.k)}</button><span class="nat">AS${esc(r.k)}${asCountries(r) ? ' · ' + asCountries(r) : ''}</span>` : `<b>${T('local addresses')}</b>`}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`; }),
+  siteBox:() => section('siteBox', async () => {
+    const d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`);
+    const sites = d.sites.filter(x => !x.default || x.devices.length).sort((a, b) => (+!!(b.devices.length && !b.online) - +!!(a.devices.length && !a.online)) || (b.up + b.down - a.up - a.down));
+    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => !x.devices.length ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    return `<div class="blist ovsites">${sites.slice(0, lim('siteBox', 6)).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
+      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>
+      <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
+  }),
   cTrend:() => api('series').then(s => { const el = document.getElementById('cTrend'); if (el) trendChart(el, s); }).catch(e => fill('cTrend', errBox(e))),
   recentBox:() => section('recentBox', async () => { const t = await api('flows', {limit:lim('recentBox', 7)});
     return `<div class="tw"><table class="compact"><thead><tr><th>${T('Time')}</th><th>${isInternal() ? T('Client → server · service') : T('Inside → outside · service')}</th><th class="num">${T('Volume')}</th></tr></thead><tbody>${t.rows.map(f => `<tr><td class="mono">${hms(f.t)}</td><td><div class="two-line"><span class="ipl">${esc(f.name || f.int_ip)} <span class="${isBack(f) ? 'd' : 'u'}">${isBack(f) ? '←' : '→'}</span> ${esc(f.ext_ip)}</span><span class="nat">${esc(dv(f.service))}${f.l7 ? ' · ' + esc(f.l7) : ''}</span></div></td><td class="num mono">${fmtB(f.bytes)}</td></tr>`).join('') || `<tr><td colspan="4"><div class="empty">${T('No records')}</div></td></tr>`}</tbody></table></div>`; })

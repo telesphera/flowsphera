@@ -7,6 +7,8 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Added
+- **A Sites panel for the Overview.** With sites you made, any Overview panel can show the sites instead: silent ones
+  first, then each site's download, upload, devices on air and events; a click opens that site's Overview.
 - **Sites in events and records per second per site.** An event of a device in a site you made names the site (a
   click shows only that site's events); the Sites cards and table show each site's records per second.
 - **«Site went silent» event.** When every device of a site you made has sent no flows for 5 minutes (adjustable in
