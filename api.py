@@ -254,6 +254,12 @@ class Names:
         for ip, e in self.exporters.items():
             for pub in e.get('public_ips', []) + [ip]:
                 self.self_ips[pub] = f"{e.get('name', ip)} (self)"
+        # (2.13.0, forum #135 / GitHub #20) and every address of its interfaces (entered or read by SNMP): a router's
+        # second WAN (isp1 .85 active, the device exported from .53) showed as a bare public address in Usage / Top
+        for ip, e in self.exporters.items():
+            for addrs in (e.get('if_addrs') or {}).values():
+                for a in addrs:
+                    self.self_ips.setdefault(str(a).split('/')[0], f"{e.get('name', ip)} (self)")
 
     def _resolve(self, ip):
         try:

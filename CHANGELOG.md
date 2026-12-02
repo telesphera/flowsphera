@@ -10,6 +10,8 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 - **An autonomous system shows where its traffic went, with shares.** The AS row showed one country picked at random from
   its records (Microsoft as «Australia» for all of its traffic, Amazon as «Ireland» for 1 MB of 1 GB); now it shows the
   countries of its traffic by bytes, e.g. «US 69 % · CA 26 % · FR 2 % +85», full names on hover.
+- **A router with two WANs is named on both.** The address of a second WAN (or of any other interface of a device,
+  entered by hand or read by SNMP) showed as a bare IP in Usage and the top lists; now it carries the device's name.
 - **Events over midnight show both dates.** An event from 03:00 one day to 02:40 the next read «03:00 – 02:40», as if it
   ended before it began; now both ends carry their day.
 - **The search box offers `app:` for a word.** Typing «sip» offered `service:`, `l7:`, `city:` and `asn:` but not `app:`;
