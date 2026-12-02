@@ -722,12 +722,14 @@ def turn_cond(nets=0):
 
 def host_view(period, nets=0):
     """The records of the period with the hosts {hv} (a list) on the inside side. Between inside hosts int_ip is the client:
-    a session in which the host is the server (ext_ip) is turned round — int_ip / int_port = the host, ext_ip /
-    ext_port = its client — and its directions swapped, so for the host too 'internal' = sent, 'internal_back' =
-    received (the queries count dir IN ('up', 'internal') as sent). `turned` = 1 on those records."""
+    a session in which the host is the server (ext_ip) is turned round — int_ip = the host, ext_ip = its client — and
+    its directions swapped, so for the host too 'internal' = sent, 'internal_back' =
+    received (the queries count dir IN ('up', 'internal') as sent). `turned` = 1 on those records.
+    (2.13.0, Yegor 02.12) The PORTS are not turned: ext_port stays the session's service port (the server's) and int_port
+    the client's — so for a server Ports and port: show the ports it serves (445, 3389 …), not its clients' source ports
+    (thousands of ephemeral ones). Where a record is shown as a row (Flows), api_flows puts the host's own port on its side."""
     of, r = host_of(nets), turn_cond(nets)
     return (f"(SELECT * REPLACE (if({r}, ext_ip, int_ip) AS int_ip, if({r}, int_ip, ext_ip) AS ext_ip, "
-            f"if({r}, ext_port, int_port) AS int_port, if({r}, int_port, ext_port) AS ext_port, "
             f"CAST(if({r}, if(dir = 'internal', 'internal_back', 'internal'), toString(dir)) AS {DIR_HOST}) AS dir), toUInt8({r}) AS turned "
             f"FROM flows WHERE {period} AND ({of('int_ip')} OR {of('ext_ip')}))")     # IN: the index is used
 
@@ -1417,16 +1419,24 @@ def _path_hosts(p, where, live):
 METRIC = {'bytes': 'bytes', 'packets': 'packets', 'flows': 'flows'}
 
 
+# (2.13.0) the three biggest services of a group, exactly, from rows already summed per service (w = the weight)
+TOP3_SERVICES = "arraySlice(arrayMap(x -> x.2, arrayReverseSort(groupArray((w, service)))), 1, 3)"
+
+
 def api_paths(q):
     """Traffic through an exporter: (input interface -> output interface) pairs with volume, hosts and services.
     The device comes from the 'device' filter; live = the last `win` seconds of data, otherwise the range."""
     where, p, rng, step = scope(q)
     metric = METRIC.get(q1(q, 'metric', 'bytes'), 'bytes')
     where, live, win, wend = _live_window(q, where, p)
-    rows = ch(f"""SELECT in_if, out_if, sum({metric}) AS v, sum(bytes) AS b, sum(packets) AS pk, sum(flows) AS fl,
-            topKWeighted(3)(service, bytes) AS services,
-            sumIf(bytes, dir IN ('up', 'down')) AS internet, sumIf(bytes, dir IN ('internal', 'internal_back')) AS internal
-        FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if ORDER BY v DESC LIMIT 80""", p, fmt='JSON')
+    # (2.13.0) the three biggest services of each path exactly: summed per service first (topKWeighted is approximate —
+    # its third place changed with the order the rows came in; Yegor: numbers and lists are exact)
+    rows = ch(f"""SELECT in_if, out_if, sum(sv) AS v, sum(sb) AS b, sum(spk) AS pk, sum(sfl) AS fl, {TOP3_SERVICES} AS services,
+            sum(sinet) AS internet, sum(sint) AS internal
+        FROM (SELECT in_if, out_if, service, sum({metric}) AS sv, sum(bytes) AS sb, sum(bytes) AS w, sum(packets) AS spk, sum(flows) AS sfl,
+                sumIf(bytes, dir IN ('up', 'down')) AS sinet, sumIf(bytes, dir IN ('internal', 'internal_back')) AS sint
+            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if, service)
+        GROUP BY in_if, out_if ORDER BY v DESC LIMIT 80""", p, fmt='JSON')
     hosts = _path_hosts(p, where, live) if rows else {}
     for r in rows:
         for k in ('in_if', 'out_if', 'b', 'pk', 'fl', 'internet', 'internal'):
@@ -1444,9 +1454,11 @@ def api_devmap(q):
     metric = METRIC.get(q1(q, 'metric', 'bytes'), 'bytes')
     where, live, win, wend = _live_window(q, where, p)
     p['n'] = max(3, min(q1(q, 'top', '10', int), 20))
-    paths = ch(f"""SELECT in_if, out_if, sum({metric}) AS v, sumIf({metric}, dir = 'up') AS up, sumIf({metric}, dir = 'down') AS dn,
-            sumIf({metric}, dir NOT IN ('up', 'down')) AS other, sum(flows) AS fl, topKWeighted(3)(service, toUInt64({metric})) AS services
-        FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if ORDER BY v DESC LIMIT 20""", p, fmt='JSON')
+    paths = ch(f"""SELECT in_if, out_if, sum(sv) AS v, sum(sup) AS up, sum(sdn) AS dn, sum(soth) AS other, sum(sfl) AS fl, {TOP3_SERVICES} AS services
+        FROM (SELECT in_if, out_if, service, sum({metric}) AS sv, sum({metric}) AS w, sumIf({metric}, dir = 'up') AS sup,
+                sumIf({metric}, dir = 'down') AS sdn, sumIf({metric}, dir NOT IN ('up', 'down')) AS soth, sum(flows) AS sfl
+            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if, service)
+        GROUP BY in_if, out_if ORDER BY v DESC LIMIT 20""", p, fmt='JSON')
     hosts = _path_hosts(p, where, live) if paths else {}
     # an inside host enters the box through: in_if when it sends (up; between inside hosts 'internal' = int_ip sends,
     # 'internal_back' = ext_ip (peer_ip) sends), out_if when it receives (down; the other end of an inside record)
@@ -1649,7 +1661,9 @@ def api_path(q):
 def api_flows(q):
     where, p, rng, step = scope(q)
     p['lim'] = max(1, min(q1(q, 'limit', '50', int), 1000))
-    rows = ch(f"""SELECT toUnixTimestamp(ts) AS t, toFloat64(ts_start) AS t0, exporter, in_if, out_if, toString(dir) AS dir, int_ip, int_port, ext_ip, ext_port,
+    # (2.13.0) a chosen host's turned records keep the ports as recorded (host_view): as a row, its own port goes beside it
+    ports = "if(turned, ext_port, int_port) AS int_port, ext_ip, if(turned, int_port, ext_port) AS ext_port" if 'hv' in p else 'int_port, ext_ip, ext_port'
+    rows = ch(f"""SELECT toUnixTimestamp(ts) AS t, toFloat64(ts_start) AS t0, exporter, in_if, out_if, toString(dir) AS dir, int_ip, {ports},
             proto, nat_ip, nat_port, bytes, packets, l7, service, country, city, asn, as_org, sampling, dscp, dscp_out, app, user_name
         FROM {p['_flows']} WHERE {where} ORDER BY ts DESC LIMIT {{lim:UInt16}}""", p, fmt='JSON')
     ids, _ = app_names()

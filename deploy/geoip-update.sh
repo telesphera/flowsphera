@@ -10,7 +10,11 @@ mkdir -p "$DIR"
 # or older one is made again. It is only a convenience: failing it never fails the refresh.
 H=$(cd "$(dirname "$0")" && pwd)
 PY=${FT_PY:-$H/../../venv/bin/python}
+# (2.13.0, forum #142) FT_GEOIP_NO_PLACES=1: the installer downloads only; the index (one CPU, ~4 min on a fast one, far
+# longer on a small VM — a user waited 40 min for the installer) is built afterwards in the background by
+# flowsphera-geoip.service, which the installer starts without waiting
 places() {
+  [ -n "${FT_GEOIP_NO_PLACES:-}" ] && return 0
   [ -s "$DIR/dbip-city.mmdb" ] || return 0
   [ -s "$DIR/dbip-places.tsv" ] && [ ! "$DIR/dbip-places.tsv" -ot "$DIR/dbip-city.mmdb" ] && return 0
   nice -n 10 "$PY" "$H/geoip-places.py" "$DIR" || echo "geoip: could not build the place index" >&2

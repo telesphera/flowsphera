@@ -770,6 +770,9 @@ const hostCell = (ip, name) => `<span class="idot int"></span><b class="mono">${
 const dv = v => v === 'Local network' ? (state.traffic === 'internet' ? T('Private addresses via WAN') : T('Local network')) : v === 'Unknown' ? T('Unknown')
   : / other$/.test(String(v || '')) ? T('{name} other', {name: String(v).slice(0, -6)}) : v;
 const svcBadge = name => { const c = keyColor(name); return `<span class="app-b"><i style="background:${hexA(c, .85)};box-shadow:0 0 8px ${hexA(c, .6)}">${esc((dv(name) || '?')[0])}</i>${esc(dv(name))}</span>`; };
+// (2.13.0, forum #142) Ports → Typical service: when the outside addresses' owner has no service name, the port's own
+// name (465 → SMTPS, 993 → IMAPS) instead of «Unknown» — it read as if the port itself were not recognised
+const portSvc = r => (!r.service || r.service === 'Unknown') && r.l7 && !/ other$|\//.test(r.l7) ? r.l7 : r.service;
 const fill = (id, html) => { const el = document.getElementById(id); if (el) { const was = el.classList.contains('wshow'); el.innerHTML = html; if (was) wSettle(el); } return el; };
 // (1.8.7) the answer after a wait fills in as in the waiting mock-up: the rows settle one after another, the bars grow
 // to their value, a ring fills round (donut()); once — a later refresh of the same box just replaces it
@@ -2859,7 +2862,7 @@ function vPorts(){
     moreToggle('pMore', 'portsAll', all, t.rows.length > 10);
     setTimeout(() => document.querySelectorAll('#pTbl [data-pname]').forEach(b => b.onclick = e => { e.stopPropagation(); const [pr, po] = b.dataset.pname.split('/'); openPortName(pr, +po); }));
     return `<div class="tw"><table><thead><tr><th>${T('Port')}</th><th>${T('Protocol')}</th><th>${T('Typical service')}</th><th style="width:24%">${T('Volume')}</th><th class="num">%</th><th class="num">${T('Hosts')}</th><th class="num">${T('col::Outside addresses')}</th><th class="num">Flows</th></tr></thead><tbody>
-      ${rows.map(r => `<tr class="click" data-f="port" data-v="${esc(r.k)}"><td><b class="mono">${esc(r.k)}</b></td><td><span class="tag">${L4[r.proto_n] || r.proto_n} · ${esc(dv(r.l7))}</span>${isAdmin() && (+r.proto_n === 6 || +r.proto_n === 17) && +r.k > 0 ? ` <button class="btn tiny" data-pname="${+r.proto_n === 17 ? 'udp' : 'tcp'}/${esc(r.k)}" title="${T('Give this port a name of yours')}" aria-label="${T('Give this port a name of yours')}">✎</button>` : ''}</td><td>${svcBadge(r.service)}</td>
+      ${rows.map(r => `<tr class="click" data-f="port" data-v="${esc(r.k)}"><td><b class="mono">${esc(r.k)}</b></td><td><span class="tag">${L4[r.proto_n] || r.proto_n} · ${esc(dv(r.l7))}</span>${isAdmin() && (+r.proto_n === 6 || +r.proto_n === 17) && +r.k > 0 ? ` <button class="btn tiny" data-pname="${+r.proto_n === 17 ? 'udp' : 'tcp'}/${esc(r.k)}" title="${T('Give this port a name of yours')}" aria-label="${T('Give this port a name of yours')}">✎</button>` : ''}</td><td>${svcBadge(portSvc(r))}</td>
         <td><b class="mono">${fmtB(tot(r))}</b><div class="vbar"><i style="width:${(100 * tot(r) / max).toFixed(1)}%;background:linear-gradient(90deg,#1aa7d6,#27D3F5)"></i></div></td><td class="num mono">${pct(tot(r), t.total)}</td><td class="num mono">${r.hosts}</td><td class="num mono">${fmtN(r.peers)}</td><td class="num mono">${fmtN(r.fl)}</td></tr>`).join('') || `<tr><td colspan="8"><div class="empty">${T('No data')}</div></td></tr>`}</tbody></table></div>`; });
   section('pL7', async () => { const t = await api('top', {dim:'l7', limit:8});
     setTimeout(() => { const el = document.getElementById('cPL7'); if (el) donut(el, t.rows, k => PAL[t.rows.findIndex(r => r.k === k) % PAL.length], [String(t.rows.length), T('protocols')]); });

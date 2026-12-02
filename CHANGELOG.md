@@ -7,6 +7,23 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Fixed
+- **The installer checks the disk first.** With less than 4 GB free it stops at once with a clear message (how much is
+  free, how much is needed) instead of failing deep in the database step on a small cloud image.
+- **The installer no longer waits for the GeoIP place index.** It downloads the GeoIP databases and builds the index of
+  places (used to put devices on the map by city) in the background after FlowSphera has started — on a small virtual
+  machine that step kept the installer busy for a long time.
+- **Other Linux distributions.** On a system without apt or dnf the installer pointed to manual steps that did not exist;
+  now it names the few packages to install and `FT_PKG=none` does the rest (docs/install.md, «Other Linux
+  distributions»).
+- **Ports → Typical service** shows the port's own name (465 SMTPS, 993 IMAPS …) when the owner of the outside addresses
+  has no service name, instead of «Unknown».
+- **Requirements** in the documentation: disk to install, disk per day for your records per second, CPU and memory —
+  from our measurements.
+- **Ports of a server show what it serves.** With a host filter on inside traffic, the Ports page (and `port:`) of a host
+  that others connect to listed its clients' source ports — thousands of random numbers; it now lists the ports it
+  serves (22, 445, 3389 …) with their volume. The Flows table shows every port beside its own host, as before.
+- **The three biggest services of each path are exact** (Through device and Path analysis). They were picked by an
+  approximate count, so the third one could be another service of nearly the same volume.
 - **Countries under a port filter are exact.** Top countries (and the country of an AS) on the Ports and Services pages
   with a port filter could put the traffic of a network that spans several countries (a CDN) into one of them. The
   per-port totals now keep the country of every record; they are summed again once after the upgrade.
