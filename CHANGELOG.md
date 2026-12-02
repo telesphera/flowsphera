@@ -19,6 +19,8 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   has no service name, instead of «Unknown».
 - **Requirements** in the documentation: disk to install, disk per day for your records per second, CPU and memory —
   from our measurements.
+- **The three biggest services of each path are exact** (Through device and Path analysis). They were picked by an
+  approximate count, so the third one could be another service of nearly the same volume.
 - **Countries under a port filter are exact.** Top countries (and the country of an AS) on the Ports and Services pages
   with a port filter could put the traffic of a network that spans several countries (a CDN) into one of them. The
   per-port totals now keep the country of every record; they are summed again once after the upgrade.

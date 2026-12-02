@@ -1417,16 +1417,24 @@ def _path_hosts(p, where, live):
 METRIC = {'bytes': 'bytes', 'packets': 'packets', 'flows': 'flows'}
 
 
+# (2.13.0) the three biggest services of a group, exactly, from rows already summed per service (w = the weight)
+TOP3_SERVICES = "arraySlice(arrayMap(x -> x.2, arrayReverseSort(groupArray((w, service)))), 1, 3)"
+
+
 def api_paths(q):
     """Traffic through an exporter: (input interface -> output interface) pairs with volume, hosts and services.
     The device comes from the 'device' filter; live = the last `win` seconds of data, otherwise the range."""
     where, p, rng, step = scope(q)
     metric = METRIC.get(q1(q, 'metric', 'bytes'), 'bytes')
     where, live, win, wend = _live_window(q, where, p)
-    rows = ch(f"""SELECT in_if, out_if, sum({metric}) AS v, sum(bytes) AS b, sum(packets) AS pk, sum(flows) AS fl,
-            topKWeighted(3)(service, bytes) AS services,
-            sumIf(bytes, dir IN ('up', 'down')) AS internet, sumIf(bytes, dir IN ('internal', 'internal_back')) AS internal
-        FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if ORDER BY v DESC LIMIT 80""", p, fmt='JSON')
+    # (2.13.0) the three biggest services of each path exactly: summed per service first (topKWeighted is approximate —
+    # its third place changed with the order the rows came in; Yegor: numbers and lists are exact)
+    rows = ch(f"""SELECT in_if, out_if, sum(sv) AS v, sum(sb) AS b, sum(spk) AS pk, sum(sfl) AS fl, {TOP3_SERVICES} AS services,
+            sum(sinet) AS internet, sum(sint) AS internal
+        FROM (SELECT in_if, out_if, service, sum({metric}) AS sv, sum(bytes) AS sb, sum(bytes) AS w, sum(packets) AS spk, sum(flows) AS sfl,
+                sumIf(bytes, dir IN ('up', 'down')) AS sinet, sumIf(bytes, dir IN ('internal', 'internal_back')) AS sint
+            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if, service)
+        GROUP BY in_if, out_if ORDER BY v DESC LIMIT 80""", p, fmt='JSON')
     hosts = _path_hosts(p, where, live) if rows else {}
     for r in rows:
         for k in ('in_if', 'out_if', 'b', 'pk', 'fl', 'internet', 'internal'):
@@ -1444,9 +1452,11 @@ def api_devmap(q):
     metric = METRIC.get(q1(q, 'metric', 'bytes'), 'bytes')
     where, live, win, wend = _live_window(q, where, p)
     p['n'] = max(3, min(q1(q, 'top', '10', int), 20))
-    paths = ch(f"""SELECT in_if, out_if, sum({metric}) AS v, sumIf({metric}, dir = 'up') AS up, sumIf({metric}, dir = 'down') AS dn,
-            sumIf({metric}, dir NOT IN ('up', 'down')) AS other, sum(flows) AS fl, topKWeighted(3)(service, toUInt64({metric})) AS services
-        FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if ORDER BY v DESC LIMIT 20""", p, fmt='JSON')
+    paths = ch(f"""SELECT in_if, out_if, sum(sv) AS v, sum(sup) AS up, sum(sdn) AS dn, sum(soth) AS other, sum(sfl) AS fl, {TOP3_SERVICES} AS services
+        FROM (SELECT in_if, out_if, service, sum({metric}) AS sv, sum({metric}) AS w, sumIf({metric}, dir = 'up') AS sup,
+                sumIf({metric}, dir = 'down') AS sdn, sumIf({metric}, dir NOT IN ('up', 'down')) AS soth, sum(flows) AS sfl
+            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if, service)
+        GROUP BY in_if, out_if ORDER BY v DESC LIMIT 20""", p, fmt='JSON')
     hosts = _path_hosts(p, where, live) if paths else {}
     # an inside host enters the box through: in_if when it sends (up; between inside hosts 'internal' = int_ip sends,
     # 'internal_back' = ext_ip (peer_ip) sends), out_if when it receives (down; the other end of an inside record)
