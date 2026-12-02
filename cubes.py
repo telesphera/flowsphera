@@ -82,16 +82,16 @@ def ddl(db, cube, bucket):
             f"ENGINE = AggregatingMergeTree PARTITION BY {part} ORDER BY ({order}) TTL ts + toIntervalDay(keep_days)")
 
 
-def site_sql(site_map=None):
-    """the site of a record: its own `site` column (records written by v3), or — for records from before — worked out
-    from the device by `site_map` {exporter: site id} (a device in none is in «default»)"""
+def site_sql(site_map=None, own=True):
+    """the site of a record: its own `site` column (stamped by the collector since 2.13), else — records from before, or
+    own=False for a scratch copy without the column — the site its device is in now by `site_map` {exporter: site id}
+    (a device in none is in «default»)"""
     if site_map is None:
         return 'site'
-    if not site_map:
-        return "'default'"
     ks, vs = list(site_map), [site_map[k] for k in site_map]
     q = lambda xs: '[' + ', '.join("'" + x.replace("'", "") + "'" for x in xs) + ']'    # noqa: E731
-    return f"transform(toString(exporter), {q(ks)}, {q(vs)}, 'default')"
+    by_dev = f"transform(toString(exporter), {q(ks)}, {q(vs)}, 'default')" if ks else "'default'"
+    return f"if(site != '', site, {by_dev})" if own else by_dev
 
 
 def select(cube, bucket, src, where, finer=None, site_map=None):

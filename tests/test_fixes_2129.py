@@ -82,7 +82,7 @@ class RelabelWithoutProto(unittest.TestCase):
             rollups.ch = old
         seen = set()
         for q in calls:
-            m = re.match(r'(?:ALTER TABLE|INSERT INTO) (agg_\w+) ', q)
+            m = re.match(r'(?:ALTER TABLE|INSERT INTO) ((?:agg|c)_\w+) ', q)
             if not m or m[1] == 'agg_state':
                 continue
             seen.add(m[1])

@@ -18,6 +18,7 @@ NOW = 1791446400 + 3 * 3600 + 7 * 60       # 03:07 UTC: the 5-minute tables star
 
 
 class Source(unittest.TestCase):
+    """today's rollups alone (FT_CUBES=0): which narrow table answers — the hybrid with the cubes: class Hybrid"""
     def state(self, **ready):
         st = {'version': rollups.VERSION}
         for name, r in rollups.ROLLUPS.items():
@@ -28,10 +29,12 @@ class Source(unittest.TestCase):
 
     def setUp(self):
         rollups.time = type('Clock', (), {'time': staticmethod(lambda: NOW)})
+        self._cubes, rollups.CUBES = rollups.CUBES, ''
 
     def tearDown(self):
         rollups.time = time
         rollups._cache.update(st={}, t=0)
+        rollups.CUBES = self._cubes
 
     def test_each_table_from_its_own_cutover(self):
         self.state(agg_traffic=0, agg_ext=NOW // 3600 * 3600 + 3600)   # traffic complete; ext not until its cutover
@@ -213,7 +216,7 @@ class Fill(unittest.TestCase):
         finally:
             rollups.ch = old
         ins = [(m[1], int(m[2]), int(m[3])) for q in calls
-               if (m := re.match(r'INSERT INTO (agg_\w+) SELECT .* ts >= toDateTime\((\d+)\) AND ts < toDateTime\((\d+)\)', q))]
+               if (m := re.match(r'INSERT INTO ((?:agg|c)_\w+) SELECT .* ts >= toDateTime\((\d+)\) AND ts < toDateTime\((\d+)\)', q))]
         prog = [(m[1], int(m[2])) for q in calls if (m := re.match(r"INSERT INTO agg_state \(k, v\) VALUES \('ready_from:(\w+)', (\d+)\)", q))]
         return res, ins, prog
 
@@ -302,7 +305,7 @@ class Relink(unittest.TestCase):
         for name, r in rollups.ROLLUPS.items():
             cut = (NOW // r['bucket'] + 1) * r['bucket']
             self.assertIn(f'DROP VIEW IF EXISTS {name}_mv', calls)
-            since = (NOW - 7 * 3600) // r['bucket'] * r['bucket'] - rollups.LATE      # records late after the view stopped
+            since = (NOW - 7 * 3600 - rollups.LATE) // r['bucket'] * r['bucket']      # records late after the view stopped, whole buckets
             self.assertIn(f'ALTER TABLE {name} DELETE WHERE ts >= toDateTime({since})', calls)
             mv = next(q for q in calls if q.startswith(f'CREATE MATERIALIZED VIEW {name}_mv TO {name} AS'))
             self.assertIn(f'FROM flows WHERE ts >= toDateTime({cut})', mv)

@@ -224,6 +224,24 @@ def site_counted(site):
     return list(site.get('edge') or []) or list(site.get('devices') or [])
 
 
+_site_ids = [0.0, None, {}]      # checked at, sites.json mtime seen, {device address: site id}
+
+
+def site_id(ip):
+    """(2.13.0) The site id of a device for each record the collector writes: sites.json looked at no more than every
+    5 s (it runs for every record), a device in no named site → «default»."""
+    now = time.time()
+    if now - _site_ids[0] > 5:
+        _site_ids[0] = now
+        try:
+            mt = os.path.getmtime(SITES_FILE)
+        except OSError:
+            mt = None
+        if mt != _site_ids[1]:
+            _site_ids[1:] = [mt, {d: x['id'] for x in named_sites() for d in (x.get('devices') or []) if x.get('id')}]
+    return _site_ids[2].get(ip, DEFAULT_SITE)
+
+
 def site_of(ip):
     """The site a device belongs to (none made by hand: «Default»)."""
     return next((x for x in named_sites() if ip in (x.get('devices') or [])), None) or sites_all([ip])[0]

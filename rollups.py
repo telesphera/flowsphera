@@ -105,6 +105,18 @@ ROLLUPS = {
                       ('service', 'LowCardinality(String)', 'service'), ('country', 'LowCardinality(String)', 'country'),
                       ('city', 'LowCardinality(String)', 'city')], 'attrs': []},
 }
+# (2.13.0, storage v3) the cubes (cubes.py) are kept by the same machinery as the rollups: each tier (hour, day) is one more
+# table here — created with its view, its history filled by backfill() newest day first, late records, TTL by the license,
+# relinked after a rename. Not in PREFER: today's narrow rollups answer first, the cubes only where a query would read the
+# records (rollups.source, FT_CUBES). Every cube row carries its site: the record's own (the collector stamps it since 2.13)
+# or, for records from before, the one its device is in now.
+import cubes  # noqa: E402
+SITE_KEY = '{site}'
+CUBE_V = 1
+for _c, _r in cubes.CUBES.items():
+    for _b in _r['tiers']:
+        ROLLUPS[cubes.table(_c, _b)] = {'bucket': _b, 'v': CUBE_V, 'cube': True,
+                                        'keys': [('site', 'LowCardinality(String)', SITE_KEY)] + list(_r['keys']), 'attrs': list(_r['attrs'])}
 CUT = max(r['bucket'] for r in ROLLUPS.values())    # the longest bucket (a day is a multiple of every bucket)
 FILL_WORKERS = min(3, max(1, (os.cpu_count() or 1) // 3))     # (1.17.0) tables filled at a time (see _fill)
 LATE = 2 * 3600     # records may reach the collector this late (a multiple of every bucket): see _late()
@@ -126,15 +138,29 @@ def _ddl(name, r):
             f"PARTITION BY toYYYYMMDD(ts) ORDER BY ({order}) TTL ts + toIntervalDay(keep_days)")
 
 
+def _site_expr():
+    """a record's site: its own (stamped since 2.13), else the site its device is in now (records from before)"""
+    m = _site_map()
+    if not m:
+        return "if(site != '', site, 'default')"
+    q = lambda xs: '[' + ', '.join("'" + sql_str(x) + "'" for x in xs) + ']'     # noqa: E731  (sql_str escapes, no quotes)
+    return f"if(site != '', site, transform(toString(exporter), {q(list(m))}, {q(list(m.values()))}, 'default'))"
+
+
+def _kexpr(k):
+    return _site_expr() if k[2] == SITE_KEY else k[2]
+
+
 def _select(r, where):
-    keys = ', '.join(f'{k[2]} AS {k[0]}' for k in r['keys'])
+    keys = ', '.join(f'{_kexpr(k)} AS {k[0]}' for k in r['keys'])
     attrs = ''.join(f', any({a[0]}) AS {a[0]}' for a in r['attrs'])
     # (1.17.0) grouped by the bucket itself: ch() sends prefer_column_name_to_alias, so `GROUP BY ts` meant the record's
     # own second — a row per second and key instead of one per bucket (an hour of 8 M records: 7.9 M rows of
     # conversations), summed up only later by the merges, if at all; every number was right, the tables many times
     # bigger and slower to fill and to read
     bucket = f"toStartOfInterval(ts, toIntervalSecond({r['bucket']}))"
-    group = ', '.join([bucket, 'exporter', 'dir'] + [k[0] for k in r['keys']])
+    # the site by its expression: with prefer_column_name_to_alias `site` would be the record's own column ('' before 2.13)
+    group = ', '.join([bucket, 'exporter', 'dir'] + [_site_expr() if k[2] == SITE_KEY else k[0] for k in r['keys']])
     return (f"SELECT {bucket} AS ts, exporter, dir, {keys}{attrs}, max(keep_days) AS keep_days, "
             f"sum(bytes) AS bytes, sum(packets) AS packets, count() AS flows FROM flows WHERE {where} GROUP BY {group}")
 
@@ -299,10 +325,14 @@ def _late(log, stop, late):
     for cut in sorted({st[f'cutover:{name}'] for name in ROLLUPS if not st.get(f'late:{name}')}):
         if not _wait(cut + late, stop):
             return
-        part = f'ts >= toDateTime({cut - late}) AND ts < toDateTime({cut})'
         for name in ROLLUPS:
             if st[f'cutover:{name}'] != cut or st.get(f'late:{name}'):
                 continue
+            # (2.13.0) whole buckets of the table's own size: a day tier summed 2 hours again into its day — the rest of
+            # that day would have been lost (2 hours are whole buckets of every 5-minute and hourly table)
+            B = ROLLUPS[name]['bucket']
+            span = -(-late // B) * B
+            part = f'ts >= toDateTime({cut - span}) AND ts < toDateTime({cut})'
             n = int(ch(f'SELECT count() AS n FROM flows WHERE {part}', fmt='JSON')[0]['n'])
             have = int(ch(f'SELECT sum(flows) AS n FROM {name} WHERE {part}', fmt='JSON')[0]['n'])
             if n != have:
@@ -521,7 +551,8 @@ def ready_from(name=None):
         st = _cache['st']
     if st.get('version') != VERSION:
         return None
-    got = [st.get(f'ready_from:{n}') for n in ([name] if name else ROLLUPS)]
+    # no name: today's rollups (the cubes fill their own history longer and are asked by name)
+    got = [st.get(f'ready_from:{n}') for n in ([name] if name else [n for n in ROLLUPS if not ROLLUPS[n].get('cube')])]
     return None if None in got else max(got)
 
 
@@ -546,27 +577,21 @@ TURN = {'int_ip': 'ext_ip', 'ext_ip': 'int_ip', 'peer_ip': 'int_ip', 'out_ip': N
 # rollups' own tables stay for what reads them directly. Off by default — nothing changes for a real install.
 # FT_CUBES=1: the cubes answer every query; FT_CUBES=2 (hybrid, 02.12): today's narrow rollups first (small, fast for a
 # plain page), the cubes only where a query would read the records (a filter no rollup holds, QoS × country, Geo × port…)
-CUBES = os.environ.get('FT_CUBES', '')
+CUBES = os.environ.get('FT_CUBES', '2')         # (2.13.0) the hybrid by default; FT_CUBES=0 turns the cubes off
 CUBES = '' if CUBES in ('', '0') else CUBES
 _cubes_ready = [0.0, {}]
 
 
 def cubes_ready():
-    """{cube table: unix time from which it holds every record}, from agg_state ('cube:<table>', written when a tier is
-    built), asked once a minute: one small read instead of a min(ts) over every cube table (Lab #299: +2 s on a cold page).
-    A cube table without its state (built by an older prototype) gets it once."""
-    if time.time() - _cubes_ready[0] > 60:
-        try:
-            st = {r['k'][5:]: int(r['v']) for r in ch("SELECT k, argMax(v, t) AS v FROM agg_state WHERE k LIKE 'cube:%' GROUP BY k", fmt='JSON')}
-            names = [r['name'] for r in ch("SELECT name FROM system.tables WHERE database = currentDatabase() AND name LIKE 'c\\_%'", fmt='JSON')]
-            for n in names:
-                if n not in st:
-                    ch(f"INSERT INTO agg_state (k, v) SELECT 'cube:{n}', toUnixTimestamp(min(ts)) FROM {n}")
-                    st[n] = int(ch(f"SELECT toUnixTimestamp(min(ts)) AS t FROM {n}", fmt='JSON')[0]['t'])
-            _cubes_ready[:] = [time.time(), {n: st[n] for n in names}]
-        except CHError:
-            pass
-    return _cubes_ready[1]
+    """{cube table: unix time from which it holds every record} — the rollups' own state (ready_from), cubes not ready yet
+    left out (their period goes to today's rollups or the records)"""
+    out = {}
+    for name, r in ROLLUPS.items():
+        if r.get('cube'):
+            rf = ready_from(name)
+            if rf is not None:
+                out[name] = rf
+    return out
 
 
 def _site_map():

@@ -101,6 +101,9 @@ ALTER TABLE flows ADD COLUMN IF NOT EXISTS dscp_out UInt8 DEFAULT 255;
 -- (2.2.0, core 1.8.0) the application and the user the exporter named (Palo Alto App-ID / User-ID); '' = not sent
 ALTER TABLE flows ADD COLUMN IF NOT EXISTS app LowCardinality(String) DEFAULT '';
 ALTER TABLE flows ADD COLUMN IF NOT EXISTS user_name LowCardinality(String) DEFAULT '';
+-- (2.13.0) the site of the record's device when it was received (sites.json id; «default» = a device in no other site; '' =
+-- received before 2.13). A device moved to another site later leaves its history where it was; a rename changes no row.
+ALTER TABLE flows ADD COLUMN IF NOT EXISTS site LowCardinality(String) DEFAULT '';
 -- egress copies dropped because the same traffic was already reported on ingress
 ALTER TABLE exporter_stats ADD COLUMN IF NOT EXISTS dup_dropped UInt64 DEFAULT 0;
 -- packets the exporter sent again (identical except the sequence number), dropped by the receiver

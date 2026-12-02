@@ -1,0 +1,101 @@
+"""(2.13.0, storage v3) The cubes kept by the rollups' machinery: the hybrid router (narrow rollups first, a cube only
+where a query would read the records, only once it is complete), whole buckets for late records of a day tier, and the
+site grouped by its expression (records from before 2.13 carry none)."""
+import os
+import re
+import sys
+import tempfile
+import time
+import unittest
+
+TMP = tempfile.mkdtemp()
+os.makedirs(TMP + '/cfg', exist_ok=True), os.makedirs(TMP + '/state', exist_ok=True)
+open(TMP + '/cfg/exporters.json', 'w').write('{}')
+os.environ.update(FT_CONFIG_DIR=TMP + '/cfg', FT_STATE_DIR=TMP + '/state')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import common  # noqa: E402
+import rollups  # noqa: E402
+
+NOW = 1_800_000_000 + 1234
+DAY = 86400
+
+
+class Hybrid(unittest.TestCase):
+    def setUp(self):
+        self._cubes, rollups.CUBES = rollups.CUBES, '2'
+        rollups.time = type('Clock', (), {'time': staticmethod(lambda: NOW)})
+
+    def tearDown(self):
+        rollups.CUBES = self._cubes
+        rollups.time = time
+        rollups._cache.update(st={}, t=0)
+
+    def state(self, cubes_ready=True):
+        st = {'version': rollups.VERSION}
+        for name, r in rollups.ROLLUPS.items():
+            st[f'cutover:{name}'] = 0
+            st[f'ready_from:{name}'] = 0 if (cubes_ready or not r.get('cube')) else (NOW // r['bucket'] + 1) * r['bucket']
+        rollups._cache.update(st=st, t=float('inf'))
+
+    def test_cubes_are_rollups_too(self):
+        cubes = [n for n, r in rollups.ROLLUPS.items() if r.get('cube')]
+        self.assertEqual(len(cubes), 10)                       # 5 cubes × hour + day
+        self.assertTrue(all(n not in rollups.PREFER for n in cubes))
+        self.assertTrue(all(r['keys'][0][0] == 'site' for n, r in rollups.ROLLUPS.items() if r.get('cube')))
+
+    def test_narrow_rollup_first_cube_where_records_were_read(self):
+        self.state()
+        self.assertEqual(rollups.source(['service'], NOW - 7 * DAY, None, [])[1], 'agg_traffic')
+        # a filter no rollup holds (QoS × a conversation): the records before 2.13 — a cube now
+        self.assertEqual(rollups.source(['int_ip', 'ext_ip'], NOW - 7 * DAY, None, ['dscp'])[1], 'c_pair')
+        sql, _ = rollups.source(['int_ip', 'ext_ip'], NOW - 7 * DAY, None, ['dscp'])
+        self.assertIn('FROM c_pair_1d', sql)                    # whole days from the day tier
+        self.assertIn('FROM c_pair_1h', sql)                    # the edges from the hour tier
+
+    def test_a_cube_not_complete_is_not_read(self):
+        self.state(cubes_ready=False)
+        sql, name = rollups.source(['int_ip', 'ext_ip'], NOW - 7 * DAY, None, ['dscp'])
+        self.assertTrue(name is None or 'c_pair_1d' not in sql)
+
+    def test_off_switch(self):
+        self.state()
+        rollups.CUBES = ''
+        self.assertIsNone(rollups.source(['int_ip', 'ext_ip'], NOW - 7 * DAY, None, ['dscp'])[1])
+
+
+class SiteAndLate(unittest.TestCase):
+    def test_site_grouped_by_its_expression(self):
+        common.save_sites([{'id': 'hq', 'name': 'HQ', 'devices': ['10.0.0.1']}])
+        sql = rollups._select(rollups.ROLLUPS['c_traffic_1h'], 'ts >= 0')
+        expr = "if(site != '', site, transform(toString(exporter), ['10.0.0.1'], ['hq'], 'default'))"
+        self.assertIn(f'{expr} AS site', sql)
+        self.assertIn(f', {expr},', sql.split('GROUP BY', 1)[1] + ',')   # not «GROUP BY site»: '' before 2.13
+        self.assertNotIn('site', rollups._select(rollups.ROLLUPS['agg_traffic'], 'ts >= 0'))
+
+    def test_late_records_whole_day_for_a_day_tier(self):
+        cut = (NOW // DAY + 1) * DAY
+        st = {'version': rollups.VERSION}
+        for name in rollups.ROLLUPS:
+            st[f'cutover:{name}'] = cut
+        calls = []
+        def ch(q, *a, **k):
+            calls.append(q)
+            if q.startswith('SELECT k, argMax'):
+                return [{'k': k, 'v': v} for k, v in st.items()]
+            if 'count() AS n' in q or 'sum(flows) AS n' in q:
+                return [{'n': 1 if 'count()' in q else 0}]
+            return []
+        old_ch, old_wait = rollups.ch, rollups._wait
+        rollups.ch, rollups._wait = ch, lambda t, stop: True
+        try:
+            rollups._late(lambda *a: None, None, rollups.LATE)
+        finally:
+            rollups.ch, rollups._wait = old_ch, old_wait
+        dels = {m[1]: int(m[2]) for q in calls if (m := re.match(r'ALTER TABLE (\w+) DELETE WHERE ts >= toDateTime\((\d+)\)', q))}
+        self.assertEqual(dels['c_traffic_1d'], cut - DAY)               # the whole day, not its last 2 hours
+        self.assertEqual(dels['c_traffic_1h'], cut - rollups.LATE)
+        self.assertEqual(dels['agg_traffic'], cut - rollups.LATE)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -29,7 +29,7 @@ import detect  # noqa: E402
 import ifcounters  # noqa: E402
 import recovery  # noqa: E402
 import rollups  # noqa: E402
-from common import (BUILD, STATE_DIR, VERSION, CHError, Geo, apply_schema, ch, classify_l7, describe_listeners, edition,  # noqa: E402
+from common import (BUILD, STATE_DIR, VERSION, CHError, Geo, apply_schema, ch, classify_l7, describe_listeners, edition, site_id,  # noqa: E402
                     exporters_mtime, flows_keep_days, flows_shorten, is_group, is_private, keep_days, load_ignored, retention_choice, license_checkin, listen_label, listen_signature, address_moved, address_gone, bindable, bound_signature, load_exporters, open_listeners, server_is_src,
                     service_name, PORT_NAMES, default_l7, load_port_names, reload_port_names)
 
@@ -468,7 +468,7 @@ class Collector:
             'l7': l7, 'service': service_name(port_service, asn, as_org, ei[0]),
             'country': country, 'city': city, 'lat': lat, 'lon': lon, 'asn': asn, 'as_org': as_org,
             'app_tag': app_tag, 'obs': obs, 'keep_days': self.keep_days, 'dscp': dscp, 'dscp_out': dscp_out,
-            'app': app, 'user_name': user_name,
+            'app': app, 'user_name': user_name, 'site': site_id(e.ip),     # (2.13.0) the device's site when received
         })
 
     def handle_packet(self, data, addr, learn_only=False):
