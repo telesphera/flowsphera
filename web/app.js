@@ -1188,9 +1188,10 @@ function vOverview(){
   siteBox:() => section('siteBox', async () => {
     const d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`);
     const sites = d.sites.filter(x => !x.default || x.devices.length).sort((a, b) => (+!!(b.devices.length && !b.online) - +!!(a.devices.length && !a.online)) || (b.up + b.down - a.up - a.down));
-    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => !x.devices.length ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    const anyOn = sites.some(x => x.online > 0);        // nothing sends at all: the collector's matter (the banner), no site is «silent»
+    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
     return `<div class="blist ovsites">${sites.slice(0, lim('siteBox', 6)).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
-      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>
+      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>
       <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
   }),
   cTrend:() => api('series').then(s => { const el = document.getElementById('cTrend'); if (el) trendChart(el, s); }).catch(e => fill('cTrend', errBox(e))),
@@ -1739,8 +1740,11 @@ function vSites(){
   const touches = (p, n) => p.a === n || p.b === n;
   const openSite = name => { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:name, neg:false}); state.view = 'overview'; render(); };
   const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.country ? esc(ccName(x.country)) : '';
-  const quiet = x => x.devices.length && !x.online;
-  const since = x => x.last ? evTime(new Date(x.last * 1000).toISOString().slice(0, 19).replace('T', ' ')) : '—';
+  // (03.12, a real 2.13 VM) a site is silent while others send: when no device at all sends, that is the collector or the
+  // whole network (the banner at the top says so) — as the «Site went silent» event
+  let anyOn = true;
+  const quiet = x => anyOn && x.devices.length && !x.online;
+  const since = x => x.last ? evTime(new Date(x.last * 1000).toISOString().slice(0, 19).replace('T', ' ')) : T('over a day ago');
   // relative to the point of view: hops from it (Path analysis: hops from the internet); the nearer end sends «download»
   const hops = () => { const h = new Map(); if (!pov) return h; h.set(pov, 0); const q = [pov];
     while (q.length) { const c = q.shift(); for (const p of D.P) { const o = p.a === c ? p.b : p.b === c ? p.a : null; if (o && !h.has(o)) { h.set(o, h.get(c) + 1); q.push(o); } } } return h; };
@@ -1754,6 +1758,7 @@ function vSites(){
     if (seq !== renderSeq) return;
     // (2.13.0) an empty «Default» (every device is in a site of its own) is left out here; Settings → Devices shows it
     const sites = s.sites.filter(x => !x.default || x.devices.length || s.sites.length === 1);
+    anyOn = sites.some(x => x.online > 0);
     const S = sites.filter(x => x.lat != null).map(x => ({...x, ll:[x.lon, x.lat]}));
     by = Object.fromEntries(S.map(x => [x.name, x]));
     const P = g.pairs.filter(p => by[p.a] && by[p.b]).map(p => ({...p, silent:['gap', 'silent'].includes(p.state) || quiet(by[p.a]) || quiet(by[p.b])}));
@@ -1766,7 +1771,7 @@ function vSites(){
     const devs = D.sites.reduce((a, x) => a + x.devices.length, 0), q = D.sites.filter(quiet), carried = D.T.reduce((a, t) => a + t.bytes, 0);
     const kc = (ic, k, val, sub, warn) => `<section class="glass panel kcard s3" style="grid-template-columns:auto 1fr"><span class="ico">${icon(ICO[ic] || ic, 22)}</span><span class="k">${k}</span><span class="v"${warn ? ' style="color:#FFB84D"' : ''}>${val}</span><span class="nat" style="grid-column:2">${sub}</span></section>`;
     fill('stKpi', kc(SITE_ICON, T('Sites'), D.sites.length, Tn(devs, '{n} device in them', '{n} devices in them') + (D.P.length > 1 ? ' · ' + (D.main ? T('main: {s}', {s:esc(D.main)}) : T('a mesh: no main site')) : ''))
-      + kc('pulse', T('Sites on air'), `${D.sites.length - q.length} / ${D.sites.length}`, q.length ? T('{s}: no flows since {t}', {s:esc(q.map(x => x.name).join(', ')), t:since(q[0])}) : T('every site sends'), q.length)
+      + kc('pulse', T('Sites on air'), `${anyOn ? D.sites.length - q.length : 0} / ${D.sites.length}`, !anyOn ? T('no device sends: see the note at the top') : q.length ? T('{s}: no flows since {t}', {s:esc(q.map(x => x.name).join(', ')), t:since(q[0])}) : T('every site sends'), q.length || !anyOn)
       + kc(ST_LINK, T('Between sites'), fmtB(D.P.reduce((a, p) => a + p.ab + p.ba, 0)), `${Tn(D.P.length, '{n} site pair', '{n} site pairs')} · ${rangeLabel()}`)
       + kc(ST_HUB, T('Carried for other sites'), fmtB(carried), D.T.length ? `${esc([...new Set(D.T.map(t => t.hub))].join(', '))} · ${Tn(D.T.length, '{n} route through it', '{n} routes through them')}` : T('no site carries traffic for others')));
       }
@@ -1803,9 +1808,9 @@ function vSites(){
     el.querySelectorAll('[data-t]').forEach(r => r.onclick = () => { selT = +r.dataset.t === selT ? null : +r.dataset.t; sel = null; pairs(); boxes(); classic(); });
   }
   function attention(){
-    const q = D.sites.filter(quiet), part = D.sites.filter(x => !quiet(x) && x.online < x.devices.length), ev = D.sites.filter(x => x.events_crit || x.events_warn);
+    const q = D.sites.filter(quiet), part = D.sites.filter(x => anyOn && !quiet(x) && x.online < x.devices.length), ev = D.sites.filter(x => x.events_crit || x.events_warn);
     const row = (sev, title, text, when, acts = '') => `<div class="alert ${sev}"><span class="sev">${sev === 'info' ? 'i' : '!'}</span><div class="body"><b>${title}</b><p>${text}</p></div><div class="meta"><span>${when}</span><span class="acts">${acts}</span></div></div>`;
-    const items = q.map(x => row('crit', T('{s} went silent', {s:esc(x.name)}), T('No flows from its {n} devices since {t}.', {n:x.devices.length, t:since(x)}) + (D.P.some(p => touches(p, x.name) && ['gap', 'silent'].includes(p.state)) ? ' ' + T('The link to it is down too, not only the flow export.') : ''), since(x), `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`))
+    const items = q.map(x => row('crit', T('{s} went silent', {s:esc(x.name)}), Tn(x.devices.length, 'No flows from its device since {t}.', 'No flows from its {n} devices since {t}.', {t:since(x)}) + (D.P.some(p => touches(p, x.name) && ['gap', 'silent'].includes(p.state)) ? ' ' + T('The link to it is down too, not only the flow export.') : ''), since(x), `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`))
       .concat(part.map(x => row('warn', T('{s}: {n} of {all} devices silent', {s:esc(x.name), n:x.devices.length - x.online, all:x.devices.length}), T('Its other devices send; check the export of the silent ones in Settings → Devices.'), '', `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`)))
       .concat(ev.map(x => row(x.events_crit ? 'crit' : 'warn', `${esc(x.name)}: ${Tn(x.events, '{n} event', '{n} events')}`, T('Security events of its devices in the period.'), rangeLabel(), `<button class="btn" data-evsite="${esc(x.name)}">${T('Events')}</button>`)))
       .concat(D.s.overlap ? [row('warn', Tn(D.s.overlap.n, '{n} inside address is in more than one site', '{n} inside addresses are in more than one site') + (D.s.overlap.more ? '+' : ''),
@@ -1818,7 +1823,7 @@ function vSites(){
     el.querySelectorAll('[data-evsite]').forEach(b => b.onclick = () => { state.filters = state.filters.filter(f => f.k !== 'site'); putFilter({k:'site', v:b.dataset.evsite, neg:false}); state.view = 'threats'; render(); });
   }
   function cards(){
-    const dot = x => !x.devices.length ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    const dot = x => !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
     const card = x => `<button type="button" class="glass sitecard" data-open="${esc(x.name)}"><span class="sdot ${dot(x)}"></span>
       <span class="sc-name">${esc(x.name)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
       <span class="sc-v"><b class="d">↓ ${fmtB(x.down)}</b><b class="u">↑ ${fmtB(x.up)}</b></span>
@@ -1915,7 +1920,7 @@ function vSites(){
     const on = new Set(sel != null ? [D.P[sel].a, D.P[sel].b] : selT != null ? [D.T[selT].a, D.T[selT].b, D.T[selT].hub] : []);
     el.innerHTML = D.S.map(x => { const [cx, cy] = px(x.ll), c = compact(x), isPov = x.name === pov, q = quiet(x);
       return `<span class="st-pin${q ? ' quiet' : ''}${isPov ? ' pov' : ''}" style="left:${cx}px;top:${cy}px"></span><button type="button" class="st-dev ${c ? 'mini' : ''} ${on.has(x.name) ? 'on' : ''} ${isPov ? 'pov' : ''}" data-s="${esc(x.name)}" title="${T('Click: look from this site')}" style="left:${measure || x.bx == null ? cx + 10 : x.bx}px;top:${measure || x.by == null ? cy - 10 : x.by}px">
-        <span class="st-dn">${icon(isPov ? ST_EYE : SITE_ICON, 13)}${esc(x.name)}${x.name === D.main ? `<span class="st-tg">${T('main')}</span>` : ''}${D.T.some(t => t.hub === x.name) && !c ? `<span class="st-tg hub">${T('hub')}</span>` : ''}</span>${c ? '' : `<span class="st-ds">${place(x) || '&nbsp;'}</span><span class="st-dm">${q ? `<b style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</b>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>`}<i class="st-sd" style="background:${q ? RED : x.online < x.devices.length ? AMBER : '#3DDC97'}"></i></button>`; }).join('');
+        <span class="st-dn">${icon(isPov ? ST_EYE : SITE_ICON, 13)}${esc(x.name)}${x.name === D.main ? `<span class="st-tg">${T('main')}</span>` : ''}${D.T.some(t => t.hub === x.name) && !c ? `<span class="st-tg hub">${T('hub')}</span>` : ''}</span>${c ? '' : `<span class="st-ds">${place(x) || '&nbsp;'}</span><span class="st-dm">${q ? `<b style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</b>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>`}<i class="st-sd" style="background:${!anyOn ? C.ink3 : q ? RED : x.online < x.devices.length ? AMBER : '#3DDC97'}"></i></button>`; }).join('');
     el.querySelectorAll('.st-dev').forEach(b => b.onclick = () => setPov(b.dataset.s === pov ? null : b.dataset.s));
   }
   // Classic = the Overview map's lines (ECharts lines, one point each); the point runs at one of three speeds by Mbit/s
