@@ -1116,3 +1116,14 @@ section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 .evsite:hover,.evsite:focus-visible{color:var(--ink);border-color:rgba(110,165,255,.7)}
 .ovsites .brow .n{display:flex;align-items:center;gap:8px;font-weight:700}
 .ovsites .brow .p{font-size:12px;color:var(--ink2);white-space:nowrap}
+/* (2.13.0) the device / site picker with a search box (many devices) */
+.devpick{position:fixed;z-index:90;width:370px;max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:rgba(10,20,48,.97);border:1px solid rgba(110,160,255,.35);box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.devpick input{width:100%}
+.dplist{overflow:auto;display:grid;gap:2px}
+.dplist p{margin:8px 6px 2px;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+.dplist button{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;color:var(--ink);font-size:13px}
+.dplist button small{margin-left:auto;color:var(--ink3);font-size:11px}
+.dplist button.site{font-weight:700}
+.dplist button[aria-selected="true"],.dplist button:hover{background:rgba(47,123,255,.18)}
+.dplist button.cur{box-shadow:inset 0 0 0 1px rgba(110,165,255,.5)}
+

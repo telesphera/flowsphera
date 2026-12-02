@@ -7,6 +7,8 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Added
+- **Find a site or device at the top.** With more than 12 devices the device list opens with a search box (a site, or a
+  device by name, address or vendor; arrows and Enter work).
 - **A Sites panel for the Overview.** With sites you made, any Overview panel can show the sites instead: silent ones
   first, then each site's download, upload, devices on air and events; a click opens that site's Overview.
 - **Sites in events and records per second per site.** An event of a device in a site you made names the site (a

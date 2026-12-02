@@ -1407,6 +1407,8 @@
  "Show only the events of {s}": "Показати лише події {s}",
  "on air, traffic and events": "на зв'язку, трафік і події",
  "All sites →": "Усі сайти →",
+ "Find a site or device: name, address, vendor": "Знайти сайт або пристрій: назва, адреса, виробник",
+ "Nothing found": "Нічого не знайдено",
  "{t} recorded {p}% of what {f} sent towards it.": "{t} записав {p}% того, що {f} надіслав у його бік.",
  "Acknowledged by {u}, {t}": "Підтвердив {u}, {t}",
  "Mark it seen: it leaves the lists (Show acknowledged brings it back)": "Позначити як переглянуту: подія зникне зі списків («Показати підтверджені» поверне її)",

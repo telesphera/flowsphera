@@ -6126,6 +6126,37 @@ function softRender(){
 
 document.getElementById('devSel').onchange = e => { const v = e.target.value; state.filters = state.filters.filter(f => f.k !== 'device' && f.k !== 'site');
   if (v.startsWith('site:')) putFilter({k:'site', v:v.slice(5), neg:false}); else if (v) putFilter({k:'device', v, neg:false}); render(); };
+// (2.13.0) many devices (an MSP: sites of clients, dozens of devices): the list opens as a panel with a search box —
+// a site, a device by name, address or vendor; arrows, Enter, Esc. Up to PICK_MIN devices the plain list stays.
+const PICK_MIN = 12;
+function devPicker(){
+  const sel = document.getElementById('devSel'), lbl = document.getElementById('devLbl'), r = lbl.getBoundingClientRect();
+  document.querySelectorAll('.devpick').forEach(x => x.remove());
+  const items = [...sel.querySelectorAll('option')].filter(o => !o.disabled).map(o => ({v:o.value, t:o.textContent, g:o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : '', site:o.value.startsWith('site:')}));
+  const m = document.createElement('div'); m.className = 'devpick glass'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', T('Device'));
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - 380)) + 'px'; m.style.top = (r.bottom + 6) + 'px';
+  m.innerHTML = `<input type="search" placeholder="${T('Find a site or device: name, address, vendor')}" autocomplete="off" aria-label="${T('Find a site or device: name, address, vendor')}"><div class="dplist" role="listbox"></div>`;
+  document.body.appendChild(m);
+  const inp = m.querySelector('input'), list = m.querySelector('.dplist'); let shown = [], at = 0;
+  const draw = () => { const w = inp.value.trim().toLowerCase();
+    shown = items.filter(x => !w || `${x.t} ${x.v} ${x.g}`.toLowerCase().includes(w));
+    at = Math.min(at, Math.max(0, shown.length - 1)); let g = null;
+    list.innerHTML = shown.map((x, i) => { const head = x.g !== g && x.g ? `<p class="nat">${esc(x.g)}</p>` : ''; g = x.g;
+      return `${head}<button type="button" role="option" data-i="${i}" aria-selected="${i === at}" class="${x.site ? 'site' : ''}${x.v === sel.value ? ' cur' : ''}">${x.site ? icon(SITE_ICON, 13) : ''}<span>${esc(x.t)}</span>${x.v && !x.site ? `<small class="mono">${esc(x.v)}</small>` : ''}</button>`; }).join('')
+      || `<div class="empty">${T('Nothing found')}</div>`;
+    list.querySelectorAll('[data-i]').forEach(b => b.onclick = () => pick(+b.dataset.i)); };
+  const close = () => { m.remove(); document.removeEventListener('mousedown', out, true); };
+  const pick = i => { const x = shown[i]; close(); if (!x) return; sel.value = x.v; sel.dispatchEvent(new Event('change')); };
+  const out = e => { if (!m.contains(e.target) && !lbl.contains(e.target)) close(); };
+  inp.oninput = () => { at = 0; draw(); };
+  inp.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, Math.min(shown.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw();
+      const b = list.querySelector(`[data-i="${at}"]`); if (b) b.scrollIntoView({block:'nearest'}); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(at); } else if (e.key === 'Escape') { close(); sel.focus(); } };
+  document.addEventListener('mousedown', out, true);
+  draw(); inp.focus();
+}
+document.getElementById('devSel').addEventListener('mousedown', e => { if ((META.devices || []).length <= PICK_MIN) return; e.preventDefault(); devPicker(); });
+document.getElementById('devSel').addEventListener('keydown', e => { if ((META.devices || []).length <= PICK_MIN || !['Enter', ' ', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); devPicker(); });
 document.getElementById('rangeSel').onchange = e => { const v = e.target.value; if (v === 'pick') { e.target.value = state.range; openPeriod(); return; } if (v !== 'custom') { state.range = v; render(); } };
 const presetLabel = r => ({'15m':T('Last 15 minutes'), '1h':T('Last hour'), '6h':T('Last 6 hours'), '24h':T('Last 24 hours'), '7d':T('Last 7 days'), '30d':T('Last 30 days')})[r] || r;
 // the custom period dialog: from / to to the minute, within the 30 days of detailed data
