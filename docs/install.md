@@ -67,8 +67,41 @@ Other commands on the server:
 
 ## Requirements
 
-- Linux host reachable from the exporters (UDP 2055), Python 3.10+, Docker (for ClickHouse).
-- Disk: measured about 22 bytes per flow record after ClickHouse compression (~4.5×), i.e. roughly
-  25 MB per million records. A small office exporting ~5 records/s needs about 300 MB for the 30-day
-  raw retention. The pre-aggregated totals that make long periods fast (1.3.3) add about a fifth of that on a typical
-  network, up to two thirds where hosts talk to very many different outside addresses.
+- Linux with systemd on x86_64 or arm64 (ClickHouse needs ARMv8.2-A: Raspberry Pi 5 yes, Pi 4 no), reachable from your
+  devices (UDP 2055 by default), Python 3.10+, Docker for the database (the installer offers to install it).
+- **Disk to install: at least 4 GB free** (the installer checks and stops with a clear message otherwise). The database
+  image is about 0.8 GB, the Python environment 0.1 GB, the GeoIP databases 0.15 GB, plus the system packages and Docker.
+  A cloud image with a 2–3.5 GB root disk is too small — grow it first.
+- **Disk for the flow records** grows with the records per second your devices send. Measured with the records and the
+  summary tables that make long periods fast: about 35 bytes per record on a home network, about 58 on a busy
+  multi-device network (more outside addresses and interfaces):
+
+  | records/s | per day | 30 days |
+  |---|---|---|
+  | 10 | 30–50 MB | 1–1.5 GB |
+  | 100 | 0.3–0.5 GB | 9–15 GB |
+  | 1,000 | 3–5 GB | 90–150 GB |
+  | 5,000 | 15–25 GB | 450–750 GB |
+
+  Settings → General → Data retention keeps fewer days on a small disk; Settings → Server state shows what the
+  records use now.
+- **CPU and memory** (ClickHouse is given half of the memory): 2 vCPU / 4 GB runs a small network (tens to a few hundred
+  records/s) — the size of our install tests. 4 vCPU / 8 GB holds hundreds of millions of records with quick pages (a
+  user's report on the forum). Our speed tests run 5,000 records/s with 5 devices and 2,400 SNMP interfaces on
+  6 vCPU / 12 GB. More cores make long periods and busy pages faster.
+
+## Other Linux distributions
+
+The installer installs what it needs with **apt** (Debian, Ubuntu) or **dnf** (Fedora, RHEL, Rocky, Alma). On another
+systemd distribution (openSUSE, Arch, …) install these yourself, then run the installer with `FT_PKG=none` — it checks
+that they are there and does the rest (Docker's own script, the database, the services) as usual:
+
+- `curl`, `ca-certificates`, `openssl`, `tar`, `gzip`, `iproute2` (the `ss` command)
+- `python3` 3.10 or newer with the `venv` and `pip` modules
+- the net-snmp tools (`snmpget`, `snmpwalk`) — only for reading interface names and counters over SNMP
+- Docker Engine (or let the installer run Docker's official script when it asks)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/telesphera/flowsphera/main/install.sh | sudo FT_PKG=none bash
+```
+

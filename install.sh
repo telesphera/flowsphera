@@ -198,9 +198,14 @@ say ""
 
 if [ -r /etc/os-release ]; then . /etc/os-release; fi
 OS_ID=${ID:-unknown}; OS_LIKE=${ID_LIKE:-}
-if command -v apt-get >/dev/null 2>&1; then PKG=apt
+# (2.13.0, forum #142) FT_PKG=none: another distribution (openSUSE, Arch…) — the user installs the packages listed in
+# docs/install.md#other-linux-distributions, the installer checks they are there and does the rest (the old link
+# «#manual-install» pointed at a section that did not exist)
+OTHER_URL="https://github.com/$FT_REPO/blob/main/docs/install.md#other-linux-distributions"
+if [ "${FT_PKG:-}" = none ]; then PKG=none
+elif command -v apt-get >/dev/null 2>&1; then PKG=apt
 elif command -v dnf >/dev/null 2>&1; then PKG=dnf
-else die "$(t "Unsupported system ($OS_ID): need apt (Debian/Ubuntu) or dnf (Fedora/RHEL/Rocky/Alma). Manual steps: https://github.com/$FT_REPO#manual-install" "Непідтримувана система ($OS_ID): потрібен apt (Debian/Ubuntu) або dnf (Fedora/RHEL/Rocky/Alma). Ручне встановлення: https://github.com/$FT_REPO#manual-install")"; fi
+else die "$(t "This system ($OS_ID) has neither apt nor dnf. Install the packages listed at $OTHER_URL yourself, then run the installer again with FT_PKG=none." "У цій системі ($OS_ID) немає ні apt, ні dnf. Встановіть пакети зі списку $OTHER_URL самостійно, потім запустіть інсталятор ще раз із FT_PKG=none.")"; fi
 command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] || die "$(t 'systemd is required.' 'Потрібен systemd.')"
 ARCH=$(uname -m); case "$ARCH" in x86_64|aarch64|arm64) ;; *) die "$(t "Unsupported CPU architecture: $ARCH (ClickHouse needs x86_64 or arm64)" "Непідтримувана архітектура: $ARCH (ClickHouse потребує x86_64 або arm64)")" ;; esac
 ok "$(t 'System' 'Система'): ${PRETTY_NAME:-$OS_ID} ($ARCH)"
@@ -364,6 +369,14 @@ fi
 # ------------------------------------------------------------------ dependencies
 pkg_install() {   # installs only what is missing — never upgrades the user's existing packages
   local missing=()
+  if [ "$PKG" = none ]; then   # (2.13.0) FT_PKG=none: only check — the user installed them (docs/install.md)
+    for c in curl python3 openssl ss tar gzip; do command -v "$c" >/dev/null 2>&1 || missing+=("$c"); done
+    python3 -m venv --help >/dev/null 2>&1 || missing+=("python3 venv module")
+    python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip --version >/dev/null 2>&1 || missing+=("python3 pip")
+    [ ${#missing[@]} -eq 0 ] || { echo "missing: ${missing[*]} — see $OTHER_URL"; return 1; }
+    command -v snmpget >/dev/null 2>&1 || echo "snmpget not found: SNMP polling of devices will not work until net-snmp tools are installed"
+    echo "all required commands present"; return 0
+  fi
   if [ "$PKG" = apt ]; then
     for p in curl ca-certificates python3 python3-venv python3-pip openssl iproute2 tar gzip snmp; do
       dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
@@ -377,6 +390,17 @@ pkg_install() {   # installs only what is missing — never upgrades the user's 
     dnf install -yq "${missing[@]}"
   fi
 }
+# (2.13.0, forum #142) enough disk before anything is installed: the database image alone is ~0.8 GB, with the system
+# packages, the Python environment and the GeoIP databases a new install needs ~3 GB — a small cloud image (2–3.5 GB
+# root) used to fail deep in the database step with no clear reason. Checked where the database image and the data go.
+disk_free_gb() { local d=$1; while [ ! -d "$d" ]; do d=$(dirname "$d"); done; df -Pk "$d" 2>/dev/null | awk 'NR==2 {printf "%.1f", $4 / 1048576}'; }
+if [ -z "${FT_SKIP_DISK_CHECK:-}" ]; then
+  if [ "$MODE" = upgrade ] || [ "$MODE" = reconfigure ]; then need=2; else need=4; fi
+  for d in /var/lib/docker "$PREFIX"; do
+    f=$(disk_free_gb "$d")
+    [ -n "$f" ] && awk -v f="$f" -v n="$need" 'BEGIN {exit !(f < n)}' && die "$(t "Not enough disk space: $f GB free for $d — FlowSphera needs at least $need GB to install (the database image ~0.8 GB, packages, Python, GeoIP), plus room for the flow records (see «Requirements»: https://github.com/$FT_REPO/blob/main/docs/install.md#requirements). Grow the disk and run the installer again (FT_SKIP_DISK_CHECK=1 skips this check)." "Замало місця на диску: для $d вільно $f ГБ — FlowSphera для встановлення потрібно щонайменше $need ГБ (образ бази ~0,8 ГБ, пакети, Python, GeoIP), плюс місце для записів потоків (див. «Requirements»: https://github.com/$FT_REPO/blob/main/docs/install.md#requirements). Збільште диск і запустіть інсталятор ще раз (FT_SKIP_DISK_CHECK=1 пропускає цю перевірку).")"
+  done
+fi
 # (1.17.1) an installation interrupted earlier (a lost SSH session, a power cut) leaves packages unpacked but not
 # configured: apt then refuses to install anything until they are finished
 if [ "$PKG" = apt ] && [ -n "$(dpkg --audit 2>/dev/null)" ]; then
@@ -629,7 +653,7 @@ rm -rf "$PREFIX/pro"
 
 
 if [ ! -s "$PREFIX/geoip/dbip-city.mmdb" ] || [ "$MODE" = upgrade ]; then
-  if ! step "$(t 'GeoIP databases (DB-IP Lite)' 'Бази GeoIP (DB-IP Lite)')" env FT_GEOIP_DIR="$PREFIX/geoip" "$PREFIX/app/deploy/geoip-update.sh"; then
+  if ! step "$(t 'GeoIP databases (DB-IP Lite)' 'Бази GeoIP (DB-IP Lite)')" env FT_GEOIP_DIR="$PREFIX/geoip" FT_GEOIP_NO_PLACES=1 "$PREFIX/app/deploy/geoip-update.sh"; then
     warn "$(t 'GeoIP download failed — FlowSphera works without countries/cities; the daily timer will retry.' 'Не вдалося завантажити GeoIP — FlowSphera працює без країн/міст; щоденний таймер спробує знову.')"
   fi
 fi
@@ -860,6 +884,9 @@ fi
 start_all() {
   systemctl restart $UNITS
   systemctl start flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path
+  # (2.13.0, forum #142) the place index of the GeoIP city database is built in the background (see geoip-update.sh)
+  # (a new monthly edition from an upgrade too: the service rebuilds the index only when it is missing or older, else ends)
+  systemctl start --no-block flowsphera-geoip.service 2>/dev/null || true
   for _ in $(seq 1 30); do
     # (1.17.2) «running» = the collector holds its UDP port (before that the kernel drops what devices send)
     if systemctl is-active -q flowsphera-collector && udp_busy "$NF_PORT" && curl -fsk -o /dev/null "$PROTO://127.0.0.1:$WEB_PORT/"; then return 0; fi   # localhost is always served; not -S: «not yet» is no error for the log
