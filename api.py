@@ -1229,7 +1229,7 @@ def api_top(q):
         col = DIMS[dim]
         extra, cols = '', [col]
         if dim == 'asn':
-            extra, cols = ', any(as_org) AS as_org, any(country) AS country', [col, 'as_org', 'country']
+            extra, cols = ', any(as_org) AS as_org', [col, 'as_org']        # its countries: below, exact, for the rows shown
         elif dim == 'service':
             extra, cols = ', uniqExact(cityHash64(int_ip)) AS hosts, any(l7) AS l7', [col, 'int_ip', 'l7']
         elif dim == 'city':
@@ -1261,6 +1261,20 @@ def api_top(q):
                     hp.setdefault(str(x['k']), {}).update({out: int(x[out]) for _, out in part})
             for r in rows:
                 r.update(hosts=hp.get(r['k'], {}).get('hosts', 0), peers=hp.get(r['k'], {}).get('peers', 0))
+        if dim == 'asn' and rows:
+            # (2.13.0, forum #139-141) an AS's traffic by country with shares: any(country) showed one country picked at
+            # random for the whole AS (Microsoft AS8075 «Australia 48.8 GB», Amazon AS16509 «Ireland» for 1 MB of 1 GB)
+            p['asns'] = [str(r['k']) for r in rows]
+            by = {}
+            for x in ch(f"""SELECT toString(asn) AS a, country AS c, sum(bytes) AS b FROM {src(p, ['asn', 'country'])}
+                    AND toString(asn) IN {{asns:Array(String)}} GROUP BY a, c""", p, fmt='JSON'):
+                by.setdefault(x['a'], []).append((x['c'], int(x['b'])))
+            for r in rows:
+                cs = sorted(by.get(str(r['k']), []), key=lambda v: (-v[1], v[0]))
+                b = sum(v for _, v in cs) or 1
+                r['countries'] = [[c, round(v / b, 4)] for c, v in cs[:3]]
+                r['countries_more'] = max(0, len(cs) - 3)
+                r['country'] = cs[0][0] if cs else ''          # the one with most of its traffic
         if dim == 'ext_ip':     # 200k+ outside addresses a day: what each one is, only for those shown
             attrs(rows, ('k',), 'service, country, city, asn, as_org', where, p, cols=('ext_ip',))
         if dim == 'int_ip':

@@ -149,6 +149,15 @@ const dmy = t => new Date(t * 1000).toLocaleDateString(LOC, {day:'numeric', mont
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let regionNames; try { regionNames = new Intl.DisplayNames([LANG], {type:'region'}); } catch (e) { regionNames = null; }
 const ccName = cc => { if (!cc) return '—'; try { return regionNames ? regionNames.of(cc) : cc; } catch (e) { return cc; } };
+// (2.13.0, forum #139-141) an AS's traffic by country: «NL 99 % · IE 1 % +2», the full names in the tooltip
+const asShare = v => v < 0.01 ? '<1 %' : `${Math.round(v * 100)} %`;
+function asCountries(r){
+  const cs = (r.countries || []).filter(([c]) => c);
+  if (!cs.length) return r.country ? esc(r.country) : '';
+  const more = (r.countries_more || 0) + (r.countries || []).length - cs.length;
+  const tip = cs.map(([c, v]) => `${ccName(c)} ${asShare(v)}`).join(', ') + (more ? ` +${more}` : '');
+  return `<span title="${esc(tip)}">${cs.map(([c, v]) => `${esc(c)} ${esc(asShare(v))}`).join(' · ')}${more ? ` +${more}` : ''}</span>`;
+}
 const PAL = ['#2F7BFF','#FF4FA0','#FF9F43','#27D3F5','#8B5CFF','#2EE59D','#FFD166','#6E7FA6'];
 const C = {down:'#27D3F5', up:'#FF9F43', int:'#8B5CFF', ext:'#2EE59D', other:'#6E7FA6', ink:'#EAF0FF', ink2:'#A9B7D9', ink3:'#6E7FA6', hair:'rgba(120,160,255,.12)'};
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
@@ -1170,7 +1179,7 @@ function vOverview(){
   convBox:() => section('convBox', async () => { const t = await api('top', {dim:'conv', limit:lim('convBox', 5)}); return convRows(t.rows, t.total); }),
   ccBox:() => section('ccBox', async () => ccList(await api('top', {dim:'country', limit:lim('ccBox', 5)}))),       // (2.11.0)
   asBox:() => section('asBox', async () => { const t = await api('top', {dim:'asn', limit:lim('asBox', 5)});
-    return `<div class="tw"><table class="compact"><thead><tr><th>${T('Autonomous system')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th></tr></thead><tbody>${t.rows.map(r => `<tr><td><div class="two-line">${r.k !== '0' ? `<button class="link ipl" data-f="asn" data-v="${esc(r.k)}">${esc(r.as_org || 'AS' + r.k)}</button><span class="nat">AS${esc(r.k)}${r.country ? ' · ' + esc(ccName(r.country)) : ''}</span>` : `<b>${T('local addresses')}</b>`}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`; }),
+    return `<div class="tw"><table class="compact"><thead><tr><th>${T('Autonomous system')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th></tr></thead><tbody>${t.rows.map(r => `<tr><td><div class="two-line">${r.k !== '0' ? `<button class="link ipl" data-f="asn" data-v="${esc(r.k)}">${esc(r.as_org || 'AS' + r.k)}</button><span class="nat">AS${esc(r.k)}${asCountries(r) ? ' · ' + asCountries(r) : ''}</span>` : `<b>${T('local addresses')}</b>`}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`; }),
   cTrend:() => api('series').then(s => { const el = document.getElementById('cTrend'); if (el) trendChart(el, s); }).catch(e => fill('cTrend', errBox(e))),
   recentBox:() => section('recentBox', async () => { const t = await api('flows', {limit:lim('recentBox', 7)});
     return `<div class="tw"><table class="compact"><thead><tr><th>${T('Time')}</th><th>${isInternal() ? T('Client → server · service') : T('Inside → outside · service')}</th><th class="num">${T('Volume')}</th></tr></thead><tbody>${t.rows.map(f => `<tr><td class="mono">${hms(f.t)}</td><td><div class="two-line"><span class="ipl">${esc(f.name || f.int_ip)} <span class="${isBack(f) ? 'd' : 'u'}">${isBack(f) ? '←' : '→'}</span> ${esc(f.ext_ip)}</span><span class="nat">${esc(dv(f.service))}${f.l7 ? ' · ' + esc(f.l7) : ''}</span></div></td><td class="num mono">${fmtB(f.bytes)}</td></tr>`).join('') || `<tr><td colspan="4"><div class="empty">${T('No records')}</div></td></tr>`}</tbody></table></div>`; })
@@ -2966,7 +2975,7 @@ function vGeo(){
     section('ccBox', async () => ccList(await api('top', {dim:'country', limit:20})));
     section('asBox', async () => { const t = await api('top', {dim:'asn', limit:25});
       return `<div class="tw"><table><thead><tr><th>ASN</th><th>${T('Country')}</th><th class="num">↓</th><th class="num">↑</th><th class="num">${T('Total')}</th><th class="num">%</th></tr></thead><tbody>
-        ${t.rows.map(r => `<tr><td>${r.k !== '0' ? `<button class="link" data-f="asn" data-v="${esc(r.k)}">AS${esc(r.k)} ${esc(r.as_org)}</button>` : T('local addresses')}</td><td><span class="tag mono">${esc(r.country || '—')}</span></td><td class="num d mono">${fmtB(r.dn)}</td><td class="num u mono">${fmtB(r.up)}</td><td class="num mono"><b>${fmtB(tot(r))}</b></td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`; });
+        ${t.rows.map(r => `<tr><td>${r.k !== '0' ? `<button class="link" data-f="asn" data-v="${esc(r.k)}">AS${esc(r.k)} ${esc(r.as_org)}</button>` : T('local addresses')}</td><td><span class="tag mono">${asCountries(r) || '—'}</span></td><td class="num d mono">${fmtB(r.dn)}</td><td class="num u mono">${fmtB(r.up)}</td><td class="num mono"><b>${fmtB(tot(r))}</b></td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`; });
   };
   geoParts();
   pageEvery(() => { api('geo').then(g => { if (geoUpd) geoUpd(g); }).catch(() => {}); geoParts(); });
