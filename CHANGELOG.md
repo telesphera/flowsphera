@@ -7,6 +7,9 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ## Unreleased (2.13.0)
 
 ### Added
+- **Sites warn about overlapping addresses.** When the same inside address is seen in two or more sites (client
+  sites that reuse 192.168.1.0/24), the Sites page says how many and gives examples: with all sites chosen such an
+  address adds up as one host, so choose a site to see each apart.
 - **Find a site or device at the top.** With more than 12 devices the device list opens with a search box (a site, or a
   device by name, address or vendor; arrows and Enter work).
 - **A Sites panel for the Overview.** With sites you made, any Overview panel can show the sites instead: silent ones

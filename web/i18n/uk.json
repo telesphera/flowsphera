@@ -1409,6 +1409,8 @@
  "All sites →": "Усі сайти →",
  "Find a site or device: name, address, vendor": "Знайти сайт або пристрій: назва, адреса, виробник",
  "Nothing found": "Нічого не знайдено",
+ "{n} inside addresses are in more than one site": {"one": "{n} внутрішня адреса є в кількох сайтах", "few": "{n} внутрішні адреси є в кількох сайтах", "many": "{n} внутрішніх адрес є в кількох сайтах", "other": "{n} внутрішньої адреси є в кількох сайтах"},
+ "Sites that reuse the same private networks: with all sites chosen, such an address is counted as one host. Choose a site at the top to see each apart.": "Сайти повторно використовують ті самі приватні мережі: коли вибрано всі сайти, така адреса рахується як один хост. Виберіть сайт угорі, щоб бачити кожен окремо.",
  "{t} recorded {p}% of what {f} sent towards it.": "{t} записав {p}% того, що {f} надіслав у його бік.",
  "Acknowledged by {u}, {t}": "Підтвердив {u}, {t}",
  "Mark it seen: it leaves the lists (Show acknowledged brings it back)": "Позначити як переглянуту: подія зникне зі списків («Показати підтверджені» поверне її)",

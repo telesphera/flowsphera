@@ -3258,8 +3258,21 @@ def api_sites_summary(q):
     inside = {d for x in out for d in x['devices']}       # (2.13.0) «Default» holds the rest: nothing is left over
     known = meta_devices()
     rest = [d['ip'] for d in known if d['ip'] not in inside]
+    # (2.13.0) inside addresses seen in two or more sites (client sites reuse 192.168.1.0/24): with every site chosen
+    # their traffic adds up as one host — the page says so (from the cubes, which hold the site; the records otherwise)
+    overlap = None
+    if sum(1 for x in out if not x['default']) >= 2:
+        try:
+            name_of = {x['id']: x['name'] for x in out}
+            rows = ch(f"""SELECT int_ip, groupUniqArray(site) AS s FROM {src(p, ['int_ip', 'site'])} AND site != ''
+                    GROUP BY int_ip HAVING length(s) > 1 ORDER BY length(s) DESC, int_ip LIMIT 1000""", p, fmt='JSON', timeout=20)
+            if rows:
+                overlap = {'n': len(rows), 'more': len(rows) >= 1000,
+                           'examples': [[r['int_ip'], sorted(name_of.get(x, x) for x in r['s'])] for r in rows[:3]]}
+        except CHError:
+            overlap = None
     return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step,
-            'names': {d['ip']: d.get('name') or d['ip'] for d in known}}
+            'names': {d['ip']: d.get('name') or d['ip'] for d in known}, 'overlap': overlap}
 
 
 SAME_POINT = 0.02        # (2.13.0) degrees (~2 km): places closer than this are one point on the map
