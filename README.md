@@ -82,6 +82,36 @@ draws the real levels: border, core, edge, customer.
 
 <p align="center"><img src="docs/media/en/interface-neighbours.webp" alt="Settings → Devices → Interfaces: the Neighbour column shows the router and port at the other end, found over LLDP" width="100%"></p>
 
+### Sites — every location on one map (2.13.0)
+
+Group your devices into **sites** — the head office, branches, a data centre — and the Sites page becomes the NOC view
+of all of them. Each site is on the map where it is, with a green or red dot. The lines between sites are the links
+Path analysis finds: a tunnel's subnet, LLDP, a link you set by hand. They are never guessed from addresses, so
+branches that reuse the same private networks stay apart. Each line shows the traffic both ways in Mbit/s. The site in
+the middle of most of it is marked **main**. A site that carries traffic between two others is marked **hub**, with how
+much it carries.
+
+<p align="center"><img src="docs/media/en/sites-map.webp" alt="Sites page: six sites on the map — Kyiv HQ as the main site and hub, tunnels to Lviv, Odesa, Kharkiv, Warsaw and Berlin, Warsaw ↔ Berlin direct, Kharkiv silent with a red banner" width="100%"></p>
+
+When every device of a site stops sending flows, the site turns red. After 5 minutes of silence (you can change this
+in Settings → Events) the critical **Site went silent** event starts and goes to every alert channel, like any other
+event. Below the map: every pair of sites with its traffic, the routes
+carried through a hub, what needs attention, a card per site and a table of all of them.
+
+<p align="center"><img src="docs/media/en/sites-pairs.webp" alt="Between sites: each pair with GB and Mbit/s, Berlin DC ⇄ Lviv branch via Kyiv HQ; Needs attention: Kharkiv branch went silent; a card per site with download, upload, top service and records per second" width="100%"></p>
+
+**Seen from** a site turns the map into that site's view: what it downloads from each other site and what it uploads.
+Classic, Lines and Two lanes are three looks at the same map, and each user keeps their own default. The map opens full
+screen and has a link for a wall screen.
+
+<p align="center"><img src="docs/media/en/sites-seen-from.webp" alt="The map seen from Lviv branch: download to it and upload from it on each line" width="100%"></p>
+
+The **Sites panel** can take the place of any Overview panel: silent sites first, then each site's traffic, devices on
+air and events. Events of a device in a site carry the site's name, and every page can be narrowed to one site with
+the device picker or `site:` in the search.
+
+<p align="center"><img src="docs/media/en/overview-sites.webp" alt="Overview with the Sites panel: Kharkiv branch silent at the top, then each site's download and upload and devices on air" width="100%"></p>
+
 ### Overview — the whole network at a glance
 
 Totals with trends, the live connection map or a 3D globe, top services, hosts and conversations. Every panel opens
@@ -280,6 +310,12 @@ and when. Click a host to see only its events.
 Click an event and it opens (2.10.0): the whole text, the device, both ends, the outside end's country and network,
 when it was seen — and **Show the flows**, the Flows page with the event's filter and time. The bell clears once you
 have looked at the Events page and lights again only for new important events or a problem going on now.
+
+**Acknowledge** (2.13.0): each event has an Acknowledge button, and the list has **Acknowledge all**. An acknowledged
+event leaves the lists and the menu's count of new events. **Show acknowledged** brings them back with who acknowledged
+each one and when, and Undo takes it back. The charts and the reports still count every event.
+
+<p align="center"><img src="docs/media/en/events-site-silent.webp" alt="All events: Site went silent: Kharkiv branch (critical) with Acknowledge and Filter, Acknowledge all at the top" width="100%"></p>
 
 **Your own rules** (2.10.0): an event when what you filter goes above a threshold — *ip:10.0.0.5 dir:up* sends more
 than 500 MB within an hour, *service:RDP -country:UA* makes more than 20 flows in 30 minutes, any inside host calls more
