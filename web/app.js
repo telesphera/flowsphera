@@ -2950,51 +2950,98 @@ function createTopoMap(host, opts){
   }
 
   // ---- Stars: the Point of View in the middle, neighbours on rings by hops, the internet above
+  // (2.13.0, Yegor 03.12, after complaints incl. our QA) Stars rethought so that nothing crosses BY CONSTRUCTION: the internet
+  // is a halo round the whole constellation, each device's own internet links go straight OUT from it to the halo (on
+  // the line of its spoke: they cross nothing; the Point of View's go up through a gap kept for them); the neighbours
+  // are ordered round the ring so that linked ones stand side by side (every order tried for up to 8, else swaps), a
+  // link between two neighbours is an arc bowing INTO the ring; a farther device sits in the wedge of the one it is
+  // reached through. Names and interface labels go only where no line runs (an interface with no free place stays in
+  // the tooltip and the Links table)
   function drawStars(){
     if (!H || !data) return; vmax = Math.max(1e-9, ...data.links.map(l => v(vol2(l))));
     if (!devices().length) { sizeTo(host.clientWidth, BASE); return noDevices(); }
     const L0 = layout(), hop = new Map([[data.pov, 0]]), q = [data.pov];
     while (q.length) { const c = q.shift(); for (const l of data.links) { if (l.b === 'internet') continue; const o = l.a === c ? l.b : l.b === c ? l.a : null; if (o && !hop.has(o)) { hop.set(o, hop.get(c) + 1); q.push(o); } } }
-    const maxHop = Math.max(1, ...[...hop.values()]), ringN = new Map(); devices().forEach(n => { if (!hop.has(n.ip)) hop.set(n.ip, maxHop); });
-    // (1.9.3) the rings fill the room they get (the whole screen in wall mode); the neighbours spread evenly round the
-    // Point of View — all but the top, where the internet is — and a farther device sits near the one it is reached by
-    const w0 = host.clientWidth, hh = Math.max(BASE, 560 + 60 * (maxHop - 1)), RIGHT0 = -55, ARC = 290;
-    const R0 = Math.max(150, Math.min((w0 / 2 - 125) / 1.15, (hh - 200) / 2 / .82));
-    sizeTo(w0, hh); const Ry = R0 * .82, cx = W / 2, cy = Math.min(H - Ry - 60, 150 + Ry), R = h => maxHop < 2 ? R0 : R0 * (.6 + .4 * (h - 1) / (maxHop - 1));
-    const P = new Map([['internet', {x:cx, y:Math.max(42, cy - Ry - 95), r:26}]]), ang = new Map();
-    const at = (n, h, deg) => { ang.set(n.ip, deg); const a = deg * Math.PI / 180; P.set(n.ip, {x:cx + Math.cos(a) * R(h) * 1.15, y:cy + Math.sin(a) * R(h) * .82, r:22}); };
+    const maxHop = Math.max(1, ...[...hop.values()]); devices().forEach(n => { if (!hop.has(n.ip)) hop.set(n.ip, maxHop); });
+    const w0 = host.clientWidth, hh = Math.max(BASE, 720 + 120 * (maxHop - 1)); sizeTo(w0, hh);
+    // room between the outer ring and the halo for a device's name and its internet link
+    const HALO = 96, cx = W / 2, cy = H / 2 + 14, RX = Math.max(170, Math.min(W / 2 - 120 - HALO, (H / 2 - 50 - HALO) * 1.9)), RY = Math.max(130, H / 2 - 50 - HALO);
+    const K = h => maxHop < 2 ? 1 : .52 + .48 * (h - 1) / (maxHop - 1), HX = RX + HALO, HY = RY + HALO * .85;
+    const xy = (deg, kx, ky = kx) => { const a = deg * Math.PI / 180; return [cx + Math.cos(a) * RX * kx, cy + Math.sin(a) * RY * ky]; };
+    const halo = deg => { const a = deg * Math.PI / 180; return [cx + Math.cos(a) * HX, cy + Math.sin(a) * HY]; };
+    // the first ring: an order in which linked neighbours stand side by side
     const side = n => ((L0.pos.get(n.ip) || {}).c || 0), yOf = n => ((L0.pos.get(n.ip) || {}).y || 0);
-    for (let h = 1; h <= maxHop; h++) {
-      const ring = devices().filter(n => n.ip !== data.pov && hop.get(n.ip) === h);
-      if (h === 1) {        // right side top to bottom, then left side bottom to top: neighbours keep the classic sides
-        ring.sort((a, b) => (side(b) > 0) - (side(a) > 0) || (side(a) > 0 ? yOf(a) - yOf(b) : yOf(b) - yOf(a)));
-        ring.forEach((n, i) => at(n, h, RIGHT0 + ARC * (i + .5) / ring.length));
-      } else {              // near the device it is reached through, fanned out a little
-        const by = new Map(); ring.forEach(n => { const par = data.links.map(l => l.a === n.ip ? l.b : l.b === n.ip ? l.a : null).find(o => o && hop.get(o) === h - 1);
-          const k = ang.has(par) ? par : '_'; if (!by.has(k)) by.set(k, []); by.get(k).push(n); });
-        let free = 0; for (const [par, list] of by) list.forEach((n, i) => at(n, h, par !== '_' ? ang.get(par) + (i - (list.length - 1) / 2) * 16 : RIGHT0 + ARC * ((free++) + .5) / ring.length));
-      }
-      ringN.set(h, ring.length); }
+    const ring1 = devices().filter(n => n.ip !== data.pov && hop.get(n.ip) === 1)
+      .sort((a, b) => (side(b) > 0) - (side(a) > 0) || (side(a) > 0 ? yOf(a) - yOf(b) : yOf(b) - yOf(a)));
+    const povWan = data.links.some(l => l.b === 'internet' && l.a === data.pov), N1 = ring1.length;
+    const pairs1 = data.links.filter(l => hop.get(l.a) === 1 && hop.get(l.b) === 1 && l.a !== l.b).map(l => [l.a, l.b]);
+    const cost = ord => { const at = new Map(ord.map((n, i) => [n.ip, i])), span = (i, j) => { const d = Math.abs(i - j); return povWan ? d : Math.min(d, N1 - d); };
+      let c = 0; const iv = pairs1.map(([x, y]) => { const i = at.get(x), j = at.get(y); c += (span(i, j) - 1) * 10; return [Math.min(i, j), Math.max(i, j)]; });
+      for (let u = 0; u < iv.length; u++) for (let w = u + 1; w < iv.length; w++) { const [a1, b1] = iv[u], [a2, b2] = iv[w]; if ((a1 < a2 && a2 < b1 && b1 < b2) || (a2 < a1 && a1 < b2 && b2 < b1)) c += 100; }
+      return c; };
+    let order = ring1;
+    if (pairs1.length && N1 > 2) {
+      if (N1 <= 8) { let best = cost(order); const perm = (arr, k) => { if (k === arr.length) { const c = cost(arr); if (c < best) { best = c; order = arr.slice(); } return; }
+          for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; } };
+        perm(ring1.slice(), 0); }
+      else { let best = cost(order), moved = true; while (moved) { moved = false; for (let i = 0; i < N1; i++) for (let j = i + 1; j < N1; j++) { const o = order.slice(); [o[i], o[j]] = [o[j], o[i]]; const c = cost(o); if (c < best) { best = c; order = o; moved = true; } } } }
+    }
+    const GAP = povWan ? Math.max(46, 360 / (N1 + 1)) : 0, ang = new Map(), wedge = new Map(), P = new Map();
+    order.forEach((n, i) => { const d = povWan ? -90 + GAP / 2 + (360 - GAP) * (i + .5) / N1 : -90 + 360 * (i + .5) / Math.max(1, N1); ang.set(n.ip, d); wedge.set(n.ip, (360 - GAP) / Math.max(1, N1)); });
+    // farther rings: in the wedge of the device each is reached through (one alone sits off its parent's own spoke)
+    for (let h = 2; h <= maxHop; h++) { const ring = devices().filter(n => n.ip !== data.pov && hop.get(n.ip) === h), by = new Map(), lone = [];
+      ring.forEach(n => { const par = data.links.map(l => l.a === n.ip ? l.b : l.b === n.ip ? l.a : null).find(o => o && hop.get(o) === h - 1 && ang.has(o));
+        if (par) { if (!by.has(par)) by.set(par, []); by.get(par).push(n); } else lone.push(n); });
+      // both sides of the parent's own spoke in turn (+1, −1, +2, −2 …) and never ON it: its internet link goes out there
+      for (const [par, kids] of by) { const wd = wedge.get(par), k = kids.length, step = Math.min(wd * .8 / (k + 1), 30);
+        kids.forEach((n, i) => { ang.set(n.ip, ang.get(par) + (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2) * step); wedge.set(n.ip, step); }); }
+      lone.forEach((n, i) => { ang.set(n.ip, -90 + 360 * (i + .5) / lone.length); wedge.set(n.ip, 360 / lone.length); }); }
     P.set(data.pov, {x:cx, y:cy, r:30});
-    // a faint sky: rings and still stars
+    for (const n of devices()) if (n.ip !== data.pov) { const [x, y] = xy(ang.get(n.ip), K(hop.get(n.ip))); P.set(n.ip, {x, y, r:hop.get(n.ip) === 1 ? 22 : 18}); }
+    // the sky, the rings, the halo
     ctx.strokeStyle = 'rgba(120,160,255,.07)'; ctx.lineWidth = 1;
-    for (let h = 1; h <= maxHop; h++) { ctx.beginPath(); ctx.ellipse(cx, cy, R(h) * 1.15, R(h) * .82, 0, 0, 6.2832); ctx.stroke(); }
+    for (let h = 1; h <= maxHop; h++) { ctx.beginPath(); ctx.ellipse(cx, cy, RX * K(h), RY * K(h), 0, 0, 6.2832); ctx.stroke(); }
     let sd = 7; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
     for (let i = 0; i < 110; i++) { ctx.globalAlpha = .1 + rnd() * .28; ctx.fillStyle = '#9fb8ff'; ctx.fillRect(rnd() * W, rnd() * H, 1.2, 1.2); } ctx.globalAlpha = 1;
-    const wanBy = new Map(); data.links.filter(l => l.b === 'internet').forEach(l => { wanBy.set(l.a, (wanBy.get(l.a) || 0) + 1); });
-    const seen = new Map();
-    for (const l of data.links) { const A = P.get(l.a), B = P.get(l.b); if (!A || !B) continue;
-      const k = seen.get(l.a + l.b) || 0; seen.set(l.a + l.b, k + 1); const n = l.b === 'internet' ? wanBy.get(l.a) : 1, bend = (n > 1 ? (k - (n - 1) / 2) * .28 : .1) + (n > 1 ? 0 : (A.x < cx ? -.06 : .06));
-      const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, s = [A.x + ux * (A.r + 7), A.y + uy * (A.r + 7)], e = [B.x - ux * (B.r + 7), B.y - uy * (B.r + 7)], nx = -uy * d * bend, ny = ux * d * bend;
-      const g = mkGeo(cubicPts(s, [s[0] + dx * .3 + nx, s[1] + dy * .3 + ny], [e[0] - dx * .3 + nx, e[1] - dy * .3 + ny], e), false); geoms.set(l, g);
-      ctx.globalAlpha = linkAlpha(l);
+    const haloPath = new Path2D(); haloPath.ellipse(cx, cy, HX, HY, 0, 0, 6.2832);
+    if (data.links.some(l => l.b === 'internet')) {
+      ctx.globalAlpha = nodeAlpha('internet'); ctx.lineWidth = 14; ctx.strokeStyle = 'rgba(46,229,157,.05)'; ctx.stroke(haloPath);
+      ctx.lineWidth = 1.4; ctx.setLineDash([2, 7]); ctx.strokeStyle = hover && hover.cloud ? 'rgba(46,229,157,.85)' : 'rgba(46,229,157,.45)'; ctx.stroke(haloPath); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      shapes.push({stroke:haloPath, sw:14, cloud:true, tip:inetTip()}); }
+    // every link's geometry
+    const trim = (pts, A, B) => pts.filter(([x, y]) => (!A || Math.hypot(x - A.x, y - A.y) > A.r + 7) && (!B || Math.hypot(x - B.x, y - B.y) > B.r + 7));
+    const wanBy = new Map(), wanK = new Map(); data.links.filter(l => l.b === 'internet').forEach(l => wanBy.set(l.a, (wanBy.get(l.a) || 0) + 1));
+    const multi = new Map(), multiK = new Map(); data.links.filter(l => l.b !== 'internet').forEach(l => { const k = [l.a, l.b].sort().join('|'); multi.set(k, (multi.get(k) || 0) + 1); });
+    for (const l of data.links) { const A = P.get(l.a); if (!A) continue; let pts;
+      if (l.b === 'internet') {          // straight out to the halo, on the line of the device's own spoke (several: a fan)
+        const n = wanBy.get(l.a), k = wanK.get(l.a) || 0; wanK.set(l.a, k + 1);
+        const d0 = l.a === data.pov ? -90 : ang.get(l.a), fan = (k - (n - 1) / 2) * (l.a === data.pov ? Math.min(14, GAP / (n + 1)) : 5);
+        const k0 = l.a === data.pov ? 0 : K(hop.get(l.a));
+        pts = Array.from({length:31}, (_, i) => { const t = i / 30, d = d0 + fan * t, e = t * t * (3 - 2 * t); const a = d * Math.PI / 180;
+          return [cx + Math.cos(a) * (RX * k0 + (HX - RX * k0) * e), cy + Math.sin(a) * (RY * k0 + (HY - RY * k0) * e)]; });
+        pts = trim(pts, A, null);
+      } else { const B = P.get(l.b); if (!B) continue; const key = [l.a, l.b].sort().join('|'), n = multi.get(key), k = multiK.get(key) || 0; multiK.set(key, k + 1);
+        if (hop.get(l.a) === 1 && hop.get(l.b) === 1) {      // two neighbours: an arc bowing into the ring, the way round that keeps off the gap
+          let d1 = ang.get(l.a), d2 = ang.get(l.b), dd = ((d2 - d1) % 360 + 540) % 360 - 180;
+          if (povWan) { const mid = d1 + dd / 2, gapIn = Math.abs(((mid + 90) % 360 + 540) % 360 - 180) < Math.abs(dd) / 2; if (gapIn) dd = dd > 0 ? dd - 360 : dd + 360; }
+          const steps = Math.round(Math.abs(dd) / (360 / Math.max(1, N1))), bow = Math.max(.5, .86 - .09 * (steps - 1)) - k * .05;
+          pts = Array.from({length:41}, (_, i) => { const t = i / 40, f = 1 - (1 - bow) * Math.sin(Math.PI * t); return xy(d1 + dd * t, f); });
+        } else {                                           // a spoke (several: a fan), or a link to a farther ring
+          const bend = n > 1 ? (k - (n - 1) / 2) * .22 : .06, dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d * d * bend, ny = dx / d * d * bend;
+          pts = cubicPts([A.x, A.y], [A.x + dx * .3 + nx, A.y + dy * .3 + ny], [B.x - dx * .3 + nx, B.y - dy * .3 + ny], [B.x, B.y]); }
+        pts = trim(pts, A, B); }
+      if (pts.length < 2) continue; geoms.set(l, mkGeo(pts, false)); }
+    // where the lines and the nodes are: no name and no label there
+    for (const g of geoms.values()) for (let t = 0; t <= 1; t += Math.min(.1, 8 / g.len)) { const [x, y] = g.at(t); reg(x - 2, y - 2, 4, 4); }
+    if (data.links.some(l => l.b === 'internet')) for (let d = 0; d < 360; d += 2) { const [x, y] = halo(d); reg(x - 2, y - 2, 4, 4); }
+    for (const p of P.values()) reg(p.x - p.r - 8, p.y - p.r - 8, 2 * p.r + 16, 2 * p.r + 16);
+    // the links
+    for (const l of data.links) { const g = geoms.get(l); if (!g) continue; ctx.globalAlpha = linkAlpha(l);
       if (!stateDash(g.path, l)) { ctx.lineWidth = hover && hover.l === l ? 1.8 : 1.1; ctx.strokeStyle = l.b === 'internet' ? 'rgba(46,229,157,.42)' : 'rgba(150,180,255,.36)'; ctx.setLineDash([1, 5]); ctx.stroke(g.path); ctx.setLineDash([]); }
       ctx.globalAlpha = 1; shapes.push({stroke:g.path, sw:12, l, tip:linkTip(l)}); }
-    // the internet and the devices: a circle with the share of the busiest device's traffic around it
-    { const I = P.get('internet'), c = new Path2D(); c.arc(I.x, I.y, I.r, 0, 6.2832); ctx.globalAlpha = nodeAlpha('internet'); ctx.fillStyle = 'rgba(8,24,40,.96)'; ctx.fill(c); ctx.lineWidth = 1.5;
-      ctx.strokeStyle = hover && hover.cloud ? C.ext : 'rgba(46,229,157,.7)'; ctx.stroke(c); ctx.save(); ctx.translate(I.x - 8, I.y - 8); ctx.strokeStyle = C.ext; ctx.stroke(new Path2D(ICO.globe)); ctx.restore();
-      ctx.font = '700 12.5px Manrope, sans-serif'; ctx.fillStyle = C.ink; ctx.textAlign = 'center'; ctx.fillText(T('Internet'), I.x, I.y + I.r + 13); ctx.globalAlpha = 1;
-      reg(I.x - 40, I.y - I.r - 4, 80, 2 * I.r + 26); if (data.links.some(l => l.b === 'internet')) shapes.push({path:c, cloud:true, tip:inetTip()}); }
+    // «Internet» on the halo, at the top
+    if (data.links.some(l => l.b === 'internet')) { ctx.font = '700 13px Manrope, sans-serif'; const tw = ctx.measureText(T('Internet')).width + 40; inetPill(cx, cy - HY, tw, 28); }
+    // the devices: a circle with the share of the busiest device's traffic round it, the name where no line runs
     const top = Math.max(1, ...devices().map(n => nodeVol(n.ip)));
     for (const n of devices()) { const p = P.get(n.ip); if (!p) continue; const pov = n.ip === data.pov, share = nodeVol(n.ip) / top, c = new Path2D(); c.arc(p.x, p.y, p.r, 0, 6.2832);
       ctx.globalAlpha = nodeAlpha(n.ip); ctx.fillStyle = pov ? 'rgba(18,44,86,.97)' : 'rgba(9,20,48,.96)'; ctx.fill(c); ctx.lineWidth = pov ? 2 : 1.3;
@@ -3003,15 +3050,16 @@ function createTopoMap(host, opts){
       const gr = ctx.createLinearGradient(p.x - p.r, p.y, p.x + p.r, p.y); gr.addColorStop(0, C.down); gr.addColorStop(1, '#4C93FF');
       ctx.strokeStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 6, -Math.PI / 2, -Math.PI / 2 + share * 6.2832); ctx.stroke(); ctx.lineCap = 'round';
       ctx.font = '700 11px JetBrains Mono, monospace'; ctx.fillStyle = C.ink2; ctx.textAlign = 'center'; ctx.fillText(Math.round(share * 100) + '%', p.x, p.y + .5);
-      const t2 = [n.model || n.vendor, n.ip].filter(Boolean).join(' · ');
-      ctx.font = '700 13px Manrope, sans-serif'; ctx.fillStyle = C.ink; ctx.fillText(n.name || n.ip, p.x, p.y + p.r + 18); ctx.font = '500 11px Manrope, sans-serif'; ctx.fillStyle = C.ink3; ctx.fillText(t2, p.x, p.y + p.r + 34);
-      ctx.font = '700 13px Manrope, sans-serif'; const w = Math.max(ctx.measureText(n.name || n.ip).width, ctx.measureText(t2).width * .9);
-      reg(p.x - p.r - 8, p.y - p.r - 8, 2 * p.r + 16, 2 * p.r + 16); reg(p.x - w / 2, p.y + p.r + 8, w, 34);
+      const nm = n.name || n.ip, t2 = [n.model || n.vendor, n.ip].filter(Boolean).join(' · ');
+      ctx.font = '700 13px Manrope, sans-serif'; const w1 = ctx.measureText(nm).width; ctx.font = '500 11px Manrope, sans-serif'; const w = Math.max(w1, ctx.measureText(t2).width) + 6, h = 34, gap = p.r + 15;      // clear of the node's own reserved ring
+      const cand = [[p.x - w / 2, p.y + gap], [p.x - w / 2, p.y - gap - h], [p.x + gap, p.y - h / 2], [p.x - gap - w, p.y - h / 2],
+        [p.x + gap - 4, p.y + gap - 8], [p.x - gap - w + 4, p.y + gap - 8], [p.x + gap - 4, p.y - gap - h + 8], [p.x - gap - w + 4, p.y - gap - h + 8]];
+      const at = cand.find(([x, y]) => free(x, y, w, h)) || cand[0]; reg(at[0], at[1], w, h);
+      ctx.textAlign = 'center'; ctx.font = '700 13px Manrope, sans-serif'; ctx.fillStyle = C.ink; ctx.fillText(nm, at[0] + w / 2, at[1] + 9); ctx.font = '500 11px Manrope, sans-serif'; ctx.fillStyle = C.ink3; ctx.fillText(t2, at[0] + w / 2, at[1] + 25);
       if (!n.exporting) { ctx.fillStyle = C.ink3; ctx.beginPath(); ctx.arc(p.x + p.r * .7, p.y - p.r * .7, 3.5, 0, 6.2832); ctx.fill(); }
       ctx.globalAlpha = 1; shapes.push({path:c, n, tip:nodeTip(n)}); }
     for (const l of data.links) { const g = geoms.get(l); if (!g) continue; const a = linkAlpha(l) < 1 ? .18 : 1;
       endLabel(g, true, l.a_name, l.a_addr, 12, a); if (l.b !== 'internet') endLabel(g, false, l.b_name, l.b_addr, 12, a); }
-    void ringN;
   }
 
   // ---- River: columns by hops from the internet, bands as wide as their traffic, strands flowing by direction
