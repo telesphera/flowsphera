@@ -1759,24 +1759,27 @@ function arcQuad(a, b, k){
 const ARC_K = [.22, -.22, .3, -.3, .15, -.15, .38, -.38, .46, -.46];
 // lines: [{a:[x, y], b:[x, y], ka, kb}] (ka / kb: the ends' keys — lines meeting at a place may touch there), heaviest
 // first; extra(i, g) → the caller's own cost of arc g for line i. → the arcs, in the order given
-function arcRoute(lines, extra = () => 0){
-  const N = 18, R = 16;
+function arcRoute(lines, extra = () => 0, lens = false){
+  // (03.12, Yegor) lens: a line is its two directions, each an arc on its own side (as the Geolocation map: one above,
+  // one below) — the bend is then a size, not a side, and both arcs count for crossings
+  const N = 18, R = 16, KS = lens ? [.2, .26, .14, .32, .1, .38] : ARC_K;
   const pts = g => { const r = []; for (let s = 0; s <= N; s++) r.push(g.at(s / N)); return r; };
   const segX = (p, q, r, s) => { const d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0]); if (!d) return false;
     const t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d, u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d; return t > 0 && t < 1 && u > 0 && u < 1; };
   const near = (q, ends) => ends.some(e => Math.hypot(q[0] - e[0], q[1] - e[1]) < R);
-  const cost = (i, g, P, laid) => { let c = (Math.abs(g.k) - .22) ** 2 * 160 + extra(i, g); const L = lines[i];
+  const cost = (i, g, PP, laid) => { let c = (Math.abs(g.k) - (lens ? .2 : .22)) ** 2 * 160 + extra(i, g); const L = lines[i];
     for (const [j, o] of laid) { if (j === i) continue; const M = lines[j], shared = [];
       if (L.ka === M.ka || L.ka === M.kb) shared.push(L.a); if (L.kb === M.ka || L.kb === M.kb) shared.push(L.b);
-      for (let s = 0; s < N; s++) { if (near(P[s], shared) && near(P[s + 1], shared)) continue;
-        for (let t = 0; t < N; t++) { if (near(o.P[t], shared) && near(o.P[t + 1], shared)) continue; if (segX(P[s], P[s + 1], o.P[t], o.P[t + 1])) c += 600; } }
-      for (let s = 2; s < N - 1; s += 2) for (let t = 2; t < N - 1; t += 2) { const d = Math.hypot(P[s][0] - o.P[t][0], P[s][1] - o.P[t][1]); if (d < 26) c += (26 - d) * .8; } }
+      for (const P of PP) for (const Q of o.PP) {
+        for (let s = 0; s < N; s++) { if (near(P[s], shared) && near(P[s + 1], shared)) continue;
+          for (let t = 0; t < N; t++) { if (near(Q[t], shared) && near(Q[t + 1], shared)) continue; if (segX(P[s], P[s + 1], Q[t], Q[t + 1])) c += 600; } }
+        for (let s = 2; s < N - 1; s += 2) for (let t = 2; t < N - 1; t += 2) { const d = Math.hypot(P[s][0] - Q[t][0], P[s][1] - Q[t][1]); if (d < 26) c += (26 - d) * .8; } } }
     return c; };
-  const best = (i, laid) => { let b = null; for (const k of ARC_K) { const g = arcQuad(lines[i].a, lines[i].b, k), P = pts(g), c = cost(i, g, P, laid); if (!b || c < b.c) b = {g, P, c}; } return b; };
+  const best = (i, laid) => { let b = null; for (const k of KS) { const g = arcQuad(lines[i].a, lines[i].b, k), PP = lens ? [pts(g), pts(arcQuad(lines[i].b, lines[i].a, k))] : [pts(g)], c = cost(i, g, PP, laid); if (!b || c < b.c) b = {g, PP, c}; } return b; };
   const out = new Map();
-  lines.forEach((_, i) => { const b = best(i, out); out.set(i, {g:b.g, P:b.P}); });
+  lines.forEach((_, i) => { const b = best(i, out); out.set(i, {g:b.g, PP:b.PP}); });
   // then each line again against all the others (a later heavy line may have taken the room an earlier one needed)
-  for (let round = 0; round < (lines.length <= 40 ? 2 : 0); round++) lines.forEach((_, i) => { const b = best(i, out); out.set(i, {g:b.g, P:b.P}); });
+  for (let round = 0; round < (lines.length <= 40 ? 2 : 0); round++) lines.forEach((_, i) => { const b = best(i, out); out.set(i, {g:b.g, PP:b.PP}); });
   return lines.map((_, i) => out.get(i).g);
 }
 const ST_EYE = 'M1.5 9S4.2 4 9 4s7.5 5 7.5 5-2.7 5-7.5 5S1.5 9 1.5 9zM9 11a2 2 0 1 0 0-4a2 2 0 0 0 0 4z',
@@ -1788,11 +1791,15 @@ const ST_VIEWS = () => [['classic', T('Classic')], ['lines', T('Lines')], ['lane
 // (2.13.0, Yegor 03.12) the map view the user chose (wheel / drag): kept across the page's own refreshes — each refresh
 // built the map again fitted to the sites, so a zoom went back after a minute; a new visit of the page fits again
 let ST_GEO = null;
+// (2.13.0, Yegor 03.12) a line's bend and a site box's place are worked out once and then KEPT — when the map is dragged or
+// zoomed and at the page's own refresh (a line that changed shape read as «the traffic took another way»); a new visit
+// works them out again. ST_BEND: «a|b» → k; ST_BOX: site → its box's offset from its point
+let ST_BEND = new Map(), ST_BOX = new Map();
 function vSites(){
   const v = document.getElementById('view');
   // (2.13.0, Yegor 30.11) «Default» always exists, so the page is always there (a server before it: the Overview)
   if (!(META.sites || []).length) { state.view = 'overview'; render(); return; }
-  if (!SOFT_BUSY) ST_GEO = null;
+  if (!SOFT_BUSY) { ST_GEO = null; ST_BEND = new Map(); ST_BOX = new Map(); }
   v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
     <section class="glass panel s8 st-map" id="stMapSec">${ph('globe', T('Sites on the map'), '', '<span id="stTools" class="st-tools"></span>', false, maxBtn())}
       <div class="st-mapbox loading" data-wait="map" id="stBox"><div id="stMap"></div><canvas id="stFx"></canvas><div id="stBoxes"></div>
@@ -1802,7 +1809,7 @@ function vSites(){
     <div id="stCards" class="s12 sitecards st-cards"></div>
     <section class="glass panel s12">${ph('list', T('All sites'), `<span id="stSub"></span>`)}<div id="stTable" class="loading"></div></section></div>`;
   const seq = renderSeq, qs = new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)});
-  let D = null, by = {}, chart = null, fx = null, ctx = null, G = [], parts = [], last = 0, acc = new Map(), RECTS = [], TAKEN = [], FIXED = [], raf = 0, TOP6 = new Set();
+  let D = null, by = {}, chart = null, fx = null, ctx = null, G = [], LS = [], parts = [], last = 0, acc = new Map(), RECTS = [], TAKEN = [], FIXED = [], raf = 0, TOP6 = new Set();
   let pov = state.stPov || null, sel = null, selT = null;
   const defView = () => ((ME && ME.prefs) || {}).sites_view || 'lanes';
   let VIEW = state.stView || defView();
@@ -1940,35 +1947,44 @@ function vSites(){
   const px = ll => chart.convertToPixel('geo', ll);
   const quad = arcQuad;
   const LW = 3;            // two lanes: one per direction, 6 px apart
-  function layout(fast){    // the bend of each line (arcRoute): a round arc, no crossing, no other site's point, no box
+  const bkey = p => p.a < p.b ? p.a + '|' + p.b : p.b + '|' + p.a;
+  // each pair: g = a → b and g2 = b → a, both bent the same way from their own start = one arc on each side (a lens)
+  const pairGeom = (i, k) => { const p = D.P[i], a = px(by[p.a].ll), b = px(by[p.b].ll), s_ = p.a < p.b ? 1 : -1;
+    return {i, p, g:arcQuad(a, b, k * s_), g2:arcQuad(b, a, k * s_)}; };
+  function layout(route){   // route: work the bends out (arcRoute, lenses: no crossing, clear of boxes and points); else the kept ones
+    if (!route && D.P.every(p => ST_BEND.has(bkey(p)))) { G = D.P.map((p, i) => pairGeom(i, ST_BEND.get(bkey(p)))); return; }
     const pins = D.S.map(x => ({n:x.name, p:px(x.ll)}));
     const hit = (x, y, own) => { let c = 0;
       for (const r of RECTS) if (!own.includes(r.n) && x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) c += 30;
       for (const q of pins) if (!own.includes(q.n) && Math.hypot(q.p[0] - x, q.p[1] - y) < 18) c += 40; return c; };
     const order = D.P.map((p, i) => i).sort((x, y) => (D.P[y].ab + D.P[y].ba) - (D.P[x].ab + D.P[x].ba));
-    // (03.12) while the map is dragged or zoomed every line keeps its bend (a zoom or a pan keeps which lines cross):
-    // the full search again when the map stops
-    if (fast && G.length) { G = G.map(L => L && {i:L.i, p:L.p, g:arcQuad(px(by[L.p.a].ll), px(by[L.p.b].ll), L.g.k)}); return; }
-    const gs = arcRoute(order.map(i => ({a:px(by[D.P[i].a].ll), b:px(by[D.P[i].b].ll), ka:D.P[i].a, kb:D.P[i].b})),
-      (j, g) => { const p = D.P[order[j]]; let c = 0; for (let t = .04; t <= .96; t += .03) { const [x, y] = g.at(t); c += hit(x, y, [p.a, p.b]); } return c; });
-    G = []; order.forEach((i, j) => { G[i] = {i, p:D.P[i], g:gs[j]}; });
+    const ends = i => { const p = D.P[i], s_ = p.a < p.b; return s_ ? [p.a, p.b] : [p.b, p.a]; };   // a fixed order: the bend means the same side
+    const gs = arcRoute(order.map(i => { const [x, y] = ends(i); return {a:px(by[x].ll), b:px(by[y].ll), ka:x, kb:y}; }),
+      (j, g) => { const [x, y] = ends(order[j]), g2 = arcQuad(g.b, g.a, g.k); let c = 0;
+        for (const gg of [g, g2]) for (let t = .04; t <= .96; t += .03) { const [qx, qy] = gg.at(t); c += hit(qx, qy, [x, y]); } return c; }, true);
+    order.forEach((i, j) => ST_BEND.set(bkey(D.P[i]), gs[j].k));
+    G = D.P.map((p, i) => pairGeom(i, ST_BEND.get(bkey(p))));
   }
   const compact = x => D.S.length > 10 && x.name !== pov && !quiet(x) && x.name !== D.main && !(sel != null && touches(D.P[sel], x.name)) && !(selT != null && [D.T[selT].a, D.T[selT].b, D.T[selT].hub].includes(x.name));
-  function placeBoxes(W, H){     // each box: one of 16 places around its point covering no line, no other box, no point, on the map
-    const pts = [], mx = Math.max(1, ...D.P.map(p => p.ab + p.ba));
-    for (const L of G) if (L) { const w = 4 + 12 * Math.sqrt((L.p.ab + L.p.ba) / mx); for (let t = .03; t <= .97; t += .03) pts.push([...L.g.at(t), w]); }
+  function placeBoxes(W, H, mode){   // mode: 'fresh' = every box anew; 'move' = all kept (the map moves); else kept unless in the way
+    const pts = [];
+    for (const L of G) if (L) for (const g of [L.g, L.g2]) for (let t = .03; t <= .97; t += .03) pts.push(g.at(t));
     const pins = D.S.map(x => px(x.ll)), done = [];
-    for (const x of [...D.S].sort((a, b) => (compact(a) ? 1 : 0) - (compact(b) ? 1 : 0))) { const [cx, cy] = px(x.ll), [w, h] = x.sz || [120, 50], cand = [];
-      for (const f of [1, 2.4]) { const gp = 10 * f; cand.push([cx + gp, cy - h / 2], [cx - w - gp, cy - h / 2], [cx - w / 2, cy - h - gp], [cx - w / 2, cy + gp], [cx + gp, cy - h - gp + 6], [cx + gp, cy + gp - 6], [cx - w - gp, cy - h - gp + 6], [cx - w - gp, cy + gp - 6]); }
-      let best = null;
-      for (const [bx, by_] of cand) { let cost = Math.hypot(bx + w / 2 - cx, by_ + h / 2 - cy) * .05;
-        if (bx < 4 || by_ < 4 || bx + w > W - 4 || by_ + h > H - 4) cost += 1000;
-        for (const [qx, qy, wg] of pts) if (qx > bx - 5 && qx < bx + w + 5 && qy > by_ - 5 && qy < by_ + h + 5) cost += wg;
-        for (const q of pins) if (q[0] > bx - 7 && q[0] < bx + w + 7 && q[1] > by_ - 7 && q[1] < by_ + h + 7 && !(q[0] === cx && q[1] === cy)) cost += 200;
-        for (const d of done) if (bx < d.x + d.w + 6 && bx + w + 6 > d.x && by_ < d.y + d.h + 6 && by_ + h + 6 > d.y) cost += 500;
-        for (const r of FIXED) if (bx < r.x + r.w && bx + w > r.x && by_ < r.y + r.h && by_ + h > r.y) cost += 800;
-        if (!best || cost < best.cost) best = {bx, by_, cost}; }
-      x.bx = best.bx; x.by = best.by_; done.push({x:x.bx, y:x.by, w, h}); }
+    const costAt = (x, cx, cy, w, h, bx, by_) => { let cost = Math.hypot(bx + w / 2 - cx, by_ + h / 2 - cy) * .05;
+      if (bx < 4 || by_ < 4 || bx + w > W - 4 || by_ + h > H - 4) cost += 1000;
+      for (const [qx, qy] of pts) if (qx > bx - 6 && qx < bx + w + 6 && qy > by_ - 6 && qy < by_ + h + 6) cost += 60;     // (03.12) a box never lies on a line
+      for (const q of pins) if (q[0] > bx - 7 && q[0] < bx + w + 7 && q[1] > by_ - 7 && q[1] < by_ + h + 7 && !(q[0] === cx && q[1] === cy)) cost += 200;
+      for (const d of done) if (bx < d.x + d.w + 6 && bx + w + 6 > d.x && by_ < d.y + d.h + 6 && by_ + h + 6 > d.y) cost += 500;
+      for (const r of FIXED) if (bx < r.x + r.w && bx + w > r.x && by_ < r.y + r.h && by_ + h > r.y) cost += 800;
+      return cost; };
+    for (const x of [...D.S].sort((a, b) => (compact(a) ? 1 : 0) - (compact(b) ? 1 : 0))) { const [cx, cy] = px(x.ll), [w, h] = x.sz || [120, 50], kept = ST_BOX.get(x.name);
+      let at = null;
+      if (kept && mode !== 'fresh') { const bx = cx + kept[0], by_ = cy + kept[1]; if (mode === 'move' || costAt(x, cx, cy, w, h, bx, by_) < 40) at = [bx, by_]; }
+      if (!at) { const cand = [];
+        for (const f of [1, 2.4, 4, 6]) { const gp = 10 * f; cand.push([cx + gp, cy - h / 2], [cx - w - gp, cy - h / 2], [cx - w / 2, cy - h - gp], [cx - w / 2, cy + gp], [cx + gp, cy - h - gp + 6], [cx + gp, cy + gp - 6], [cx - w - gp, cy - h - gp + 6], [cx - w - gp, cy + gp - 6]); }
+        let best = null; for (const [bx, by_] of cand) { const c = costAt(x, cx, cy, w, h, bx, by_); if (!best || c < best.c) best = {bx, by_, c}; }
+        at = [best.bx, best.by_]; ST_BOX.set(x.name, [at[0] - cx, at[1] - cy]); }
+      x.bx = at[0]; x.by = at[1]; done.push({x:x.bx, y:x.by, w, h}); }
   }
   function geom(fast){
     if (!chart || chart.isDisposed()) return;
@@ -1977,8 +1993,11 @@ function vSites(){
     FIXED = [...fx.parentNode.querySelectorAll('.st-legend,.st-strip,.st-povcard,.st-hint')].filter(e => e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return {x:b.left - box.left - 6, y:b.top - box.top - 6, w:b.width + 12, h:b.height + 12}; });
     boxes(true);
     document.querySelectorAll('.st-dev').forEach(e => { const b = e.getBoundingClientRect(); if (by[e.dataset.s]) by[e.dataset.s].sz = [b.width, b.height]; });
-    RECTS = [];
-    for (let pass = 0; pass < (fast === true ? 1 : 4); pass++) { layout(fast === true); placeBoxes(box.width, box.height); RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); }
+    const rects = () => { RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); };
+    if (!D.P.every(p => ST_BEND.has(bkey(p))) || !D.S.every(x => ST_BOX.has(x.name))) {      // the first time on this visit
+      RECTS = []; for (let pass = 0; pass < 3; pass++) { layout(true); placeBoxes(box.width, box.height, 'fresh'); rects(); }
+    } else { layout(false); placeBoxes(box.width, box.height, fast === true ? 'move' : 'settle'); rects(); }
+    LS = []; for (const L of G) if (L) for (const g of [L.g, L.g2]) for (let t = .02; t <= .98; t += .02) LS.push(g.at(t));     // where the lines are: no chip on them
     boxes();
     // (2.13.0, Yegor 03.12) a drag or a zoom lays the lines again on every move: the running points move onto the new lines
     // at the same speed on screen (before, every move dropped them all — the flows vanished while the map was dragged)
@@ -2003,10 +2022,11 @@ function vSites(){
     const tiers = [[], [], []];
     if (on) for (const L of G) { if (!L || L.p.silent) continue; const p = L.p, r = rel(p, H);
       for (const fwd of [true, false]) { const m = mbit(fwd ? p.ab : p.ba); if (!m) continue; const share = Math.sqrt(m / mmax), tier = share < .4 ? 0 : share < .75 ? 1 : 2;
-        const col = !pov ? C.int : (fwd === r.aNear ? C.down : C.up), dk = 2.5 / Math.max(60, Math.hypot(L.g.b[0] - L.g.a[0], L.g.b[1] - L.g.a[1])), k = -L.g.k + (fwd ? -dk : dk);
-        tiers[tier].push({coords:fwd ? [by[p.a].ll, by[p.b].ll] : [by[p.b].ll, by[p.a].ll], lineStyle:{color:col, curveness:fwd ? k : -k, opacity:focus(p) ? .75 : .18}}); } }
+        // (03.12) each direction its own arc (ECharts bends from its own start: the same curveness = the other side)
+        const col = !pov ? C.int : (fwd === r.aNear ? C.down : C.up);
+        tiers[tier].push({coords:fwd ? [by[p.a].ll, by[p.b].ll] : [by[p.b].ll, by[p.a].ll], lineStyle:{color:col, curveness:-L.g.k, opacity:focus(p) ? .75 : .18}}); } }
     const tr = on ? D.T.flatMap((t, j) => [[t.a, t.hub], [t.hub, t.b]].map(([x, y]) => { const L = G.find(q => q && touches(q.p, x) && touches(q.p, y)); if (!L) return null;
-        const cv = L.p.a === x ? -L.g.k : L.g.k;
+        const cv = -L.g.k;      // x → y rides the arc of its own direction
         return {coords:[by[x].ll, by[y].ll], lineStyle:{color:'#E6DCFF', type:'dashed', curveness:cv, opacity:selT === j || (pov && t.hub === pov) || (!pov && sel == null && selT == null) ? .7 : .12}}; }).filter(Boolean)) : [];
     chart.setOption({series:[0, 1, 2].map(i => ({id:'cl' + i, type:'lines', coordinateSystem:'geo', zlevel:2, silent:true, data:tiers[i],
         effect:{show:!reduceMotion, period:[4.2, 2.4, 1.1][i], trailLength:0, symbol:'circle', symbolSize:5}, lineStyle:{width:1.4, opacity:.75}}))
@@ -2022,9 +2042,17 @@ function vSites(){
     ctx.font = '600 11px JetBrains Mono, monospace'; const ws = txt.map(([x]) => ctx.measureText(x).width), w = ws.reduce((a, b) => a + b, 0) + 6 * (txt.length - 1) + 12, h = 18;
     const ts = [.5]; for (let k = .04; k <= .3; k += .04) ts.push(.5 - k, .5 + k);
     let pos = null;
-    search: for (const off of [0, -13, 13]) for (const t of ts) { const [x, y] = L.g.at(t), [x2, y2] = L.g.at(Math.min(1, t + .01)), nl = Math.hypot(x2 - x, y2 - y) || 1;
+    // (2.13.0, Yegor 03.12) the speed sits on no line: first on the straight between the two sites (inside the lens of
+    // the two arcs), then beyond the lens on either side; only if nothing is free, on its own arc as before
+    const clear = rr => ![...RECTS, ...TAKEN, ...FIXED].some(q => rr.x < q.x + q.w + 3 && rr.x + w + 3 > q.x && rr.y < q.y + q.h + 3 && rr.y + h + 3 > q.y);
+    const noLine = rr => !LS.some(([qx, qy]) => qx > rr.x - 3 && qx < rr.x + w + 3 && qy > rr.y - 3 && qy < rr.y + h + 3);
+    const A = L.g.a, B = L.g.b, cl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / cl, ny = (B[0] - A[0]) / cl;
+    search0: for (const t of ts) { const bul = Math.abs(L.g.k) * cl * 2 * t * (1 - t), cx = A[0] + (B[0] - A[0]) * t, cy = A[1] + (B[1] - A[1]) * t;
+      for (const o of [0, bul + h, -(bul + h), bul + h * 2, -(bul + h * 2)]) { const rr = {x:cx + nx * o - w / 2, y:cy + ny * o - h / 2};
+        if (clear(rr) && noLine(rr)) { pos = rr; break search0; } } }
+    if (!pos) search: for (const off of [0, -13, 13]) for (const t of ts) { const [x, y] = L.g.at(t), [x2, y2] = L.g.at(Math.min(1, t + .01)), nl = Math.hypot(x2 - x, y2 - y) || 1;
       const rr = {x:x - (y2 - y) / nl * off - w / 2, y:y + (x2 - x) / nl * off - h / 2};
-      if (![...RECTS, ...TAKEN, ...FIXED].some(q => rr.x < q.x + q.w + 3 && rr.x + w + 3 > q.x && rr.y < q.y + q.h + 3 && rr.y + h + 3 > q.y)) { pos = rr; break search; } }
+      if (clear(rr)) { pos = rr; break search; } }
     if (!pos) return; TAKEN.push({x:pos.x, y:pos.y, w, h});
     ctx.globalAlpha = pov && !mine && sel !== L.i ? .6 : 1; ctx.fillStyle = 'rgba(6,13,34,.88)'; ctx.beginPath(); ctx.roundRect(pos.x, pos.y, w, h, 6); ctx.fill();
     let x = pos.x + 6; txt.forEach(([s, col], k) => { ctx.fillStyle = col; ctx.fillText(s, x, pos.y + 13); x += ws[k] + 6; }); ctx.globalAlpha = 1;
@@ -2053,11 +2081,11 @@ function vSites(){
     const H = hops(), focus = L => sel != null ? sel === L.i : selT != null ? [[D.T[selT].a, D.T[selT].hub], [D.T[selT].hub, D.T[selT].b]].some(([x, y]) => touches(L.p, x) && touches(L.p, y)) : !pov || touches(L.p, pov);
     for (const L of G) { if (!L) continue; const {g, p} = L, dim = focus(L) ? 1 : .28;
       ctx.beginPath(); ctx.moveTo(g.a[0], g.a[1]); ctx.quadraticCurveTo(g.c[0], g.c[1], g.b[0], g.b[1]);
-      if (p.silent) { ctx.setLineDash([2, 6]); ctx.lineCap = 'round'; ctx.strokeStyle = AMBER; ctx.lineWidth = 1.6; ctx.globalAlpha = dim; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt'; }
-      else if (VIEW === 'lines') { ctx.strokeStyle = 'rgba(120,160,255,.55)'; ctx.lineWidth = sel === L.i ? 2 : 1.3; ctx.globalAlpha = dim; ctx.stroke(); }
-      else if (VIEW === 'lanes') { const r = rel(p, H);
-        for (const fwd of [true, false]) { ctx.beginPath(); for (let t = 0; t <= 1.0001; t += 1 / 40) { const [x, y] = g.off(t, fwd ? LW : -LW); t ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-          ctx.strokeStyle = !pov ? 'rgba(120,160,255,.55)' : (fwd === r.aNear ? 'rgba(39,211,245,.5)' : 'rgba(255,159,67,.5)'); ctx.lineWidth = sel === L.i ? 1.6 : 1.1; ctx.globalAlpha = dim; ctx.stroke(); } } }
+      if (p.silent) { ctx.moveTo(L.g2.a[0], L.g2.a[1]); ctx.quadraticCurveTo(L.g2.c[0], L.g2.c[1], L.g2.b[0], L.g2.b[1]);
+        ctx.setLineDash([2, 6]); ctx.lineCap = 'round'; ctx.strokeStyle = AMBER; ctx.lineWidth = 1.6; ctx.globalAlpha = dim; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt'; }
+      else if (VIEW === 'lines' || VIEW === 'lanes') { const r = rel(p, H);     // (03.12) each direction its own arc: one above, one below
+        for (const fwd of [true, false]) { const gd = fwd ? L.g : L.g2; ctx.beginPath(); ctx.moveTo(gd.a[0], gd.a[1]); ctx.quadraticCurveTo(gd.c[0], gd.c[1], gd.b[0], gd.b[1]);
+          ctx.strokeStyle = VIEW === 'lines' || !pov ? 'rgba(120,160,255,.55)' : (fwd === r.aNear ? 'rgba(39,211,245,.5)' : 'rgba(255,159,67,.5)'); ctx.lineWidth = sel === L.i ? 1.8 : 1.2; ctx.globalAlpha = dim; ctx.stroke(); } } }
     ctx.globalAlpha = 1;
     if (VIEW === 'classic' || reduceMotion) parts = [];
     else {
@@ -2078,7 +2106,7 @@ function vSites(){
       ctx.globalCompositeOperation = 'lighter';
       for (let k = parts.length - 1; k >= 0; k--) { const q = parts[k]; q.s += q.v * dt * (q.segs.length > 1 ? .5 : 1); if (q.s >= 1) { parts.splice(k, 1); continue; }
         const n = q.segs.length, u = q.s * n, seg = q.segs[Math.min(n - 1, Math.floor(u))], f = u - Math.floor(u);
-        const [x, y] = VIEW === 'lanes' ? seg.L.g.off(seg.fwd ? f : 1 - f, seg.fwd ? LW : -LW) : seg.L.g.at(seg.fwd ? f : 1 - f);
+        const [x, y] = (seg.fwd ? seg.L.g : seg.L.g2).at(f);     // each direction on its own arc, from its own start
         const on = q.transit != null ? (selT === q.transit || (pov && D.T[q.transit].hub === pov) || (!pov && sel == null && selT == null)) : focus(seg.L);
         const a = (on ? 1 : .3) * .95 * Math.min(1, q.s * 6, (1 - q.s) * 6), d = q.size * 5;
         ctx.globalAlpha = a; ctx.drawImage(sprite(q.col), x - d / 2, y - d / 2, d, d); }
