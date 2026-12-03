@@ -1058,9 +1058,12 @@ def api_summary(q):
     r.update(hosts=int(h['c']), p_hosts=int(h['p']), ips=int(h['c']) + int(e['c']), p_ips=int(h['p']) + int(e['p']))
     if r['oldest'] and r['oldest'] % rollups.BUCKET == 0:    # a rollup's bucket: the first record in it
         p['ob'] = r['oldest']
-        first = ch(f"SELECT toUnixTimestamp(min(ts)) AS t, count() AS n FROM flows WHERE {where.replace('ts >= toDateTime({t0:UInt32})', 'ts >= toDateTime({ob:UInt32})', 1)} "
-                   f"AND ts < toDateTime({{ob:UInt32}}) + {rollups.CUT}", p, fmt='JSON')
-        if first and int(first[0]['n']):
+        # (2.13.0, Lab #306) the first record in time order, not min() over the bucket: since the day tier the longest
+        # bucket (CUT) is a day, and min() read the whole first day — 216 M records, 1.1 s, twice per host card — for one
+        # timestamp; flows is ordered by ts, so ORDER BY ts LIMIT 1 stops at the first match (0.86 M, 0.02 s, same answer)
+        first = ch(f"SELECT toUnixTimestamp(ts) AS t FROM flows WHERE {where.replace('ts >= toDateTime({t0:UInt32})', 'ts >= toDateTime({ob:UInt32})', 1)} "
+                   f"AND ts < toDateTime({{ob:UInt32}}) + {rollups.CUT} ORDER BY ts LIMIT 1", p, fmt='JSON')
+        if first:
             r['oldest'] = int(first[0]['t'])
     top = ch(f"SELECT service AS k, sum(bytes) AS b FROM {src(p, ['service'])} GROUP BY k ORDER BY b DESC LIMIT 1", p, fmt='JSON')
     # history starts when the collector started receiving (late-exported flows can carry older timestamps)
