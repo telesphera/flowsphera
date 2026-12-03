@@ -1075,7 +1075,10 @@ html.kiosk .updpill{display:none}
 .st-map{display:flex;flex-direction:column}
 .st-map .ph .right{gap:12px;flex-wrap:wrap}
 .st-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.st-mapbox{position:relative;height:calc(100vh - 312px);min-height:520px;border-radius:12px;overflow:hidden}
+.st-mapbox{position:relative;height:560px;border-radius:12px;overflow:hidden}   /* (2.13.0, Yegor 03.12) as the Geolocation map, not the whole page */
+.st-side{display:flex;flex-direction:column;gap:16px;height:0;min-height:100%}   /* as tall as the map beside it, never taller */
+.st-side > .panel{min-height:0} .st-side .st-pairs{flex:1 1 auto;display:flex;flex-direction:column} .st-side #stPairs{flex:1 1 auto;min-height:0;overflow:auto}
+.st-side #stAttn{flex:none;max-height:45%;display:flex;flex-direction:column} .st-side #stAttn[hidden]{display:none} .st-side #stAttnBox{min-height:0;overflow:auto}
 section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 #stMap,#stFx,#stBoxes{position:absolute;inset:0}
 #stFx,#stBoxes{pointer-events:none}

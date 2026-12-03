@@ -628,7 +628,15 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
   const devLinks = async () => { if (!devLinksOn() || Date.now() - linksAt < 60000) return; linksAt = Date.now();
     let d; try { d = await api('sites/links', {...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)}); } catch (e) { return; }
     if (c.isDisposed()) return; const big = Math.max(1, ...d.links.map(x => x.bytes));
-    c.setOption({series:[{id:'devlinks', data:d.links.map(x => ({coords:[x.a_ll, x.b_ll], x, lineStyle:{width:x.bytes ? 1.6 + 4.4 * Math.sqrt(x.bytes / big) : 1.2, opacity:.85,
+    // (2.13.0, Yegor 03.12) each link's own bend (arcRoute, in this map's pixels: a pan or zoom keeps which lines cross):
+    // round arcs that do not cross where another bend avoids it, clear of the other places' points
+    let bend = d.links.map(() => .12);
+    try { const L = d.links.map(x => ({a:c.convertToPixel('geo', x.a_ll), b:c.convertToPixel('geo', x.b_ll), ka:x.a, kb:x.b}));
+      const order = d.links.map((x, i) => i).sort((i, j) => d.links[j].bytes - d.links[i].bytes), pins = L.flatMap(l => [[l.ka, l.a], [l.kb, l.b]]);
+      const gs = arcRoute(order.map(i => L[i]), (j, g) => { const l = L[order[j]]; let cst = 0;
+        for (let t = .1; t <= .9; t += .05) { const [x, y] = g.at(t); for (const [k, q] of pins) if (k !== l.ka && k !== l.kb && Math.hypot(q[0] - x, q[1] - y) < 14) cst += 40; } return cst; });
+      order.forEach((i, j) => { bend[i] = -gs[j].k; }); } catch (e) { /* no geo yet: the default bend */ }
+    c.setOption({series:[{id:'devlinks', data:d.links.map((x, i) => ({coords:[x.a_ll, x.b_ll], x, lineStyle:{curveness:bend[i], width:x.bytes ? 1.6 + 4.4 * Math.sqrt(x.bytes / big) : 1.2, opacity:.85,
       color:x.state === 'gap' ? RED : x.state === 'adjacent' || x.state === 'unobserved' ? 'rgba(160,180,220,.6)' : C.int, type:x.state === 'observed' || x.state === 'silent' ? 'solid' : 'dashed'}}))}]}); };
   devLinks();
   return geo => { if (!c.isDisposed()) { put(dataOpt(geo)); devLinks(); } };
@@ -1712,6 +1720,41 @@ function usageDelta(cur, prev, big){        // ↑ 12% against the period before
 // sites alike (a mesh has no main site); a hub that carries traffic between two other sites shows it. Views as Path
 // analysis: Classic (the Overview map's lines) · Lines · Two lanes, each user's own default. Then the pairs and the
 // routes through a hub, what needs attention, a card per site and the table of every site.
+// (2.13.0, Yegor 03.12) our lines between places are ARCS, never straight (as in Path analysis: our design everywhere), and
+// they do not cross where another bend can avoid it. arcQuad = a quadratic arc a → b bent by k × the distance (k = 0 is a
+// straight line); ECharts «lines» bend the same way with curveness = −k. arcRoute picks each line's bend: a clear
+// round arc first (|k| near .22), then no crossing, no other line close by, and what the caller adds (site boxes, pins)
+function arcQuad(a, b, k){
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], c = [mx - dy * k, my + dx * k];
+  const at = t => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; };
+  let L = 0, p = a; for (let t = .05; t <= 1.001; t += .05) { const q = at(t); L += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; }
+  const off = (t, o) => { const [x, y] = at(t), dx_ = 2 * (1 - t) * (c[0] - a[0]) + 2 * t * (b[0] - c[0]), dy_ = 2 * (1 - t) * (c[1] - a[1]) + 2 * t * (b[1] - c[1]), n = Math.hypot(dx_, dy_) || 1;
+    return [x - dy_ / n * o, y + dx_ / n * o]; };
+  return {a, b, c, k, len:Math.max(1, L), at, off};
+}
+const ARC_K = [.22, -.22, .3, -.3, .15, -.15, .38, -.38, .46, -.46];
+// lines: [{a:[x, y], b:[x, y], ka, kb}] (ka / kb: the ends' keys — lines meeting at a place may touch there), heaviest
+// first; extra(i, g) → the caller's own cost of arc g for line i. → the arcs, in the order given
+function arcRoute(lines, extra = () => 0){
+  const N = 18, R = 16;
+  const pts = g => { const r = []; for (let s = 0; s <= N; s++) r.push(g.at(s / N)); return r; };
+  const segX = (p, q, r, s) => { const d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0]); if (!d) return false;
+    const t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d, u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d; return t > 0 && t < 1 && u > 0 && u < 1; };
+  const near = (q, ends) => ends.some(e => Math.hypot(q[0] - e[0], q[1] - e[1]) < R);
+  const cost = (i, g, P, laid) => { let c = (Math.abs(g.k) - .22) ** 2 * 160 + extra(i, g); const L = lines[i];
+    for (const [j, o] of laid) { if (j === i) continue; const M = lines[j], shared = [];
+      if (L.ka === M.ka || L.ka === M.kb) shared.push(L.a); if (L.kb === M.ka || L.kb === M.kb) shared.push(L.b);
+      for (let s = 0; s < N; s++) { if (near(P[s], shared) && near(P[s + 1], shared)) continue;
+        for (let t = 0; t < N; t++) { if (near(o.P[t], shared) && near(o.P[t + 1], shared)) continue; if (segX(P[s], P[s + 1], o.P[t], o.P[t + 1])) c += 600; } }
+      for (let s = 2; s < N - 1; s += 2) for (let t = 2; t < N - 1; t += 2) { const d = Math.hypot(P[s][0] - o.P[t][0], P[s][1] - o.P[t][1]); if (d < 26) c += (26 - d) * .8; } }
+    return c; };
+  const best = (i, laid) => { let b = null; for (const k of ARC_K) { const g = arcQuad(lines[i].a, lines[i].b, k), P = pts(g), c = cost(i, g, P, laid); if (!b || c < b.c) b = {g, P, c}; } return b; };
+  const out = new Map();
+  lines.forEach((_, i) => { const b = best(i, out); out.set(i, {g:b.g, P:b.P}); });
+  // then each line again against all the others (a later heavy line may have taken the room an earlier one needed)
+  for (let round = 0; round < (lines.length <= 40 ? 2 : 0); round++) lines.forEach((_, i) => { const b = best(i, out); out.set(i, {g:b.g, P:b.P}); });
+  return lines.map((_, i) => out.get(i).g);
+}
 const ST_EYE = 'M1.5 9S4.2 4 9 4s7.5 5 7.5 5-2.7 5-7.5 5S1.5 9 1.5 9zM9 11a2 2 0 1 0 0-4a2 2 0 0 0 0 4z',
   ST_HUB = 'M9 11a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM3 4l4.5 3.6M15 4l-4.5 3.6M3 14l4.5-3.6M15 14l-4.5-3.6',
   ST_LINK = 'M7 11l4-4M6 8L4.5 9.5a2.5 2.5 0 0 0 3.5 3.5L9.5 11.5M12 10l1.5-1.5A2.5 2.5 0 0 0 10 5L8.5 6.5',
@@ -1727,11 +1770,11 @@ function vSites(){
   if (!(META.sites || []).length) { state.view = 'overview'; render(); return; }
   if (!SOFT_BUSY) ST_GEO = null;
   v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
-    <section class="glass panel s12 st-map" id="stMapSec">${ph('globe', T('Sites on the map'), '', '<span id="stTools" class="st-tools"></span>', false, maxBtn())}
+    <section class="glass panel s8 st-map" id="stMapSec">${ph('globe', T('Sites on the map'), '', '<span id="stTools" class="st-tools"></span>', false, maxBtn())}
       <div class="st-mapbox loading" data-wait="map" id="stBox"><div id="stMap"></div><canvas id="stFx"></canvas><div id="stBoxes"></div>
         <div class="st-legend legend" id="stLegend"></div><div id="stStrip"></div><div class="st-povcard" id="stPovCard"></div><div class="st-hint nat" id="stHint"></div></div></section>
-    <section class="glass panel s7 st-pairs">${ph(ST_LINK, T('Between sites'), T('every pair and the routes carried through a hub · click a row to see it on the map'))}<div id="stPairs" class="loading"></div></section>
-    <section class="glass panel s5" id="stAttn">${ph(ST_BELL, T('Needs attention'), '<span id="stAttnSub"></span>')}<div id="stAttnBox" class="loading"></div></section>
+    <div class="s4 st-side"><section class="glass panel" id="stAttn" hidden>${ph(ST_BELL, T('Needs attention'), '<span id="stAttnSub"></span>')}<div id="stAttnBox"></div></section>
+      <section class="glass panel st-pairs">${ph(ST_LINK, T('Between sites'), T('every pair and the routes carried through a hub · click a row to see it on the map'))}<div id="stPairs" class="loading"></div></section></div>
     <div id="stCards" class="s12 sitecards st-cards"></div>
     <section class="glass panel s12">${ph('list', T('All sites'), `<span id="stSub"></span>`)}<div id="stTable" class="loading"></div></section></div>`;
   const seq = renderSeq, qs = new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)});
@@ -1820,9 +1863,12 @@ function vSites(){
       .concat(D.s.overlap ? [row('warn', Tn(D.s.overlap.n, '{n} inside address is in more than one site', '{n} inside addresses are in more than one site') + (D.s.overlap.more ? '+' : ''),
         T('Sites that reuse the same private networks: with all sites chosen, such an address is counted as one host. Choose a site at the top to see each apart.') + ' '
         + D.s.overlap.examples.map(([ip, ss]) => `<span class="mono">${esc(ip)}</span> — ${esc(ss.join(', '))}`).join(' · '), '')] : [])
-      .concat(D.T.length ? [row('info', T('{s} carries traffic between other sites', {s:esc(D.T[0].hub)}), D.T.map(t => `${esc(t.a)} ⇄ ${esc(t.b)}: ${fmtB(t.bytes)} ${T('via {s}', {s:esc(t.hub)})}`).join(' · ') + '. ' + T('Those sites have no direct link: their traffic goes through the hub.'), rangeLabel())] : []);
-    fill('stAttnSub', items.length ? Tn(items.length, '{n} item', '{n} items') : T('nothing'));
-    const el = fill('stAttnBox', items.length ? `<div class="alerts">${items.join('')}</div>` : `<div class="empty">${T('Every site sends; nothing needs attention.')}</div>`); if (!el) return; el.classList.remove('loading');
+      ;
+    // (2.13.0, Yegor 03.12) beside the map, above «Between sites»: shown only when something needs attention (the routes
+    // through a hub are no problem — «Between sites» and the KPI show them)
+    const sec = document.getElementById('stAttn'); if (sec) sec.hidden = !items.length;
+    fill('stAttnSub', Tn(items.length, '{n} item', '{n} items'));
+    const el = fill('stAttnBox', `<div class="alerts">${items.join('')}</div>`); if (!el) return;
     el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
     el.querySelectorAll('[data-evsite]').forEach(b => b.onclick = () => { state.filters = state.filters.filter(f => f.k !== 'site'); putFilter({k:'site', v:b.dataset.evsite, neg:false}); state.view = 'threats'; render(); });
   }
@@ -1868,28 +1914,20 @@ function vSites(){
     const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.2, col); gr.addColorStop(.5, col + '55'); gr.addColorStop(1, col + '00');
     g.fillStyle = gr; g.fillRect(0, 0, n, n); return (SPR[col] = c); };
   const px = ll => chart.convertToPixel('geo', ll);
-  function quad(a, b, k){
-    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], c = [mx - dy * k, my + dx * k];
-    const at = t => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; };
-    let L = 0, p = a; for (let t = .05; t <= 1.001; t += .05) { const q = at(t); L += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; }
-    const off = (t, o) => { const [x, y] = at(t), dx_ = 2 * (1 - t) * (c[0] - a[0]) + 2 * t * (b[0] - c[0]), dy_ = 2 * (1 - t) * (c[1] - a[1]) + 2 * t * (b[1] - c[1]), n = Math.hypot(dx_, dy_) || 1;
-      return [x - dy_ / n * o, y + dx_ / n * o]; };
-    return {a, b, c, k, len:Math.max(1, L), at, off};
-  }
+  const quad = arcQuad;
   const LW = 3;            // two lanes: one per direction, 6 px apart
-  function layout(){       // the bend of each line: no other site's point, no box, clear of the lines laid already
+  function layout(fast){    // the bend of each line (arcRoute): a round arc, no crossing, no other site's point, no box
     const pins = D.S.map(x => ({n:x.name, p:px(x.ll)}));
     const hit = (x, y, own) => { let c = 0;
       for (const r of RECTS) if (!own.includes(r.n) && x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) c += 30;
       for (const q of pins) if (!own.includes(q.n) && Math.hypot(q.p[0] - x, q.p[1] - y) < 18) c += 40; return c; };
-    const order = D.P.map((p, i) => i).sort((x, y) => (D.P[y].ab + D.P[y].ba) - (D.P[x].ab + D.P[x].ba)), laid = [];
-    G = [];
-    for (const i of order) { const p = D.P[i], a = px(by[p.a].ll), b = px(by[p.b].ll); let best = null;
-      for (const k of [0, .08, -.08, .16, -.16, .24, -.24, .32, -.32, .42, -.42]) { const g = quad(a, b, k); let cost = k * k * 120;
-        for (let t = .04; t <= .96; t += .03) { const [x, y] = g.at(t); cost += hit(x, y, [p.a, p.b]);
-          for (const o of laid) for (let u = .1; u <= .9; u += .08) { const [ox, oy] = o.at(u), dd = Math.hypot(ox - x, oy - y); if (dd < 30) cost += (30 - dd) * .8; } }
-        if (!best || cost < best.cost) best = {g, cost}; }
-      laid.push(best.g); G[i] = {i, p, g:best.g}; }
+    const order = D.P.map((p, i) => i).sort((x, y) => (D.P[y].ab + D.P[y].ba) - (D.P[x].ab + D.P[x].ba));
+    // (03.12) while the map is dragged or zoomed every line keeps its bend (a zoom or a pan keeps which lines cross):
+    // the full search again when the map stops
+    if (fast && G.length) { G = G.map(L => L && {i:L.i, p:L.p, g:arcQuad(px(by[L.p.a].ll), px(by[L.p.b].ll), L.g.k)}); return; }
+    const gs = arcRoute(order.map(i => ({a:px(by[D.P[i].a].ll), b:px(by[D.P[i].b].ll), ka:D.P[i].a, kb:D.P[i].b})),
+      (j, g) => { const p = D.P[order[j]]; let c = 0; for (let t = .04; t <= .96; t += .03) { const [x, y] = g.at(t); c += hit(x, y, [p.a, p.b]); } return c; });
+    G = []; order.forEach((i, j) => { G[i] = {i, p:D.P[i], g:gs[j]}; });
   }
   const compact = x => D.S.length > 10 && x.name !== pov && !quiet(x) && x.name !== D.main && !(sel != null && touches(D.P[sel], x.name)) && !(selT != null && [D.T[selT].a, D.T[selT].b, D.T[selT].hub].includes(x.name));
   function placeBoxes(W, H){     // each box: one of 16 places around its point covering no line, no other box, no point, on the map
@@ -1908,7 +1946,7 @@ function vSites(){
         if (!best || cost < best.cost) best = {bx, by_, cost}; }
       x.bx = best.bx; x.by = best.by_; done.push({x:x.bx, y:x.by, w, h}); }
   }
-  function geom(){
+  function geom(fast){
     if (!chart || chart.isDisposed()) return;
     const box = fx.parentNode.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
     fx.width = box.width * dpr; fx.height = box.height * dpr; fx.style.width = box.width + 'px'; fx.style.height = box.height + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1916,7 +1954,7 @@ function vSites(){
     boxes(true);
     document.querySelectorAll('.st-dev').forEach(e => { const b = e.getBoundingClientRect(); if (by[e.dataset.s]) by[e.dataset.s].sz = [b.width, b.height]; });
     RECTS = [];
-    for (let pass = 0; pass < 4; pass++) { layout(); placeBoxes(box.width, box.height); RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); }
+    for (let pass = 0; pass < (fast === true ? 1 : 4); pass++) { layout(fast === true); placeBoxes(box.width, box.height); RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); }
     boxes();
     // (2.13.0, Yegor 03.12) a drag or a zoom lays the lines again on every move: the running points move onto the new lines
     // at the same speed on screen (before, every move dropped them all — the flows vanished while the map was dragged)
@@ -2033,7 +2071,7 @@ function vSites(){
     const lo = D.S.map(x => x.ll[0]), la = D.S.map(x => x.ll[1]), el = document.getElementById('stMap'), W = el.clientWidth, Hh = el.clientHeight;
     chart.setOption({geo:{center:[(Math.min(...lo) + Math.max(...lo)) / 2, (Math.min(...la) + Math.max(...la)) / 2 - .4], zoom:1}});
     if (D.S.length < 2) { chart.setOption({geo:{zoom:8}}); return; }
-    const a = px([Math.min(...lo), Math.max(...la)]), b = px([Math.max(...lo), Math.min(...la)]), k = Math.min((W - 380) / Math.max(1, b[0] - a[0]), (Hh - 190) / Math.max(1, b[1] - a[1]));
+    const a = px([Math.min(...lo), Math.max(...la)]), b = px([Math.max(...lo), Math.min(...la)]), k = Math.min((W - Math.min(380, W * .28)) / Math.max(1, b[0] - a[0]), (Hh - Math.min(190, Hh * .3)) / Math.max(1, b[1] - a[1]));     // (03.12) margins for the boxes as a share of a smaller map
     chart.setOption({geo:{zoom:Math.min(40, Math.max(1, k))}});
   }
   function map(){
@@ -2045,7 +2083,10 @@ function vSites(){
     chart.setOption({animation:false, backgroundColor:'transparent', geo:{map:'world', roam:true, center:[18, 50], zoom:4, scaleLimit:{min:1, max:60}, label:{show:false}, silent:true,
       itemStyle:{areaColor:'rgba(30,56,120,.38)', borderColor:'rgba(110,160,255,.38)', borderWidth:.5}}});
     legend(); povCard(); if (ST_GEO) chart.setOption({geo:ST_GEO}); else fit();
-    chart.on('georoam', () => { const g = chart.getOption().geo[0]; ST_GEO = {center:g.center, zoom:g.zoom}; requestAnimationFrame(geom); });
+    let settle = 0;
+    chart.on('georoam', () => { const g = chart.getOption().geo[0]; ST_GEO = {center:g.center, zoom:g.zoom}; requestAnimationFrame(() => geom(true));
+      clearTimeout(settle); settle = setTimeout(() => geom(), 260); });
+    onCleanup(() => clearTimeout(settle));
     // (03.12, Yegor) the wheel zooms the map only: the page under it stayed scrolling too. Over the site boxes, chips and
     // legend drawn on top of the map the wheel reached the page and never the map (zoomed in, a site's box is under the
     // pointer: no way back out) — it zooms the map there too, round the pointer, as ECharts does over the map itself
