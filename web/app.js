@@ -1917,7 +1917,13 @@ function vSites(){
     document.querySelectorAll('.st-dev').forEach(e => { const b = e.getBoundingClientRect(); if (by[e.dataset.s]) by[e.dataset.s].sz = [b.width, b.height]; });
     RECTS = [];
     for (let pass = 0; pass < 4; pass++) { layout(); placeBoxes(box.width, box.height); RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); }
-    boxes(); parts = []; classic();
+    boxes();
+    // (2.13.0, Yegor 03.12) a drag or a zoom lays the lines again on every move: the running points move onto the new lines
+    // at the same speed on screen (before, every move dropped them all — the flows vanished while the map was dragged)
+    parts = parts.map(q => { const segs = q.segs.map(s => ({...s, L:G[s.L.i]})); if (segs.some(s => !s.L)) return null;
+      const was = q.segs.reduce((a, s) => a + s.L.g.len, 0), now = segs.reduce((a, s) => a + s.L.g.len, 0);
+      return {...q, segs, v:q.v * was / Math.max(1e-9, now)}; }).filter(Boolean);
+    classic();
   }
   function boxes(measure = false){
     const el = document.getElementById('stBoxes'); if (!el || !chart) return;
