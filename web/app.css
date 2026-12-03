@@ -1077,8 +1077,11 @@ html.kiosk .updpill{display:none}
 .st-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .st-mapbox{position:relative;height:560px;border-radius:12px;overflow:hidden}   /* (2.13.0, Yegor 03.12) as the Geolocation map, not the whole page */
 .st-side{display:flex;flex-direction:column;gap:16px;height:0;min-height:100%}   /* as tall as the map beside it, never taller */
-.st-side > .panel{min-height:0} .st-side .st-pairs{flex:1 1 auto;display:flex;flex-direction:column} .st-side #stPairs{flex:1 1 auto;min-height:0;overflow:auto}
-.st-side #stAttn{flex:none;max-height:45%;display:flex;flex-direction:column} .st-side #stAttn[hidden]{display:none} .st-side #stAttnBox{min-height:0;overflow:auto}
+.st-side > .panel{min-height:0} .st-side .st-pairs{flex:1 1 auto;display:flex;flex-direction:column} .st-side #stPairs{flex:1 1 auto;min-height:0;overflow:hidden}
+.st-side .st-pairs .brow{padding:4px 8px;gap:3px 12px} .st-side .bar2{height:4px}
+.st-side [hidden]{display:none !important} .st-side.open{height:auto} .st-side.open #stPairs,.st-side.open #stAttnBox{overflow:visible} .st-map{align-self:start}
+.st-more{all:unset;cursor:pointer;display:block;margin:6px 8px 0;font:600 12.5px var(--f-body);color:var(--blue-hi)} .st-more:hover{text-decoration:underline} .st-more:focus-visible{outline:2px solid var(--blue-hi);border-radius:6px}
+.st-side #stAttn{flex:none;max-height:45%;display:flex;flex-direction:column} .st-side.open #stAttn{max-height:none} .st-side #stAttn[hidden]{display:none} .st-side #stAttnBox{min-height:0;overflow:hidden}
 section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 #stMap,#stFx,#stBoxes{position:absolute;inset:0}
 #stFx,#stBoxes{pointer-events:none}

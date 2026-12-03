@@ -1809,6 +1809,8 @@ function vSites(){
       <section class="glass panel st-pairs">${ph(ST_LINK, T('Between sites'), T('every pair and the routes carried through a hub · click a row to see it on the map'))}<div id="stPairs" class="loading"></div></section></div>
     <div id="stCards" class="s12 sitecards st-cards"></div>
     <section class="glass panel s12">${ph('list', T('All sites'), `<span id="stSub"></span>`)}<div id="stTable" class="loading"></div></section></div>`;
+  // the column beside the map fits again when the page's width changes (the map's height stays)
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (D) fitSide(); })); ro.observe(document.getElementById('stMapSec')); onCleanup(() => ro.disconnect()); }
   const seq = renderSeq, qs = new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)});
   let D = null, by = {}, chart = null, fx = null, ctx = null, G = [], LS = [], parts = [], last = 0, acc = new Map(), RECTS = [], TAKEN = [], FIXED = [], raf = 0, TOP6 = new Set();
   let pov = state.stPov || null, sel = null, selT = null;
@@ -1877,14 +1879,38 @@ function vSites(){
       const vals = p.silent ? `<span style="color:${AMBER}">${T('silent')}</span>` : pov ? `<span class="d">↓${M(mbit(down))}</span> <span class="u">↑${M(mbit(up))}</span>` : `${M(mbit(t))} ${T('Mbit/s')}`;
       const bar = pov ? `<i class="d" style="width:${(100 * down / (t || 1)).toFixed(1)}%;background:${C.down}"></i><i class="u" style="flex:1;background:${C.up}"></i>`
         : `<i class="d" style="width:${(100 * p.ab / (t || 1)).toFixed(1)}%;background:${C.int}"></i><i class="u" style="flex:1;background:${hexA(C.int, .55)}"></i>`;
-      return `<button type="button" class="brow ${i === sel ? 'on' : ''} ${pov && !mine ? 'far' : ''}" data-i="${i}"><span class="n">${esc(a)}<span class="arr">⇄</span>${esc(b)}</span><span class="t">${fmtB(t)}</span><span class="p">${vals}</span>
+      return `<button type="button" class="brow ${i === sel ? 'on' : ''} ${pov && !mine ? 'far' : ''} ${p.silent ? 'silent' : ''}" data-i="${i}"><span class="n">${esc(a)}<span class="arr">⇄</span>${esc(b)}</span><span class="t">${fmtB(t)}</span><span class="p">${vals}</span>
         <span class="bar2" style="width:${(100 * t / mx).toFixed(1)}%">${p.silent ? `<i style="flex:1;background:${AMBER}"></i>` : bar}</span>
         ${i === sel ? `<span class="st-det"><span>${p.links.map(l => `${esc(devLabel(l[0]))} <span class="mono">${esc(l[1])}</span> ⇄ ${esc(devLabel(l[3]))} <span class="mono">${esc(l[4])}</span>`).join(' · ')}</span><span>${esc(p.a)} → ${fmtB(p.ab)} · ${esc(p.b)} → ${fmtB(p.ba)} · ${T('average for the period')}</span>${p.services.length ? `<span>${p.services.map(([n]) => `<span class="tag">${esc(dv(n))}</span>`).join(' ')}</span>` : ''}</span>` : ''}</button>`; }).join('');
     if (D.T.length) html += `<div class="st-sub nat">${icon(ST_HUB, 14)} ${T('carried through a hub')}</div>` + D.T.map((t, j) => `<button type="button" class="brow ${selT === j ? 'on' : ''}" data-t="${j}"><span class="n">${esc(t.a)}<span class="arr">⇄</span>${esc(t.b)} <span class="tag">${T('via {s}', {s:esc(t.hub)})}</span></span><span class="t">${fmtB(t.bytes)}</span><span class="p">${M(mbit(t.bytes))} ${T('Mbit/s')}</span>
       <span class="bar2" style="width:${(100 * t.bytes / mx).toFixed(1)}%"><i style="flex:1;background:repeating-linear-gradient(90deg,${C.int} 0 6px,transparent 6px 9px)"></i></span></button>`).join('');
-    const el = fill('stPairs', html + (D.P.length ? '</div>' : '')); if (!el) return; el.classList.remove('loading');
+    const el = fill('stPairs', html + (D.P.length ? '</div>' : '')); if (!el) return; el.classList.remove('loading'); requestAnimationFrame(fitSide);
     el.querySelectorAll('[data-i]').forEach(r => r.onclick = () => { sel = +r.dataset.i === sel ? null : +r.dataset.i; selT = null; pairs(); boxes(); classic(); });
     el.querySelectorAll('[data-t]').forEach(r => r.onclick = () => { selT = +r.dataset.t === selT ? null : +r.dataset.t; sel = null; pairs(); boxes(); classic(); });
+  }
+  // (2.13.0, Yegor 03.12) the column beside the map never scrolls: it shows what fits — the smallest pairs give way first
+  // (never the chosen one), then the routes through a hub; a «N more — show all» row opens the column to its full length,
+  // «Show fewer» closes it again. Needs attention the same way (its first items stay)
+  let sideOpen = false;
+  function fitSide(){
+    const side = document.querySelector('.st-side'); if (!side) return;
+    side.classList.toggle('open', sideOpen);
+    for (const [id, pick] of [['stAttnBox', b => [...b.querySelectorAll('.alert')].slice(1).reverse()],      // the first one always stays
+                              ['stPairs', b => [...b.querySelectorAll('.brow[data-i]:not(.on):not(.silent)')].reverse().concat([...b.querySelectorAll('.brow[data-t]:not(.on)')].reverse(),
+                                [...b.querySelectorAll('.brow.silent:not(.on)')].reverse())]]) {     // a silent pair gives way last
+      const box = document.getElementById(id); if (!box || box.closest('[hidden]')) continue;
+      box.querySelectorAll('.st-more').forEach(e => e.remove()); box.querySelectorAll('[data-fit]').forEach(e => { e.hidden = false; delete e.dataset.fit; });
+      const list = box.querySelector('.blist, .alerts') || box, more = n => { let m = box.querySelector('.st-more');
+        if (!m) { m = document.createElement('button'); m.type = 'button'; m.className = 'st-more'; m.onclick = () => { sideOpen = !sideOpen; fitSide(); }; list.appendChild(m); }
+        m.textContent = n ? T('{n} more — show all', {n}) : T('Show fewer'); };
+      if (sideOpen) { if (box.dataset.had) more(0); continue; }
+      delete box.dataset.had;
+      if (box.scrollHeight <= box.clientHeight + 1) continue;
+      const rows = pick(box); let n = 0; more(1);
+      for (const r of rows) { if (box.scrollHeight <= box.clientHeight + 1) break; r.hidden = true; r.dataset.fit = 1; n++; more(n); }
+      box.dataset.had = 1;
+      const sub = box.querySelector('.st-sub'); if (sub && !box.querySelector('.brow[data-t]:not([hidden])')) { sub.hidden = true; sub.dataset.fit = 1; }
+    }
   }
   function attention(){
     const q = D.sites.filter(quiet), part = D.sites.filter(x => anyOn && !quiet(x) && x.online < x.devices.length), ev = D.sites.filter(x => x.events_crit || x.events_warn);
@@ -1900,7 +1926,7 @@ function vSites(){
     // through a hub are no problem — «Between sites» and the KPI show them)
     const sec = document.getElementById('stAttn'); if (sec) sec.hidden = !items.length;
     fill('stAttnSub', Tn(items.length, '{n} item', '{n} items'));
-    const el = fill('stAttnBox', `<div class="alerts">${items.join('')}</div>`); if (!el) return;
+    const el = fill('stAttnBox', `<div class="alerts">${items.join('')}</div>`); if (!el) return; requestAnimationFrame(fitSide);
     el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
     el.querySelectorAll('[data-evsite]').forEach(b => b.onclick = () => { state.filters = state.filters.filter(f => f.k !== 'site'); putFilter({k:'site', v:b.dataset.evsite, neg:false}); state.view = 'threats'; render(); });
   }

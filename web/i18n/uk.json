@@ -1,4 +1,6 @@
 {
+ "{n} more — show all": "ще {n} — показати всі",
+ "Show fewer": "Показати менше",
  " (volume scaled up)": " (обсяг перераховано)",
  " On reputation lists: {lists}.": " Є у списках репутації: {lists}.",
  " The collector picks up description changes within a minute.": " Зміни опису колектор підхоплює протягом хвилини.",
