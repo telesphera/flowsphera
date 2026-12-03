@@ -3333,7 +3333,9 @@ def api_sites_graph(q):
         flt = [f for f in json.loads(q.get('f', ['[]'])[0]) if isinstance(f, dict) and f.get('k') not in ('site', 'device')]
     except (ValueError, TypeError):
         raise BadRequest('bad filter JSON')
-    q = {**q, 'f': [json.dumps(flt)]}
+    # (2.13.0) every kind of traffic, as the topology's bytes of each pair: between sites it is mostly inside ↔ inside
+    # (tunnels between private networks) — with the page's «internet» the services and a hub's transit came out empty
+    q = {**q, 'f': [json.dumps(flt)], 't': ['all']}
     topo = network_topology(q)[0]
     where, p, rng, step = scope(q)
     sites = sites_public()

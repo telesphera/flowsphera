@@ -173,6 +173,22 @@ class SitesGraph(unittest.TestCase):
         self.assertEqual(p[('HQ', 'L')]['services'], [['SMB', 9]])
         self.assertEqual(r['transit'], [{'hub': 'HQ', 'a': 'L', 'b': 'W', 'bytes': 25}])
 
+    def test_every_kind_of_traffic_whatever_the_page_shows(self):
+        # between sites the traffic is inside ↔ inside: with the page's «internet» a hub's transit was empty (Sites demo 03.12)
+        import api
+        seen = []
+        old = (api.network_topology, api.sites_public, api.ch, api.scope, api.src)
+        api.network_topology = lambda q: (seen.append(('topo', q['t'])), {'nodes': {}, 'links': []})[1:]
+        api.sites_public = lambda: []
+        api.scope = lambda q: (seen.append(('scope', q['t'])), ('1', {'_t0': 0, '_t1': 3600}, '1h', 60))[1]
+        api.src = lambda p, cols, **k: 'x WHERE 1'
+        api.ch = lambda q, p=None, **k: []
+        try:
+            api.api_sites_graph({'f': ['[]'], 't': ['internet']})
+        finally:
+            api.network_topology, api.sites_public, api.ch, api.scope, api.src = old
+        self.assertEqual(seen, [('topo', ['all']), ('scope', ['all'])])
+
     def test_wireguard_hairpin_and_multi_peer_ends(self):
         # ZL's one wg interface (7) leads to ZN and HV: its counters hold both; the far ends count each way exactly
         sites = [self.site('Default', [], True), self.site('ZL', ['1']), self.site('ZN', ['2']), self.site('HV', ['3'])]

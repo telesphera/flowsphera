@@ -216,7 +216,16 @@ def build(cfg, near, ifaces, exporting, pairs=(), fixed=()):
         if x is not None:
             known.setdefault((a, x), set()).add(b)
 
+    # (2.13.0) a network's home interface — one that holds an inside network (its own address, or the /24 learned above)
+    # with no device behind it — is where the conversation's endpoints sit, never a link: two devices that record the same
+    # conversation through a hub (a branch and the hub's core: a branch's tunnel is known to face the hub) left only the
+    # endpoints' reading, and the branch LAN was drawn facing the core's server VLAN (Sites: branches «linked» directly)
+    home = {(d, i) for n, d, i in owners.nets if i is not None and n.version == 4 and n.prefixlen < 30 and not behind.get((d, i))
+            and (d, i) not in by_subnet and i not in wan.get(d, ())}
+
     def fits(d, x, other):
+        if (d, x) in home:
+            return False
         return x not in wan.get(d, ()) and (d, x) not in known or other in known.get((d, x), ())
     for (d1, d2), cand in votes.items():
         cand = {xy: n for xy, n in cand.items() if fits(d1, xy[0], d2) and fits(d2, xy[1], d1)}

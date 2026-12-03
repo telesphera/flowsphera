@@ -32,6 +32,15 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   acknowledge (an operator on a viewer account too).
 
 ### Fixed
+- **Path analysis and Sites: no false direct links between branches.** When a branch and the hub's core switch (or two
+  branches talking through the hub) both record the same conversation, the branch's LAN was drawn as facing the core's
+  server VLAN or the other branch's LAN, so the Sites map showed branches linked directly. An interface that only holds
+  an inside network with no device behind it is never taken as a link's end now; links found from the records alone
+  (tunnels without configured addresses) are still found.
+- **Sites: services between sites and a hub's transit with any traffic view.** The services of each pair and the
+  traffic a hub carries between two other sites were read with the page's traffic view («Internet» by default), while
+  traffic between sites is mostly inside to inside: they came out empty. They now count every kind of traffic, like the
+  pair's bytes.
 - **An autonomous system shows where its traffic went, with shares.** The AS row showed one country picked at random from
   its records (Microsoft as «Australia» for all of its traffic, Amazon as «Ireland» for 1 MB of 1 GB); now it shows the
   countries of its traffic by bytes, e.g. «US 69 % · CA 26 % · FR 2 % +85», full names on hover.
