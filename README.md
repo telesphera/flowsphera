@@ -101,7 +101,7 @@ carried through a hub, what needs attention, a card per site and a table of all 
 <p align="center"><img src="docs/media/en/sites-pairs.webp" alt="Between sites: each pair with GB and Mbit/s, Berlin DC ⇄ Lviv branch via Kyiv HQ; Needs attention: Kharkiv branch went silent; a card per site with download, upload, top service and records per second" width="100%"></p>
 
 **Seen from** a site turns the map into that site's view: what it downloads from each other site and what it uploads.
-Classic, Lines and Two lanes are three looks at the same map, and each user keeps their own default. The map opens full
+Lines draws each direction as its own arc, one above and one below; Classic is the Overview map's look. Each user keeps their own default. The map opens full
 screen and has a link for a wall screen.
 
 <p align="center"><img src="docs/media/en/sites-seen-from.webp" alt="The map seen from Lviv branch: download to it and upload from it on each line" width="100%"></p>

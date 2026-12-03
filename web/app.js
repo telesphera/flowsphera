@@ -1742,7 +1742,7 @@ function usageDelta(cur, prev, big){        // ↑ 12% against the period before
 // between sites come from Path analysis' L3 topology (api/sites/graph, never address → site: client sites reuse private
 // networks); download / upload are RELATIVE to a «Point of View» site (click a site, as in Path analysis), none = all
 // sites alike (a mesh has no main site); a hub that carries traffic between two other sites shows it. Views as Path
-// analysis: Classic (the Overview map's lines) · Lines · Two lanes, each user's own default. Then the pairs and the
+// analysis: Classic (the Overview map's lines) · Lines (each direction its own arc), each user's own default. Then the pairs and the
 // routes through a hub, what needs attention, a card per site and the table of every site.
 // (2.13.0, Yegor 03.12) our lines between places are ARCS, never straight (as in Path analysis: our design everywhere), and
 // they do not cross where another bend can avoid it. arcQuad = a quadratic arc a → b bent by k × the distance (k = 0 is a
@@ -1787,7 +1787,8 @@ const ST_EYE = 'M1.5 9S4.2 4 9 4s7.5 5 7.5 5-2.7 5-7.5 5S1.5 9 1.5 9zM9 11a2 2 0
   ST_LINK = 'M7 11l4-4M6 8L4.5 9.5a2.5 2.5 0 0 0 3.5 3.5L9.5 11.5M12 10l1.5-1.5A2.5 2.5 0 0 0 10 5L8.5 6.5',
   ST_BELL = 'M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5h-12zM7.5 15.5a1.5 1.5 0 0 0 3 0';
 const LAMP_I = 'M9 2.2a5 5 0 0 0-3 9c.6.5.9 1.1.9 1.8h4.2c0-.7.3-1.3.9-1.8a5 5 0 0 0-3-9M7 15.2h4M7.6 17h2.8';
-const ST_VIEWS = () => [['classic', T('Classic')], ['lines', T('Lines')], ['lanes', T('Two lanes')]];
+// (2.13.0, Yegor 03.12) two views: «Lines» (was «Two lanes») and Classic; the former «Lines» differed only in colour
+const ST_VIEWS = () => [['classic', T('Classic')], ['lanes', T('Lines')]];
 // (2.13.0, Yegor 03.12) the map view the user chose (wheel / drag): kept across the page's own refreshes — each refresh
 // built the map again fitted to the sites, so a zoom went back after a minute; a new visit of the page fits again
 let ST_GEO = null;
@@ -1811,8 +1812,8 @@ function vSites(){
   const seq = renderSeq, qs = new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)});
   let D = null, by = {}, chart = null, fx = null, ctx = null, G = [], LS = [], parts = [], last = 0, acc = new Map(), RECTS = [], TAKEN = [], FIXED = [], raf = 0, TOP6 = new Set();
   let pov = state.stPov || null, sel = null, selT = null;
-  const defView = () => ((ME && ME.prefs) || {}).sites_view || 'lanes';
-  let VIEW = state.stView || defView();
+  const defView = () => { const v = ((ME && ME.prefs) || {}).sites_view; return v === 'classic' ? 'classic' : 'lanes'; };    // a saved «lines» = the Lines of now
+  let VIEW = ['classic', 'lanes'].includes(state.stView) ? state.stView : defView();
   const rps = x => { const v = x.flows / D.secs; return v >= 10 ? fmtN(v) : v.toFixed(1); };    // (2.13.0) records/s of a site
   const mbit = b => b * 8 / D.secs / 1e6, M = x => x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
   const touches = (p, n) => p.a === n || p.b === n;
@@ -2083,9 +2084,9 @@ function vSites(){
       ctx.beginPath(); ctx.moveTo(g.a[0], g.a[1]); ctx.quadraticCurveTo(g.c[0], g.c[1], g.b[0], g.b[1]);
       if (p.silent) { ctx.moveTo(L.g2.a[0], L.g2.a[1]); ctx.quadraticCurveTo(L.g2.c[0], L.g2.c[1], L.g2.b[0], L.g2.b[1]);
         ctx.setLineDash([2, 6]); ctx.lineCap = 'round'; ctx.strokeStyle = AMBER; ctx.lineWidth = 1.6; ctx.globalAlpha = dim; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt'; }
-      else if (VIEW === 'lines' || VIEW === 'lanes') { const r = rel(p, H);     // (03.12) each direction its own arc: one above, one below
+      else if (VIEW === 'lanes') { const r = rel(p, H);     // (03.12) each direction its own arc: one above, one below
         for (const fwd of [true, false]) { const gd = fwd ? L.g : L.g2; ctx.beginPath(); ctx.moveTo(gd.a[0], gd.a[1]); ctx.quadraticCurveTo(gd.c[0], gd.c[1], gd.b[0], gd.b[1]);
-          ctx.strokeStyle = VIEW === 'lines' || !pov ? 'rgba(120,160,255,.55)' : (fwd === r.aNear ? 'rgba(39,211,245,.5)' : 'rgba(255,159,67,.5)'); ctx.lineWidth = sel === L.i ? 1.8 : 1.2; ctx.globalAlpha = dim; ctx.stroke(); } } }
+          ctx.strokeStyle = !pov ? 'rgba(120,160,255,.55)' : (fwd === r.aNear ? 'rgba(39,211,245,.5)' : 'rgba(255,159,67,.5)'); ctx.lineWidth = sel === L.i ? 1.8 : 1.2; ctx.globalAlpha = dim; ctx.stroke(); } } }
     ctx.globalAlpha = 1;
     if (VIEW === 'classic' || reduceMotion) parts = [];
     else {

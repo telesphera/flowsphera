@@ -23,8 +23,8 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   screen). Lines between sites come from the links Path analysis finds (a tunnel's subnet, LLDP, a link set by hand),
   never from addresses, so client sites that reuse the same private networks stay apart. Each line shows the traffic
   both ways in Mbit/s; «Seen from» a site turns it into download and upload as that site sees it. A site that carries
-  traffic between two others (a hub, also one WireGuard interface for several peers) shows how much. Views Classic,
-  Lines and Two lanes, each user's own default. Below: every pair and the routes through a hub with their interfaces and
+  traffic between two others (a hub, also one WireGuard interface for several peers) shows how much. Views Lines (each
+  direction its own arc) and Classic, each user's own default. Below: every pair and the routes through a hub with their interfaces and
   services, what needs attention (a silent site, silent devices, events), a card per site and the table of all sites.
 - **Acknowledge events.** Each security event has an Acknowledge button, and a list has «Acknowledge all»: the events
   marked seen leave the lists and the menu's count of new events, «Show acknowledged» brings them back with who
