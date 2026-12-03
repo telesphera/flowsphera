@@ -32,6 +32,12 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   acknowledge (an operator on a viewer account too).
 
 ### Changed
+- **Path analysis → Stars, drawn anew so that nothing crosses.** The internet is a halo round the whole constellation:
+  each device's own internet links go straight out from it to the halo, the Point of View's up through a gap kept for
+  them. Neighbours that are linked to each other stand side by side round the ring, joined by an arc inside it; a
+  farther device sits in the wedge of the one it is reached through. Device names and interface labels go only where no
+  line runs (an interface with no free place is in the tooltip and the Links table). Before, the lines to the internet
+  crossed the ring and labels lay on lines — reported by users and by our own testing.
 - **Long periods answer faster on busy networks.** Besides the per-page summary tables, FlowSphera now keeps a few
   hourly and daily summaries that hold the site, the device and the direction of all the traffic together, and the pages
   that used to read the records for a day read them. Measured on a network like a customer's (5 devices, 2,400
