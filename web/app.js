@@ -534,6 +534,26 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
       : {name:d.city || d.name, full:`${d.city || ''}${d.country ? ', ' + ccName(d.country) : ''} · ${d.name}`, value:[d.lon, d.lat, 1]}; });
   const siteLbl = [...new Map(sites.map(x => [`${x.name}|${Math.round(x.value[0] * 2)}|${Math.round(x.value[1] * 2)}`, x])).values()];
   const lbl = (pos, size) => ({show:true, position:pos, distance:7, color:'#F2F6FF', fontFamily:'Manrope', fontWeight:700, fontSize:size, textBorderColor:'rgba(4,10,28,.95)', textBorderWidth:3.5, formatter:'{b}'});
+  // the places of the site names: worked out once per layout (the first label asks), each name in turn takes the first
+  // free place of eight round its point
+  let SL = [];
+  const meas = document.createElement('canvas').getContext('2d');
+  const siteLabelAt = prm => {
+    if (prm.dataIndex === 0 || !SL.length) {
+      meas.font = '700 13px Manrope, sans-serif'; const taken = [], pts = siteLbl.map(x => c.convertToPixel('geo', [x.value[0], x.value[1]])), h = 18;
+      // the sites with more devices take their places first (the head office keeps its name on the whole world)
+      const nDev = n => sites.filter(y => y.name === n).length, order = siteLbl.map((x, i) => i).sort((i, j) => nDev(siteLbl[j].name) - nDev(siteLbl[i].name));
+      SL = []; for (const i of order) SL[i] = (x => { const [px_, py] = pts[i], w = meas.measureText(x.name).width + 8;
+        const cand = [[px_ + 10, py - h / 2], [px_ - 10 - w, py - h / 2], [px_ - w / 2, py - 14 - h], [px_ - w / 2, py + 12],
+          [px_ + 8, py - 8 - h], [px_ + 8, py + 8], [px_ - 8 - w, py - 8 - h], [px_ - 8 - w, py + 8]];
+        const free = ([x0, y0]) => !taken.some(r => x0 < r.x + r.w + 3 && x0 + w + 3 > r.x && y0 < r.y + r.h + 2 && y0 + h + 2 > r.y)
+          && !pts.some(([qx, qy], j) => j !== i && qx > x0 - 12 && qx < x0 + w + 12 && qy > y0 - 12 && qy < y0 + h + 12);     // clear of the other marks' guards too
+        const at = cand.find(free); if (!at) return null; taken.push({x:at[0], y:at[1], w, h}); return {x:at[0], y:at[1]}; })(siteLbl[i]);
+    }
+    const a = SL[prm.dataIndex];
+    // placed: in the overlap check too, where its big invisible mark outranks every city name (that one gives way)
+    return a ? {x:a.x + 4, y:a.y + 2, align:'left', verticalAlign:'top', hideOverlap:true} : {hideOverlap:true, fontSize:0};
+  };
   c.setOption({animation:false, tooltip:{...tipBase(), trigger:'item', formatter:p => p.seriesType === 'lines' ? '' : p.componentType === 'geo' ? esc(p.name) : `${esc(p.data && p.data.full || p.name)}${p.data && p.data.v ? '<br><b>' + fmtB(p.data.v) + '</b>' : ''}${p.seriesId === 'remotes' ? '<br><span style="opacity:.7">' + T('Click: show only this place') + '</span>' : ''}`},
     geo:{map:'world', roam:true, zoom:1.25, center:[15, 35], scaleLimit:{min:1, max:60}, label:{show:false},     /* (2.12.4, forum #81) closer than 10×: devices across one city */
       // (2.12.4) a country's own tooltip: ECharts gives the geo regions the component's tooltip, not the chart's formatter
@@ -553,7 +573,11 @@ function flatMap(el, geo, onConn, arcs = !isCustom()){
       // invisible 48 px mark so it outranks every city label in ECharts' overlap check (priority = the mark's area): a
       // city whose name would cross it is hidden (its name shows on hover), never drawn over it
       {id:'siteLbl', type:'scatter', coordinateSystem:'geo', zlevel:4, silent:true, symbolSize:48, itemStyle:{color:'rgba(0,0,0,0)'}, tooltip:{show:false},
-        label:{...lbl('left', 13), distance:-11}, labelLayout:{hideOverlap:true}, data:siteLbl},
+        // (2.13.0, Yegor 03.12) two sites close together (Kyiv and Kharkiv zoomed in): each name finds its own place round
+        // its point (right, left, above, below, the corners) clear of the other names and points — they used to hide each
+        // other (Kyiv HQ was gone). Only when no place is left (the whole world, a dozen sites in one country) a name gives
+        // way, never overlapping; city names still give way to them
+        label:{...lbl('left', 13), distance:-11}, labelLayout:siteLabelAt, data:siteLbl},
       // …and a blank label over the device's own mark: a city name that would run under it is hidden as well
       {id:'siteGuard', type:'scatter', coordinateSystem:'geo', zlevel:4, silent:true, symbolSize:48, itemStyle:{color:'rgba(0,0,0,0)'}, tooltip:{show:false},
         label:{show:true, position:'inside', formatter:'\u2003', fontSize:16, color:'rgba(0,0,0,0)'}, labelLayout:{hideOverlap:true}, data:siteLbl},
