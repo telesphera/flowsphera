@@ -1930,6 +1930,12 @@ function vSites(){
     el.innerHTML = `<b>${icon(ST_EYE, 14)} ${T('Seen from {s}', {s:esc(pov)})}</b><span><span class="d">↓ ${fmtB(x.d)}</span> · <span class="u">↑ ${fmtB(x.u)}</span> ${Tn(np, 'with {n} site', 'with {n} sites')}</span>${x.carried ? `<span>${icon(ST_HUB, 13)} ${T('carries {v} between other sites', {v:`<b>${fmtB(x.carried)}</b>`})}</span>` : ''}<button type="button" class="btn tiny" data-allsites>${T('All sites alike')}</button>`;
     el.querySelector('[data-allsites]').onclick = () => setPov(null);
   }
+  // the panels over the map (legend, banner, the point-of-view card, the hint): no box and no speed under them. Again each
+  // time the legend changes — «Seen from» makes it longer, and a speed went under it (03.12)
+  function fixedRects(){
+    if (!fx) return; const box = fx.parentNode.getBoundingClientRect();
+    FIXED = [...fx.parentNode.querySelectorAll('.st-legend,.st-strip,.st-povcard,.st-hint')].filter(e => e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return {x:b.left - box.left - 6, y:b.top - box.top - 6, w:b.width + 12, h:b.height + 12}; });
+  }
   function legend(){
     const el = document.getElementById('stLegend'); if (!el) return;
     el.innerHTML = pov ? `<span><i class="bar" style="background:${C.down}"></i>${T('download to {s}', {s:esc(pov)})}</span><span><i class="bar" style="background:${C.up}"></i>${T('upload from it')}</span>${D.T.length ? `<span><i class="bar dash" style="color:${C.int}"></i>${T('through a hub')}</span>` : ''}<span><i class="bar dash" style="color:${AMBER}"></i>${T('silent')}</span>`
@@ -1938,6 +1944,7 @@ function vSites(){
     const q = D.sites.filter(quiet);
     fill('stStrip', q.length ? `<div class="st-strip"><span class="sev">!</span><span>${T('{s}: no flows since {t}', {s:`<b>${esc(q[0].name)}</b>`, t:since(q[0])})}${q.length > 1 ? ` · ${T('{n} more', {n:q.length - 1})}` : ''}</span><button type="button" class="btn tiny" data-attn>${T('Details')} ↓</button></div>` : '');
     const a = document.querySelector('[data-attn]'); if (a) a.onclick = () => document.getElementById('stAttn').scrollIntoView({behavior:'smooth'});
+    fixedRects();
   }
 
   // ---------------- the map ----------------
@@ -1991,7 +1998,7 @@ function vSites(){
     if (!chart || chart.isDisposed()) return;
     const box = fx.parentNode.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
     fx.width = box.width * dpr; fx.height = box.height * dpr; fx.style.width = box.width + 'px'; fx.style.height = box.height + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    FIXED = [...fx.parentNode.querySelectorAll('.st-legend,.st-strip,.st-povcard,.st-hint')].filter(e => e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return {x:b.left - box.left - 6, y:b.top - box.top - 6, w:b.width + 12, h:b.height + 12}; });
+    fixedRects();
     boxes(true);
     document.querySelectorAll('.st-dev').forEach(e => { const b = e.getBoundingClientRect(); if (by[e.dataset.s]) by[e.dataset.s].sz = [b.width, b.height]; });
     const rects = () => { RECTS = D.S.map(x => ({n:x.name, x:x.bx, y:x.by, w:(x.sz || [0])[0], h:(x.sz || [0, 0])[1]})); };

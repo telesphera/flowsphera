@@ -91,20 +91,20 @@ branches that reuse the same private networks stay apart. Each line shows the tr
 the middle of most of it is marked **main**. A site that carries traffic between two others is marked **hub**, with how
 much it carries.
 
-<p align="center"><img src="docs/media/en/sites-map.webp" alt="Sites page: six sites on the map — Kyiv HQ as the main site and hub, tunnels to Lviv, Odesa, Kharkiv, Warsaw and Berlin, Warsaw ↔ Berlin direct, Kharkiv silent with a red banner" width="100%"></p>
+<p align="center"><img src="docs/media/en/sites-map.webp" alt="Sites page: six sites on the map, each pair of sites joined by two arcs, one per direction — Kyiv HQ as the main site and hub, Warsaw ↔ Berlin direct, Kharkiv silent with a red banner; beside the map Needs attention and Between sites; a card per site below" width="100%"></p>
 
 When every device of a site stops sending flows, the site turns red. After 5 minutes of silence (you can change this
 in Settings → Events) the critical **Site went silent** event starts and goes to every alert channel, like any other
-event. Below the map: every pair of sites with its traffic, the routes
-carried through a hub, what needs attention, a card per site and a table of all of them.
+event. Beside the map: what needs attention (only when something does) and every pair of sites with its traffic and
+the routes carried through a hub. Below it: a card per site and a table of all of them.
 
-<p align="center"><img src="docs/media/en/sites-pairs.webp" alt="Between sites: each pair with GB and Mbit/s, Berlin DC ⇄ Lviv branch via Kyiv HQ; Needs attention: Kharkiv branch went silent; a card per site with download, upload, top service and records per second" width="100%"></p>
+<p align="center"><img src="docs/media/en/sites-pairs.webp" alt="A card per site with download, upload, its traffic over the period, top service, devices on air and records per second; the table of all sites below" width="100%"></p>
 
 **Seen from** a site turns the map into that site's view: what it downloads from each other site and what it uploads.
-Lines draws each direction as its own arc, one above and one below; Classic is the Overview map's look. Each user keeps their own default. The map opens full
-screen and has a link for a wall screen.
+**Lines** draws each direction as its own arc, one above and one below; **Classic** is the Overview map's look. Each
+user keeps their own default. The map opens full screen and has a link for a wall screen.
 
-<p align="center"><img src="docs/media/en/sites-seen-from.webp" alt="The map seen from Lviv branch: download to it and upload from it on each line" width="100%"></p>
+<p align="center"><img src="docs/media/en/sites-seen-from.webp" alt="The map seen from Lviv branch: download to it in cyan and upload from it in orange, each on its own arc, with Mbit/s on each pair" width="100%"></p>
 
 The **Sites panel** can take the place of any Overview panel: silent sites first, then each site's traffic, devices on
 air and events. Events of a device in a site carry the site's name, and every page can be narrowed to one site with
