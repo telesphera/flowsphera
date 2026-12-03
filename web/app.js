@@ -2963,7 +2963,7 @@ function createTopoMap(host, opts){
     const L0 = layout(), hop = new Map([[data.pov, 0]]), q = [data.pov];
     while (q.length) { const c = q.shift(); for (const l of data.links) { if (l.b === 'internet') continue; const o = l.a === c ? l.b : l.b === c ? l.a : null; if (o && !hop.has(o)) { hop.set(o, hop.get(c) + 1); q.push(o); } } }
     const maxHop = Math.max(1, ...[...hop.values()]); devices().forEach(n => { if (!hop.has(n.ip)) hop.set(n.ip, maxHop); });
-    const w0 = host.clientWidth, hh = Math.max(BASE, 720 + 120 * (maxHop - 1)); sizeTo(w0, hh);
+    const w0 = host.clientWidth, hh = Math.max(BASE, Math.min(720 + 120 * (maxHop - 1), Math.round(w0 * .7))); sizeTo(w0, hh);     // a narrow panel: not taller than wide
     // room between the outer ring and the halo for a device's name and its internet link
     const HALO = 96, cx = W / 2, cy = H / 2 + 14, RX = Math.max(170, Math.min(W / 2 - 120 - HALO, (H / 2 - 50 - HALO) * 1.9)), RY = Math.max(130, H / 2 - 50 - HALO);
     const K = h => maxHop < 2 ? 1 : .52 + .48 * (h - 1) / (maxHop - 1), HX = RX + HALO, HY = RY + HALO * .85;
