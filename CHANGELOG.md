@@ -31,6 +31,15 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   acknowledged them and when, and Undo takes it back. The charts and the reports still count every event. Any user can
   acknowledge (an operator on a viewer account too).
 
+### Changed
+- **Long periods answer faster on busy networks.** Besides the per-page summary tables, FlowSphera now keeps a few
+  hourly and daily summaries that hold the site, the device and the direction of all the traffic together, and the pages
+  that used to read the records for a day read them. Measured on a network like a customer's (5 devices, 2,400
+  records/s, a week of history), against 2.12.9: QoS for a day 21.2 s → 3.5 s, Through device 19.2 s → 1.7 s, Ports
+  7.2 s → 0.6 s; all the pages' requests for 6 hours and for a day together about 1.6 times as fast. After the upgrade these summaries are filled
+  from your history in the background (about half an hour for 38 billion records in our test); the pages work all the
+  time, reading the records until the summaries are ready.
+
 ### Fixed
 - **Path analysis and Sites: no false direct links between branches.** When a branch and the hub's core switch (or two
   branches talking through the hub) both record the same conversation, the branch's LAN was drawn as facing the core's
