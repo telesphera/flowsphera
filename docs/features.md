@@ -2,6 +2,9 @@
 
 [← FlowSphera](../README.md) · [Install](install.md) · [Exporters](exporters.md) · [Features](features.md) · [Editions](editions.md) · [Backups](backups.md) · [Configuration](configuration.md) · [API](api.md) · [Security](security.md) · [Performance](performance.md)
 
+**New in 2.13**
+- **Sites**: every location on one map with the links between them, the main site and hubs, *Seen from* a site, a **Site went silent** event and an Overview panel; **Acknowledge** for events; long periods faster.
+
 **New in 2.12**
 - (2.12.7) **Saved filters** in the search box; each user's **sign-out time** (never, for a wall screen); **Server state** in Settings → General with one outage line on every page; **ntfy** notifications; a **comment** for a host.
 - Lists opened full screen **fill the screen's height** (wall screens); a **click on a city** on the map or the globe filters by it — (2.12.4) on the flat map a **click on a country** too, zoom up to 60×, a line to every marked place; a **click on the globe** stops its turning (the next one starts it, the browser remembers); **Names from DNS** in Settings → Flow configuration, each one *Make it my name*.
