@@ -1718,10 +1718,14 @@ const ST_EYE = 'M1.5 9S4.2 4 9 4s7.5 5 7.5 5-2.7 5-7.5 5S1.5 9 1.5 9zM9 11a2 2 0
   ST_BELL = 'M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5h-12zM7.5 15.5a1.5 1.5 0 0 0 3 0';
 const LAMP_I = 'M9 2.2a5 5 0 0 0-3 9c.6.5.9 1.1.9 1.8h4.2c0-.7.3-1.3.9-1.8a5 5 0 0 0-3-9M7 15.2h4M7.6 17h2.8';
 const ST_VIEWS = () => [['classic', T('Classic')], ['lines', T('Lines')], ['lanes', T('Two lanes')]];
+// (2.13.0, Yegor 03.12) the map view the user chose (wheel / drag): kept across the page's own refreshes — each refresh
+// built the map again fitted to the sites, so a zoom went back after a minute; a new visit of the page fits again
+let ST_GEO = null;
 function vSites(){
   const v = document.getElementById('view');
   // (2.13.0, Yegor 30.11) «Default» always exists, so the page is always there (a server before it: the Overview)
   if (!(META.sites || []).length) { state.view = 'overview'; render(); return; }
+  if (!SOFT_BUSY) ST_GEO = null;
   v.innerHTML = `<div class="grid"><div id="stKpi" style="display:contents"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
     <section class="glass panel s12 st-map" id="stMapSec">${ph('globe', T('Sites on the map'), '', '<span id="stTools" class="st-tools"></span>', false, maxBtn())}
       <div class="st-mapbox loading" data-wait="map" id="stBox"><div id="stMap"></div><canvas id="stFx"></canvas><div id="stBoxes"></div>
@@ -2034,10 +2038,17 @@ function vSites(){
     chart = mkChart(document.getElementById('stMap'));
     chart.setOption({animation:false, backgroundColor:'transparent', geo:{map:'world', roam:true, center:[18, 50], zoom:4, scaleLimit:{min:1, max:60}, label:{show:false}, silent:true,
       itemStyle:{areaColor:'rgba(30,56,120,.38)', borderColor:'rgba(110,160,255,.38)', borderWidth:.5}}});
-    legend(); povCard(); fit();
-    chart.on('georoam', () => requestAnimationFrame(geom));
+    legend(); povCard(); if (ST_GEO) chart.setOption({geo:ST_GEO}); else fit();
+    chart.on('georoam', () => { const g = chart.getOption().geo[0]; ST_GEO = {center:g.center, zoom:g.zoom}; requestAnimationFrame(geom); });
+    // (03.12, Yegor) the wheel zooms the map only: the page under it stayed scrolling too. Over the site boxes, chips and
+    // legend drawn on top of the map the wheel reached the page and never the map (zoomed in, a site's box is under the
+    // pointer: no way back out) — it zooms the map there too, round the pointer, as ECharts does over the map itself
+    box.addEventListener('wheel', e => { e.preventDefault();
+      if (!chart || chart.isDisposed() || e.target.closest('#stMap') || !e.deltaY) return;
+      const r = document.getElementById('stMap').getBoundingClientRect();
+      chart.dispatchAction({type:'geoRoam', componentType:'geo', zoom:e.deltaY < 0 ? 1.1 : 1 / 1.1, originX:e.clientX - r.left, originY:e.clientY - r.top}); }, {passive:false});
     setTimeout(geom, 60); setTimeout(geom, 400);
-    if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (chart && !chart.isDisposed()) { chart.resize(); fit(); geom(); } })); ro.observe(box); onCleanup(() => ro.disconnect()); }
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (chart && !chart.isDisposed()) { chart.resize(); if (!ST_GEO) fit(); geom(); } })); ro.observe(box); onCleanup(() => ro.disconnect()); }
     // the canvas lets the pointer through (drag and zoom the map); a click near a line picks it
     chart.getZr().on('click', e => { const x = e.offsetX, y = e.offsetY; let best = null, bd = 10;
       for (const L of G) if (L) for (let t = 0; t <= 1; t += .02) { const [a, b] = L.g.at(t), d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; best = L.i; } }
