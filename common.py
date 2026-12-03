@@ -1330,6 +1330,12 @@ def server_is_src_sql(proto='proto', sport='int_port', dport='ext_port'):
             f"if({ks} != {kd}, {ks}, {sport} < {dport}))")
 
 
+def l7_port_sql():
+    """(2.13.0) The port that names a stored record's protocol (as the collector chose it): the inside host's own port
+    when it is the server of an internet session (up / down), else ext_port (inside traffic: ext_* is the server)."""
+    return f"if(dir IN ('up', 'down') AND {server_is_src_sql('proto', 'int_port', 'ext_port')}, int_port, ext_port)"
+
+
 def classify_l7_sql(proto='proto', port='ext_port'):
     """classify_l7()[0] as a ClickHouse expression."""
     names = {**{k: v[0] for k, v in PORTS.items()}, **PORT_NAMES}

@@ -460,7 +460,10 @@ class Collector:
             ii, (nat_ip, nat_port) = (nat_ip, nat_port), ii
 
         country, city, lat, lon, asn, as_org = self.geo.lookup(ei[0])
-        l7, port_service = classify_l7(proto, ei[1])
+        # (2.13.0, Yegor 03.12) the session's protocol is named by the SERVER's port, on whichever side it is: an inside
+        # server reached from the internet (a published site, a VIP, the device's own SSL-VPN / SSH) has the outside
+        # client's random source port as ext_port — its sessions were «TCP other» (the Optiplex: 99.9 % of 13 GiB a week)
+        l7, port_service = classify_l7(proto, ii[1] if d in ('up', 'down') and server_is_src(proto, ii[1], ei[1]) else ei[1])
         self.buf.append({
             'ts': utc(end), 'ts_start': utc_ms(start), 'exporter': e.ip, 'in_if': in_if, 'out_if': out_if, 'dir': d,
             'int_ip': ii[0], 'int_port': ii[1], 'ext_ip': ei[0], 'ext_port': ei[1], 'proto': proto,

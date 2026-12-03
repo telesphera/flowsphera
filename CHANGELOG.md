@@ -80,6 +80,11 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 - **Ports of a server show what it serves.** With a host filter on inside traffic, the Ports page (and `port:`) of a host
   that others connect to listed its clients' source ports — thousands of random numbers; it now lists the ports it
   serves (22, 445, 3389 …) with their volume. The Flows table shows every port beside its own host, as before.
+- **Your own servers' internet traffic gets its protocol.** Sessions that come from the internet to a server of yours (a
+  published site, a forwarded port, the device's own SSL-VPN or SSH) were named by the visitor's random source port —
+  «TCP other» / «UDP other» in the protocol lists, charts and a host's card. They are now named by the server's port:
+  HTTPS, SSH, WireGuard, L2TP, IPsec … A port you renamed in Settings follows the same rule. New records only: what was
+  stored before keeps its old name.
 - **The three biggest services of each path are exact** (Through device and Path analysis). They were picked by an
   approximate count, so the third one could be another service of nearly the same volume.
 - **Countries under a port filter are exact.** Top countries (and the country of an AS) on the Ports and Services pages

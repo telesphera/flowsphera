@@ -15,7 +15,7 @@ import os
 import threading
 import time
 
-from common import CHError, ch, classify_l7_sql, port_service_sql, server_is_src_sql, sql_str
+from common import CHError, ch, classify_l7_sql, l7_port_sql, port_service_sql, server_is_src_sql, sql_str
 
 BUCKET = 300        # the finest bucket (5 minutes); charts use rollups only with steps that are multiples of a table's own
 VERSION = 1          # bump when a definition below changes: the tables are then built again
@@ -524,9 +524,11 @@ def relabel_records(names):
     """{(proto, port): l7}: the stored records of those ports get these L7 names (the rollups follow later)."""
     if not names:
         return
-    arms = ', '.join(f"(proto, ext_port) = ({int(p)}, {int(n)}), '{sql_str(v)}'" for (p, n), v in sorted(names.items()))
+    # (2.13.0) by the server's port, as the collector names them (an inside server's internet sessions: int_port)
+    sp = l7_port_sql()
+    arms = ', '.join(f"(proto, {sp}) = ({int(p)}, {int(n)}), '{sql_str(v)}'" for (p, n), v in sorted(names.items()))
     keys = ', '.join(f'({int(p)}, {int(n)})' for p, n in sorted(names))
-    ch(f"ALTER TABLE flows UPDATE l7 = multiIf({arms}, l7) WHERE (proto, ext_port) IN ({keys})", timeout=3600,
+    ch(f"ALTER TABLE flows UPDATE l7 = multiIf({arms}, l7) WHERE (proto, {sp}) IN ({keys})", timeout=3600,
        settings={'mutations_sync': 2})
 
 
