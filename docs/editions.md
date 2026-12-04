@@ -35,9 +35,13 @@ bound to that server: it holds there and nowhere else, so a copied disk or a sha
 machine. Once a day FlowSphera confirms the license with the license server and picks up a renewal by itself — nothing
 to re-enter when you extend the subscription (*Check for renewal* in Settings → License, or
 `sudo flowsphera license renew`, asks at once). If the server cannot be reached for a while, the license keeps working;
-only after 30 days without a confirmation do the Community limits apply until it is reached again.
+only after 30 days without a confirmation do the Community limits apply until it is reached again. Each
+check-in carries a one-time token that is replaced every time (2.12.8): a licence used as intended notices nothing,
+while a copy of a licensed installation (a cloned server, VM or container) is visible to us. Offline licences and the
+Community edition are not affected.
 
-What leaves your server: the key or license, the server's Instance ID and salted hashes of its hardware — no flow
+What leaves your server: the key or license, the server's Instance ID, salted hashes of its hardware and that
+one-time token — no flow
 data, no addresses, nothing about your network.
 
 **Moving to another server**: *Deactivate* in Settings → License (or `sudo flowsphera license deactivate`) frees the

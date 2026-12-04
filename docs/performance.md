@@ -2,7 +2,31 @@
 
 [← FlowSphera](../README.md) · [Install](install.md) · [Exporters](exporters.md) · [Features](features.md) · [Editions](editions.md) · [Backups](backups.md) · [Configuration](configuration.md) · [API](api.md) · [Security](security.md) · [Performance](performance.md)
 
-**Long periods (1.17.0).** A synthetic busy network sending 5,000 records/s (the most Community stores) for 12 hours —
+## Long periods on a busy network (2.13.0)
+
+Measured on a network like a customer's — 5 devices, 2,400 records/s, a week of history — against 2.12.9, in
+FlowSphera's regression lab before the release:
+
+| The day | 2.12.9 | 2.13.0 |
+|---|---|---|
+| QoS | 21.2 s | 3.5 s |
+| Through device | 19.2 s | 1.7 s |
+| Ports | 7.2 s | 0.6 s |
+
+All the pages' requests for 6 hours and for a day together are about 1.6 times as fast. 2.13 keeps a few hourly and
+daily summaries that hold the site, the device and the direction of all the traffic together, so the pages that used
+to read the records for a day read them. After an upgrade these summaries are filled from your history in the
+background (about half an hour for 38 billion records in our test); the pages work all the time, reading the records
+until the summaries are ready.
+
+## Earlier measurements
+
+Each section names the version it was measured on. Since 2.13 every release is compared for speed with earlier
+releases in our regression lab before it is published.
+
+### Long periods (1.17.0)
+
+A synthetic busy network sending 5,000 records/s (the most Community stores) for 12 hours —
 216 million records, 9.7 GiB on disk — and pages asked for the day that holds them, in a VM with 6 vCPUs of an Intel Core i5-1145G7 and 12 GB of RAM (ClickHouse ~6 GiB),
 measured on 2026-10-25 by FlowSphera's regression lab: the same data, first on 1.16.2, then upgraded to 1.17.0 and its
 new summary tables filled; 656 requests (every page × period × filter), nothing cached. A page sends its requests at
@@ -24,6 +48,8 @@ All 656 requests together: 2,897 s → 682 s; rows read by ClickHouse: 158 billi
 every summary table was compared with the records, row by row (the same keys and sums): identical. What still reads
 the records for a day: a chosen host's ports, QoS and geolocation, the device map under a port filter (the slowest
 request left: 27 s), and live windows of a few minutes.
+
+### Receiving and pages (1.3.3)
 
 Measured on 2026-10-08 with FlowSphera 1.3.3 in a VM with 4 vCPUs of an Intel Core i5-1145G7 (a laptop-class CPU)
 and 4 GB of RAM; ClickHouse runs in the same VM with the 2 GiB the installer gives it on such a machine.
@@ -60,7 +86,9 @@ been measured yet. Answers for 6 hours or more are kept on the server for 60 s, 
 same period get them at once. On a small office network (about 4 records/s, 330,000 records a day; real data) every
 Overview request for 24 hours or 7 days is answered in under 0.1 s.
 
-**A busy network (1.8.1).** 2,400 records/s — a day of about 207 million records (7.3 GiB) plus the live stream —
+### A busy network (1.8.1)
+
+2,400 records/s — a day of about 207 million records (7.3 GiB) plus the live stream —
 in a VM with 4 vCPUs and 8 GB of RAM (ClickHouse 3.9 GiB). Requests the pages send for 24 hours, nothing cached:
 
 | Request | 1.8.0 | 1.8.1 |

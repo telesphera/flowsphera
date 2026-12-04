@@ -3,7 +3,9 @@
 [← FlowSphera](../README.md) · [Install](install.md) · [Exporters](exporters.md) · [Features](features.md) · [Editions](editions.md) · [Backups](backups.md) · [Configuration](configuration.md) · [API](api.md) · [Security](security.md) · [Performance](performance.md)
 
 - Passwords are stored as scrypt hashes with per-user salt; only SHA-256 digests of session tokens are
-  stored. Sessions use an `HttpOnly`, `SameSite=Strict` cookie and expire after 7 days of inactivity.
+  stored. Sessions use an `HttpOnly`, `SameSite=Strict` cookie. Each user is signed out after the time an administrator
+  sets in *Settings → Users* — 1 hour, 8 hours, a day, 7 days, 30 or 90 days without use — or never, for the account
+  of a NOC or wall screen (2.12.7).
 - Five failed logins from one address within five minutes block further attempts for a while.
 - Roles are enforced by the API, not only hidden in the UI.
 - The web interface is HTTPS-only (TLS 1.2+). Plain `http://` on the same port is redirected to
@@ -16,6 +18,8 @@
   `X-Forwarded-Proto: https` there).
 - The Telegram bot token and the SMTP password are kept in `/var/lib/flowsphera/notify.json` (readable by the service
   only), never sent to the browser and never written to the log.
+- Backups (*Settings → Backups*) can be encrypted with a passphrase (AES-256-GCM) before they are copied to S3,
+  SFTP or FTP / FTPS.
 - ClickHouse listens on `127.0.0.1` only; user filters reach it as bound query parameters.
 - Services run as the unprivileged `flowsphera` user with a read-only system (`ProtectSystem=strict`);
   users, sessions and devices added from the UI are stored in `/var/lib/flowsphera`.
