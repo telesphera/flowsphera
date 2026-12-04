@@ -31,7 +31,8 @@ configuration for your vendor.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/telesphera/flowsphera/main/install.sh | \
-  sudo FT_ADMIN_PASSWORD='change-me-now' FT_VENDOR=Fortinet FT_EXPORTER_IP=192.0.2.1 bash -s -- --yes --accept-eula
+  sudo FT_ADMIN_PASSWORD='change-me-now' FT_VENDOR=Fortinet FT_EXPORTER_IP=192.0.2.1 \
+  bash -s -- --yes --accept-eula
 ```
 
 > [!IMPORTANT]
