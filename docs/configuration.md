@@ -2,6 +2,8 @@
 
 [← FlowSphera](../README.md) · [Install](install.md) · [Exporters](exporters.md) · [Features](features.md) · [Editions](editions.md) · [Backups](backups.md) · [Configuration](configuration.md) · [API](api.md) · [Security](security.md) · [Performance](performance.md)
 
+## Settings file
+
 `/etc/flowsphera/env`:
 
 | Variable | Default | Meaning |
@@ -22,6 +24,8 @@
 | `FT_UPDATE_CHECK` | *(empty = on)* | (2.11.0) `0` / `off` = never look for a new version (a server without the Internet); otherwise the web service reads the published VERSION and BUILD every 12 hours and administrators see *2.x.y available*. The switch in *Settings → General → Updates* does the same per installation |
 | `FT_BACKUP_DIR` | `/var/backups/flowsphera` | where backups are kept on the server; change it with `sudo flowsphera upgrade --force --backup-dir DIR` (ClickHouse sees it as `/backups`) |
 
+## Devices
+
 Devices are best described from the UI (*Settings → Devices → Connect device*, admins only; the collector picks
 changes up within a minute). Those are kept in `/var/lib/flowsphera/exporters.json`. `/etc/flowsphera/exporters.json`
 is for a deployment that brings its devices along (configuration management): empty (`{}`) on a normal install, and
@@ -30,6 +34,8 @@ JSON file and bring it back (another server, or many devices edited by hand; SNM
 A device whose export moves to another address: *Edit → Change address…* — everything set for it moves, and the old
 address stays an alias, so its records keep counting as that device's. A source that sends but is not described shows
 as «not described» and leaves the list 15 minutes after it stops; *Ignore* drops what it sends.
+
+### The device file
 
 A device as either file (or an export) describes it:
 

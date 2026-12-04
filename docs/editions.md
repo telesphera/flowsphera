@@ -2,6 +2,8 @@
 
 [← FlowSphera](../README.md) · [Install](install.md) · [Exporters](exporters.md) · [Features](features.md) · [Editions](editions.md) · [Backups](backups.md) · [Configuration](configuration.md) · [API](api.md) · [Security](security.md) · [Performance](performance.md)
 
+## Community and Pro
+
 | | **FlowSphera Community** (free) | **FlowSphera Pro** (license for one server) |
 |---|---|---|
 | Records per second | up to **5,000** (averaged over a minute, so bursts pass) | no limit, or per license |
@@ -16,14 +18,18 @@ license ends, new records are kept 30 days, records received under the license k
 30 days are shown — older records show again with the next license. A new license keeps the stored records as long
 as its own term (records are raised, never lowered), and while it is active everything stored is shown.
 
-**Fewer days on a small disk (2.1.0).** Settings → General → Data retention: an administrator keeps flow details
+## Fewer days on a small disk
+
+(2.1.0) Settings → General → Data retention: an administrator keeps flow details
 for any number of days from 1 up to the edition's (never more). New records get that many days; stored ones are
 shortened to it and whole older days are deleted within a minute, so the disk is freed at once — confirmed with the
 administrator's password, because it cannot be undone. The panel shows the size now, about a day and the estimate for
 the choice. An ended license still deletes nothing: a choice above the new limit keeps the edition's days and applies
 again with the next license. Long-period pages (Capacity, Usage, the learning of Events) see only what is kept.
 
-**Activation takes a minute.** After the purchase you receive a **license key** (`FTK-…`). Activate it on the server
+## Activating a license
+
+Activation takes a minute. After the purchase you receive a **license key** (`FTK-…`). Activate it on the server
 where FlowSphera runs, in any of three ways:
 
 - **Settings → License** (administrators): paste the key and press *Activate*;
@@ -40,10 +46,13 @@ check-in carries a one-time token that is replaced every time (2.12.8): a licenc
 while a copy of a licensed installation (a cloned server, VM or container) is visible to us. Offline licences and the
 Community edition are not affected.
 
-What leaves your server: the key or license, the server's Instance ID, salted hashes of its hardware and that
+> [!NOTE]
+> What leaves your server: the key or license, the server's Instance ID, salted hashes of its hardware and that
 one-time token — no flow
-data, no addresses, nothing about your network.
+> data, no addresses, nothing about your network.
 
-**Moving to another server**: *Deactivate* in Settings → License (or `sudo flowsphera license deactivate`) frees the
+## Moving to another server
+
+*Deactivate* in Settings → License (or `sudo flowsphera license deactivate`) frees the
 key; then activate the same key on the new server. Settings → License (and the badge under the logo) warns 30 days
 before a license ends and an event two weeks before.
