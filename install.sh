@@ -19,6 +19,8 @@
 #           --license KEY|CODE|FILE  activate a license key (FTK-…, online) or a license (FTL-…) issued for this
 #                                server's activation request: sudo flowsphera-license request (also in Settings → License)
 #                          e.g. … | sudo bash -s -- --upgrade --license ./flowsphera.lic --accept-eula
+#           --size XS|S|M|L|auto the server size (or FT_SIZE): the database memory measured for its records/s —
+#                                XS ≤500/s 4 GB, S ≤2,500/s 8 GB, M ≤5,000/s 8 GB, L ≤10,000/s 16 GB (sizes in the docs)
 #           --ch-memory MB|auto  memory for the database (ClickHouse) in MiB, kept through upgrades (or FT_CH_MEMORY);
 #                                auto = sized by the installer from the server's RAM again
 # Variables for --yes:  FT_NETFLOW_PORT FT_WEB_PORT FT_NETFLOW_IFACE FT_WEB_IFACE (interface name, IP or
@@ -43,6 +45,7 @@ ETC=/etc/flowsphera
 STATE=/var/lib/flowsphera
 BACKUP_DIR_OPT=""
 CH_MEMORY_OPT=${FT_CH_MEMORY:-}     # (2.13.1) --ch-memory: the database's memory chosen by the administrator
+SIZE_OPT=${FT_SIZE:-}               # (2.13.1) --size: a server size (deploy/sizes.json)
 LOG=/var/log/flowsphera-install.log
 CH_IMAGE=clickhouse/clickhouse-server:24.8
 CH_NAME=flowsphera-ch
@@ -64,6 +67,8 @@ while [ $# -gt 0 ]; do
     --core=*) CORE_SRC=${1#--core=} ;;
     --backup-dir) BACKUP_DIR_OPT=${2:-}; shift ;;
     --backup-dir=*) BACKUP_DIR_OPT=${1#--backup-dir=} ;;
+    --size) SIZE_OPT=${2:-}; shift ;;
+    --size=*) SIZE_OPT=${1#--size=} ;;
     --ch-memory) CH_MEMORY_OPT=${2:-}; shift ;;
     --ch-memory=*) CH_MEMORY_OPT=${1#--ch-memory=} ;;
     --license) LIC_SRC=${2:-}; shift ;;
@@ -89,6 +94,21 @@ case "$CH_MEMORY_OPT" in
   *[!0-9]*) echo "--ch-memory: a number of MiB (e.g. 5120) or auto is expected: $CH_MEMORY_OPT" >&2; exit 2 ;;
   *) [ "$CH_MEMORY_OPT" -ge 1024 ] || { echo "--ch-memory: at least 1024 MiB: $CH_MEMORY_OPT" >&2; exit 2; } ;;
 esac
+# (2.13.1) the server sizes as measured in the FlowSphera Lab — a copy of deploy/sizes.json (the questions come before
+# the code is downloaded; tests/test_chmemory_2131.py keeps the two equal): NAME RECORDS/S RAM_MB VCPU CLICKHOUSE_MB
+SIZES_TABLE="XS 500 4096 2 2048
+S 2500 8192 4 4096
+M 5000 8192 4 4096
+L 10000 16384 6 6144"
+SIZE_OPT=$(printf '%s' "$SIZE_OPT" | tr a-z A-Z)
+case "$SIZE_OPT" in
+  ''|AUTO) ;;
+  *) printf '%s\n' "$SIZES_TABLE" | awk -v n="$SIZE_OPT" '$1 == n {f = 1} END {exit !f}' \
+       || { echo "--size: one of $(printf '%s\n' "$SIZES_TABLE" | awk '{printf "%s ", $1}')or auto: $SIZE_OPT" >&2; exit 2; } ;;
+esac
+[ -n "$SIZE_OPT" ] && [ -n "$CH_MEMORY_OPT" ] && { echo "--size and --ch-memory: choose one" >&2; exit 2; }
+if [ "$SIZE_OPT" = AUTO ]; then CH_MEMORY_OPT=auto; SIZE_OPT=""
+elif [ -n "$SIZE_OPT" ]; then CH_MEMORY_OPT=$SIZE_OPT; fi   # deploy/ch-memory.sh set takes a size too (checks the server fits it)
 LIC_KEY=""
 if [ -n "$LIC_SRC" ]; then
   if [ -f "$LIC_SRC" ]; then LIC_KEY=$(grep -v '^[[:space:]]*#' "$LIC_SRC" | tr -d '[:space:]'); else LIC_KEY=$(printf '%s' "$LIC_SRC" | tr -d '[:space:]'); fi
@@ -580,6 +600,20 @@ else
   CH_PORT=$(envget FT_CH_URL | sed -n 's/.*:\([0-9]*\)$/\1/p')
   if [ -z "$CH_PORT" ]; then CH_PORT=$(free_from tcp 8123); fi
 
+  # (2.13.1) the server size: the sizes this server has the RAM (95 %) and processors for, the largest of them offered
+  if [ -z "$CH_MEMORY_OPT" ] && [ "$YES" = 0 ] && [ "$EXISTING" != 1 ]; then
+    ram=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo); cpu=$(nproc 2>/dev/null || echo 1); fit=""
+    say ""; say "  ${B}$(t 'Server size' 'Розмір сервера')${N} ${D}($(t "this server: $((ram / 1024)) GB RAM, $cpu processors" "цей сервер: $((ram / 1024)) GB RAM, $cpu процесорів"))${N}"
+    while read -r n r m c k; do
+      if [ "$ram" -ge $((m * 95 / 100)) ] && [ "$cpu" -ge "$c" ]; then ok=1; fit=$n; else ok=0; fi
+      say "    $([ $ok = 1 ] && printf '%s' "${G}✓${N}" || printf '%s' "${D}·${N}") ${B}$n${N}  $(t "up to $r records/s · server $((m / 1024)) GB, $c processors · database $((k / 1024)) GiB" "до $r записів/с · сервер $((m / 1024)) GB, $c процесорів · база даних $((k / 1024)) GiB")$([ $ok = 1 ] || t ' — needs a bigger server' ' — потрібен більший сервер')"
+    done <<< "$SIZES_TABLE"
+    say "    ${D}$(t "More than 10,000 records/s was not measured: ask flowsphera@telesphera.net. auto = half of the RAM." "Понад 10 000 записів/с не вимірювали: напишіть на flowsphera@telesphera.net. auto — половина пам'яті.")${N}"
+    ok_size() { [ "$1" = auto ] && return 0; printf '%s\n' "$SIZES_TABLE" | awk -v n="$(printf '%s' "$1" | tr a-z A-Z)" -v ram="$ram" -v cpu="$cpu" '$1 == n && ram >= $3 * 95 / 100 && cpu >= $4 {f = 1} END {exit !f}'; }
+    ask a "$(t 'Size (XS, S, M, L or auto)' 'Розмір (XS, S, M, L або auto)')" "${fit:-auto}" ok_size "$(t 'One of the sizes marked ✓, or auto.' 'Один із розмірів із ✓ або auto.')"
+    a=$(printf '%s' "$a" | tr a-z A-Z); [ "$a" = AUTO ] || { SIZE_OPT=$a; CH_MEMORY_OPT=$a; }
+  fi
+
   say ""; say "${B}$(t 'Summary' 'Підсумок')${N}"
   WEB_IP=$(bind_ips "$WEB_BIND" | head -1)
   say "  NetFlow/IPFIX   UDP ${B}$NF_PORT${N} $(t 'on' 'на') $(bind_label "$NF_BIND")   $(t 'from' 'від') ${EXP_IP:-$(t 'any device' 'будь-якого пристрою')}"
@@ -588,6 +622,7 @@ else
   [ "$WRITE_DEVICE" = y ] && say "  $(t 'Device' 'Пристрій')         $DEV_NAME ($VENDOR, $EXP_IP${WAN_IFS:+, WAN $WAN_IFS}${CITY:+, $CITY}${COUNTRY:+ $COUNTRY})"
   say "  $(t 'Admin password' 'Пароль admin')    $([ -n "$ADMIN_PW" ] && t 'set now' 'задано зараз' || t 'flowsphera (change it after login)' 'flowsphera (змініть після входу)')"
   say "  $(t 'Data' 'Дані')             $PREFIX, ClickHouse 127.0.0.1:$CH_PORT"
+  [ -n "$SIZE_OPT" ] && [ "$SIZE_OPT" != AUTO ] && say "  $(t 'Server size' 'Розмір сервера')   ${B}$SIZE_OPT${N}"
   if [ "$YES" = 0 ]; then ask_yn go "$(t 'Install now?' 'Встановлювати?')" y; [ "$go" = y ] || { say "$(t 'Cancelled.' 'Скасовано.')"; exit 0; }; fi
 fi
 say ""

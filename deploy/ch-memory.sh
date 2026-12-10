@@ -47,7 +47,7 @@ case "${1:-}" in
   set)
     v=${2:-}
     case "$v" in
-      auto) setenv FT_CH_MEMORY_SET ""; setenv FT_SIZE "" ;;
+      auto|AUTO) setenv FT_CH_MEMORY_SET ""; setenv FT_SIZE "" ;;
       [A-Za-z]*)                      # a server size: its measured memory, refused when this server has not the RAM for it
         v=$(printf '%s' "$v" | tr a-z A-Z); row=$(sizes | awk -v n="$v" '$1 == n')
         [ -n "$row" ] || { echo "no size $v (sizes: $(sizes | awk '{printf "%s ", $1}'))" >&2; exit 2; }

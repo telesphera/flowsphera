@@ -170,6 +170,20 @@ class ScriptSizes(Script):
         self.assertEqual(self.run_sh('set', 's', env={'FT_RAM_MB': '7936', 'FT_VCPU': '2'}).returncode, 2)   # too few processors
 
 
+class InstallerSizes(unittest.TestCase):
+    """install.sh carries a copy of deploy/sizes.json (its questions come before the code is downloaded)."""
+    def test_table_equals_sizes_json(self):
+        s = open(os.path.join(ROOT, 'install.sh'), encoding='utf-8').read()
+        table = s.split('SIZES_TABLE="', 1)[1].split('"', 1)[0].strip().splitlines()
+        mine = [[x['name'], str(x['rate']), str(x['ram_mb']), str(x['vcpu']), str(x['ch_mb'])] for x in M.sizes()]
+        self.assertEqual([ln.split() for ln in table], mine)
+
+    def test_bad_size_refused_before_anything(self):
+        for args in (['--size', 'XL'], ['--size', 'M', '--ch-memory', '5120'], ['--ch-memory', '512']):
+            r = subprocess.run(['bash', os.path.join(ROOT, 'install.sh'), *args], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 2, (args, r.stdout[-200:], r.stderr[-200:]))
+
+
 class Wiring(unittest.TestCase):
     def read(self, *p):
         return open(os.path.join(ROOT, *p), encoding='utf-8').read()
