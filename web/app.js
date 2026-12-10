@@ -4811,7 +4811,7 @@ async function chmPanel(){
         : ` <span class="warn">${T('This server is smaller than size {s} needs for this rate: {r} of RAM and {c} processors. Add RAM and processors to the server.', {s:c.for_rate, r:gib(forRate.ram_mb), c:forRate.vcpu})}</span>`) : ''}</p>
     ${st === 'failed' || st === 'interrupted' ? `<p class="err">${T('The last change did not finish: {msg}', {msg:esc((c.change || {}).msg || st)})}</p>` : ''}
     ${!c.can_change ? `<p class="note">${T('This installation learns to change it from here with the next upgrade. On the server:')}</p>${codeBox('sudo flowsphera upgrade --size S', '', 'mono', 'margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.35)')}`
-      : busy ? `<p class="note updstate"><span class="spin"></span>${T('Changing: the database restarts, then the collector and the web interface. Records keep being collected meanwhile.')}</p>`
+      : busy ? `<p class="note updstate"><span class="spin"></span>${T('Changing: the database restarts, then the web interface. Records keep being collected meanwhile.')}</p>`
       : `<details class="chmown"${c.own && !c.size ? ' open' : ''}><summary>${T('Your own size')}</summary><div class="dnsrow"><label>${T('Size, GiB')} <input id="chmVal" type="number" step="0.25" min="${(c.min_mb / 1024).toFixed(2)}" max="${((c.max_mb || 0) / 1024).toFixed(2)}" value="${(Math.max(mb, need && fits ? need : 0) / 1024).toFixed(2)}"></label>
           <button class="btn primary" id="chmSet">${T('Apply…')}</button>
           ${c.own ? `<button class="btn" id="chmAuto">${T('Back to the size from the RAM ({n})…', {n:gib(c.auto_mb || 0)})}</button>` : ''}
@@ -4825,7 +4825,7 @@ async function chmPanel(){
 }
 function chmConfirm(want, mb, name){
   const md = openModal(T('Database memory'), name ? T('Size {s}: {n} for the database', {s:name, n:gib(mb || 0)}) : T('{n} for the database', {n:gib(mb || 0)}), `<form class="form" id="chmForm" novalidate style="padding:4px 2px">
-    <p class="note" style="margin:0">${T('The database restarts with the new size (about half a minute), then the collector and the web interface. Records are kept in memory meanwhile and written when the database is back; pages wait.')}</p>
+    <p class="note" style="margin:0">${T('The database restarts with the new size (about half a minute), then the web interface. The collector keeps the records meanwhile and writes them when the database is back; pages wait.')}</p>
     <label>${T('Your password ({user}) to confirm', {user:esc(ME.name)})}<input id="chmPass" type="password" autocomplete="current-password"></label>
     <p class="err" id="chmErr" hidden></p><div><button class="btn primary" type="submit" id="chmOk" disabled>${T('Change')}</button></div></form>`);
   const pw = document.getElementById('chmPass'), ok = document.getElementById('chmOk');

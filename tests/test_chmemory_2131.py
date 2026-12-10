@@ -202,12 +202,12 @@ class Wiring(unittest.TestCase):
         s = self.read('deploy', 'flowsphera')
         self.assertIn("tr -dc 'a-z0-9'", s)
 
-    def test_collector_not_stopped_before_clickhouse(self):
+    def test_collector_never_stopped_or_restarted(self):
         s = self.read('deploy', 'ch-memory.sh')
-        a = s.index('apply)')
+        a = s.index('  apply)')
         body = s[a:s.index(';;', a)]
-        self.assertLess(body.index('docker restart'), body.index('systemctl restart flowsphera-collector'))
-        self.assertNotIn('systemctl stop flowsphera-collector', body)
+        self.assertIn('docker restart', body); self.assertIn('systemctl restart flowsphera-web', body)
+        self.assertNotRegex(body, r'systemctl (stop|restart)[^\n]*flowsphera-collector')    # its UDP port stays open
 
     def test_backup_leaves_the_files_out(self):
         import backup

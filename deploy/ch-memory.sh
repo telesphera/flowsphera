@@ -8,7 +8,7 @@
 #   ch-memory.sh sizes           the sizes, one a line: NAME RATE RAM_MB VCPU CH_MB FITS(1/0) — FITS = this server has the RAM
 #                                (95 %) and the processors the size was measured with
 #   ch-memory.sh apply           gives ClickHouse the size now: env, the container's limit, ClickHouse restarted while the
-#                                collector keeps its records in memory, then the collector and the web restarted
+#                                collector keeps its records in memory (it is not restarted), then the web restarted
 set -uo pipefail
 ETC=${FT_ETC_DIR:-/etc/flowsphera}; STATE=${FT_STATE_DIR:-/var/lib/flowsphera}; CH_NAME=${FT_CH_NAME:-flowsphera-ch}
 MIN=1024            # below it ClickHouse does not hold one page's queries
@@ -71,8 +71,10 @@ case "${1:-}" in
     pw=$(envget FT_CH_PASSWORD); usr=$(envget FT_CH_USER); url=$(envget FT_CH_URL)
     up=0; for _ in $(seq 1 90); do curl -fsS -u "${usr:-flowsphera}:$pw" "${url:-http://127.0.0.1:8123}/?query=SELECT%201" >/dev/null 2>&1 && { up=1; break; }; sleep 2; done
     [ "$up" = 1 ] || { echo "ClickHouse did not answer after the restart" >&2; exit 1; }
-    sleep 15                              # the collector's next batch reaches ClickHouse before it is restarted
-    systemctl restart flowsphera-collector flowsphera-web
+    # (11.12) the collector is NOT restarted: its UDP port would close for seconds and the devices' packets of that moment
+    # be lost unseen; ClickHouse's own limit holds the memory, the collector reads the new FT_CH_MEMORY_MB at its next start.
+    # The web service is: it sizes the pages' queries by it
+    systemctl restart flowsphera-web
     "$0" info >/dev/null
     echo "ClickHouse has $mb MiB" ;;
   *) sed -n '2,10p' "$0"; exit 2 ;;
