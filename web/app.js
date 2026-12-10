@@ -4207,11 +4207,27 @@ function saveText(name, text){
   const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(new Blob([text], {type:'text/plain'})), download:name});
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); });
 }
+// (2.13.1) with Pro (no records/s limit of Community) a server that fits a bigger size than the database has now is told
+// so on the License page, with the way to Settings → General → Database memory (never changed by itself: the database
+// restarts, the administrator decides)
+async function licSizeOffer(pro){
+  const el = document.getElementById('licSize'); if (!el) return;
+  el.hidden = true; if (!pro) return;
+  let c; try { const r = await fetch('api/chmemory'); if (!r.ok) return; c = await r.json(); } catch (e) { return; }
+  const fit = (c.sizes || []).filter(x => x.fits === true); if (!fit.length || !el.isConnected) return;
+  const big = fit[fit.length - 1], cur = (c.sizes || []).findIndex(x => x.name === c.size);
+  if ((cur >= 0 && (c.sizes || []).indexOf(big) <= cur) || big.ch_mb <= (c.mb || 0)) return;
+  el.innerHTML = `<section class="glass panel"><p class="note" style="margin:0">${T('FlowSphera Pro takes any number of records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).', {s:big.name, r:big.rate.toLocaleString(LANG), n:gib(big.ch_mb), m:gib(c.mb || 0)})}
+    <button class="lnk" id="toChm">${T('Database memory')} →</button></p></section>`;
+  el.hidden = false;
+  document.getElementById('toChm').onclick = () => { state.setTab = 'general'; state.goChm = true; render(); };
+}
 async function editionPanel(returned){
   const box = document.getElementById('edBox'); if (!box) return;
   let ed; try { ed = await api('edition'); } catch (e) { box.innerHTML = errBox(e); box.classList.remove('loading'); return; }
   if (!box.isConnected) return;
   const pro = ed.status === 'active', lic = ed.license || {};
+  if (isAdmin()) licSizeOffer(pro);        // (2.13.1) Pro raises the records/s: a bigger server size may fit now
   const name = pro ? 'FlowSphera Pro' : 'FlowSphera Community';
   const status = {community:T('free edition'), active:T('license active'),
     invalid:T('the license is not valid'), other_instance:T('license of another server'),
@@ -4723,6 +4739,7 @@ function vGeneral(){
     catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; } })();
   srvPanel();
   if (isAdmin()) { keepPanel(); chmPanel(); dnsPanel(); updPanel(); }
+  if (state.goChm) { state.goChm = false; const b = document.getElementById('chmBox'); if (b) setTimeout(() => b.scrollIntoView({block:'start', behavior:'smooth'}), 50); }
   document.getElementById('langSel').onchange = e => { if (e.target.value !== LANG) setLang(e.target.value); };
   document.getElementById('toLic').onclick = () => { state.setTab = 'license'; render(); };
   const mp = document.getElementById('myPass'); if (mp) mp.onclick = openPassword;
@@ -5408,6 +5425,7 @@ function vBackups(){
 }
 function vLicense(){
   document.getElementById('setBody').innerHTML = `<div class="grid"><section class="glass panel s12">${ph('shield', T('Edition and license'), T('limits in effect · a FlowSphera Pro license raises them'))}<div id="edBox" class="loading"></div></section>
+    ${isAdmin() ? '<div class="s12" id="licSize" hidden></div>' : ''}
     ${isAdmin() ? `<section class="glass panel s12">${ph('key', T('Activation'), T('the license is bound to this server · a key or a license file'))}<div id="actBox"></div></section>` : ''}</div>`;
   editionPanel();
 }

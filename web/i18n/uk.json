@@ -2532,5 +2532,6 @@
  "This server is smaller than size {s} needs for this rate: {r} of RAM and {c} processors. Add RAM and processors to the server.": "Для такого потоку потрібен розмір {s}, а цей сервер менший: треба {r} пам'яті та процесорів: {c}. Додайте серверу пам'яті й процесорів.",
  "up to {r} records/s": "до {r} записів/с",
  "Your own size": "Свій розмір",
- "This server has too little RAM or too few processors for size {n}": "Для розміру {n} у цього сервера замало пам'яті або процесорів"
+ "This server has too little RAM or too few processors for size {n}": "Для розміру {n} у цього сервера замало пам'яті або процесорів",
+ "FlowSphera Pro takes any number of records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).": "FlowSphera Pro приймає будь-яку кількість записів/с. Цей сервер вміщує розмір {s}: до {r} записів/с із {n} для бази даних (зараз {m})."
 }
