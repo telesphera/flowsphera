@@ -19,6 +19,8 @@
 #           --license KEY|CODE|FILE  activate a license key (FTK-…, online) or a license (FTL-…) issued for this
 #                                server's activation request: sudo flowsphera-license request (also in Settings → License)
 #                          e.g. … | sudo bash -s -- --upgrade --license ./flowsphera.lic --accept-eula
+#           --ch-memory MB|auto  memory for the database (ClickHouse) in MiB, kept through upgrades (or FT_CH_MEMORY);
+#                                auto = sized by the installer from the server's RAM again
 # Variables for --yes:  FT_NETFLOW_PORT FT_WEB_PORT FT_NETFLOW_IFACE FT_WEB_IFACE (interface name, IP or
 #                       'all'; default: the interface of the default route) FT_EXPORTER_IP FT_VENDOR FT_DEVICE_NAME
 #                       FT_WAN_IFS FT_CITY FT_COUNTRY FT_ADMIN_PASSWORD FT_OPEN_FIREWALL=yes|no
@@ -40,6 +42,7 @@ PREFIX=/opt/flowsphera
 ETC=/etc/flowsphera
 STATE=/var/lib/flowsphera
 BACKUP_DIR_OPT=""
+CH_MEMORY_OPT=${FT_CH_MEMORY:-}     # (2.13.1) --ch-memory: the database's memory chosen by the administrator
 LOG=/var/log/flowsphera-install.log
 CH_IMAGE=clickhouse/clickhouse-server:24.8
 CH_NAME=flowsphera-ch
@@ -61,6 +64,8 @@ while [ $# -gt 0 ]; do
     --core=*) CORE_SRC=${1#--core=} ;;
     --backup-dir) BACKUP_DIR_OPT=${2:-}; shift ;;
     --backup-dir=*) BACKUP_DIR_OPT=${1#--backup-dir=} ;;
+    --ch-memory) CH_MEMORY_OPT=${2:-}; shift ;;
+    --ch-memory=*) CH_MEMORY_OPT=${1#--ch-memory=} ;;
     --license) LIC_SRC=${2:-}; shift ;;
     --license=*) LIC_SRC=${1#--license=} ;;
     --yes|-y) YES=1 ;;
@@ -79,6 +84,11 @@ if [ -n "$CORE_SRC" ]; then
   [ -f "$CORE_SRC" ] || { echo "--core: file not found: $CORE_SRC" >&2; exit 2; }
   CORE_SRC=$(cd "$(dirname "$CORE_SRC")" && pwd)/$(basename "$CORE_SRC")
 fi
+case "$CH_MEMORY_OPT" in
+  ''|auto) ;;
+  *[!0-9]*) echo "--ch-memory: a number of MiB (e.g. 5120) or auto is expected: $CH_MEMORY_OPT" >&2; exit 2 ;;
+  *) [ "$CH_MEMORY_OPT" -ge 1024 ] || { echo "--ch-memory: at least 1024 MiB: $CH_MEMORY_OPT" >&2; exit 2; } ;;
+esac
 LIC_KEY=""
 if [ -n "$LIC_SRC" ]; then
   if [ -f "$LIC_SRC" ]; then LIC_KEY=$(grep -v '^[[:space:]]*#' "$LIC_SRC" | tr -d '[:space:]'); else LIC_KEY=$(printf '%s' "$LIC_SRC" | tr -d '[:space:]'); fi
@@ -733,7 +743,13 @@ clickhouse_up() {
   grep -q '^FT_CH_IMAGE=' "$ETC/env" || echo "FT_CH_IMAGE=$CH_IMAGE" >> "$ETC/env"
   # memory for ClickHouse: half of the RAM, 1-8 GiB, in MiB (until 1.3.1: a quarter in whole GiB, so 8 GB of RAM gave
   # 1 GiB and a day of a busy network's flows did not fit into the queries of one page)
-  mem=$(awk '/MemTotal/ {m=int($2/1024/2); if (m<1024) m=1024; if (m>8192) m=8192; print m}' /proc/meminfo)
+  # (2.13.1) sized by deploy/ch-memory.sh — the same rule as Settings → General in the web interface: the administrator's
+  # own size (--ch-memory MB, kept as FT_CH_MEMORY_SET and used by every later run; before, each upgrade sized it again
+  # from the RAM and a size raised by hand was lost), else the size from the RAM; --ch-memory auto forgets the own size
+  if [ -n "$CH_MEMORY_OPT" ]; then
+    bash "$PREFIX/app/deploy/ch-memory.sh" set "$CH_MEMORY_OPT" || die "--ch-memory: $CH_MEMORY_OPT"
+  fi
+  mem=$(bash "$PREFIX/app/deploy/ch-memory.sh" size)
   sed -i '/^FT_CH_MEMORY_MB=/d' "$ETC/env"; echo "FT_CH_MEMORY_MB=$mem" >> "$ETC/env"   # the web API sizes its queries by it
   # backups: a folder of the host that ClickHouse sees as /backups (BACKUP … TO File(…)); only root and ClickHouse read it
   BACKUP_DIR=${BACKUP_DIR_OPT:-$(envget FT_BACKUP_DIR)}; BACKUP_DIR=${BACKUP_DIR:-/var/backups/flowsphera}
@@ -774,6 +790,7 @@ clickhouse_up() {
     sleep 2
   done
   curl -fsS -u "flowsphera:$CH_PASSWORD" "http://127.0.0.1:$CH_PORT/?query=SELECT%201" >/dev/null 2>&1 || { echo "ClickHouse did not answer within 120 s"; docker logs --tail 30 "$CH_NAME"; return 1; }
+  bash "$PREFIX/app/deploy/ch-memory.sh" info >/dev/null 2>&1 || true     # (2.13.1) sizes for Settings → General
   # diagnostic log tables left by older versions are no longer written: drop them (FlowSphera data is untouched)
   for t in trace_log text_log metric_log asynchronous_metric_log processors_profile_log query_thread_log query_views_log part_log session_log error_log; do
     curl -fsS -u "flowsphera:$CH_PASSWORD" "http://127.0.0.1:$CH_PORT/" --data-binary "DROP TABLE IF EXISTS system.$t" >/dev/null 2>&1 || true
@@ -796,10 +813,11 @@ install_units() {
   cp "$PREFIX/app/deploy/flowsphera-collector.service" "$PREFIX/app/deploy/flowsphera-web.service" \
      "$PREFIX/app/deploy/flowsphera-geoip.service" "$PREFIX/app/deploy/flowsphera-geoip.timer" \
      "$PREFIX/app/deploy/flowsphera-backup.service" "$PREFIX/app/deploy/flowsphera-backup.timer" "$PREFIX/app/deploy/flowsphera-backup.path" \
-     "$PREFIX/app/deploy/flowsphera-upgrade.service" "$PREFIX/app/deploy/flowsphera-upgrade.path" /etc/systemd/system/
+     "$PREFIX/app/deploy/flowsphera-upgrade.service" "$PREFIX/app/deploy/flowsphera-upgrade.path" \
+     "$PREFIX/app/deploy/flowsphera-chmem.service" "$PREFIX/app/deploy/flowsphera-chmem.path" /etc/systemd/system/
   systemctl daemon-reload
   # (2.11.0) flowsphera-upgrade.path: «Upgrade now» in the web interface (Settings → General)
-  systemctl enable -q flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path $UNITS
+  systemctl enable -q flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path flowsphera-chmem.path $UNITS
   # `flowsphera-license status|request|activate FILE|deactivate` for servers without a browser at hand
   cat > /usr/local/bin/flowsphera-license <<WRAP
 #!/bin/sh
@@ -883,7 +901,7 @@ fi
 
 start_all() {
   systemctl restart $UNITS
-  systemctl start flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path
+  systemctl start flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path flowsphera-chmem.path
   # (2.13.0, forum #142) the place index of the GeoIP city database is built in the background (see geoip-update.sh)
   # (a new monthly edition from an upgrade too: the service rebuilds the index only when it is missing or older, else ends)
   systemctl start --no-block flowsphera-geoip.service 2>/dev/null || true
@@ -1047,8 +1065,8 @@ uninstall() {
     ask_yn keep "$(t "Keep collected data and settings ($PREFIX, $ETC, $STATE) for a later reinstall?" "Зберегти зібрані дані й налаштування ($PREFIX, $ETC, $STATE) для повторного встановлення?")" y
   fi
   remove_all() {
-    systemctl disable --now flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path $UNITS 2>/dev/null || true
-    rm -f /etc/systemd/system/flowsphera-upgrade.service /etc/systemd/system/flowsphera-upgrade.path /etc/systemd/system/flowsphera-collector.service /etc/systemd/system/flowsphera-web.service \
+    systemctl disable --now flowsphera-geoip.timer flowsphera-backup.timer flowsphera-backup.path flowsphera-upgrade.path flowsphera-chmem.path $UNITS 2>/dev/null || true
+    rm -f /etc/systemd/system/flowsphera-upgrade.service /etc/systemd/system/flowsphera-upgrade.path /etc/systemd/system/flowsphera-chmem.service /etc/systemd/system/flowsphera-chmem.path /etc/systemd/system/flowsphera-collector.service /etc/systemd/system/flowsphera-web.service \
           /etc/systemd/system/flowsphera-geoip.service /etc/systemd/system/flowsphera-geoip.timer \
           /etc/systemd/system/flowsphera-backup.service /etc/systemd/system/flowsphera-backup.timer /etc/systemd/system/flowsphera-backup.path /etc/sysctl.d/60-flowsphera.conf \
           /usr/local/bin/flowsphera-license /usr/local/bin/flowsphera "$ETC/install-lang"
