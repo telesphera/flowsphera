@@ -542,8 +542,8 @@ def scope(q):
             cond = one('ext_ip') if k == 'dst' else f"({one('int_ip')} OR {one('ext_ip')})" if (neg or k == 'host') else one('int_ip')
             fcols |= {'ext_ip'} if k == 'dst' else {'int_ip', 'ext_ip'} if (neg or k == 'host') else {'int_ip'}
         elif k == 'net':
-            ne = net_expr('int_ip', params)
-            cond = f"({ne} = {{f{i}:String}} OR {net_expr('ext_ip', params)} = {{f{i}:String}})" if neg else f'{ne} = {{f{i}:String}}'
+            ne = net_expr('int_ip', params, f['v'])
+            cond = f"({ne} = {{f{i}:String}} OR {net_expr('ext_ip', params, f['v'])} = {{f{i}:String}})" if neg else f'{ne} = {{f{i}:String}}'
             fcols |= {'int_ip', 'ext_ip'} if neg else {'int_ip'}
         elif k == 'ip' and neg:      # leave a host out: at either end
             cond = f'(int_ip = {{f{i}:String}} OR ext_ip = {{f{i}:String}})'
@@ -677,19 +677,36 @@ def auto_networks():
 GUESS_NET = "if(isIPv4String({c}), concat(IPv4NumToString(bitAnd(IPv4StringToNumOrDefault({c}), 4294967040)), '/24'), '')"
 
 
-def net_expr(col, p):
+def net_expr(col, p, only=None):
     """(1.8.7) SQL: the name of the narrowest named network holding the address in `col`; (2.6.0) else the network of
     a device interface holding it (its address, e.g. 10.10.0.0/16), else its /24 (a guess), '' for IPv6 outside them.
-    The networks go to the params `p` (nc0, nn0, …, na0, …)."""
+    The networks go to the params `p` (nc0, nn0, …, na0, …).
+    (2.13.1) `only` = the one value a filter compares it with: the arms that can never give it are left out, with the
+    same answer — a named network needs the named arms alone (they come first), an interface network or a /24 only the
+    interface networks that overlap it. ClickHouse works out every arm for every block of records: with 981 interface
+    networks from SNMP (a customer's 5 devices, 2,400 interfaces) `net:NAME` over a day used 2.5 GiB for 1.4 M records
+    and the Overview failed with «Not enough memory» (10.12.2026)."""
     nets, auto = common.load_networks(), auto_networks()
+    keep = None                         # None = every interface network
+    if only is not None:
+        try:
+            v = ipaddress.ip_network(str(only), strict=False)
+        except ValueError:
+            v = None
+        if v is None:
+            keep = ()                   # a name: never an interface network or a guess
+        else:
+            keep = {x['net'] for x in auto if x['_n'].version == v.version and x['_n'].overlaps(v)}
     arms = []
     for j, x in enumerate(nets):
         p[f'nc{j}'], p[f'nn{j}'] = x['net'], x['name']
         arms.append(f'isIPAddressInRange({col}, {{nc{j}:String}}), {{nn{j}:String}}')
     for j, x in enumerate(auto):
+        if keep is not None and x['net'] not in keep:
+            continue
         p[f'na{j}'] = x['net']
         arms.append(f'isIPAddressInRange({col}, {{na{j}:String}}), {{na{j}:String}}')
-    guess = GUESS_NET.format(c=col)
+    guess = "''" if keep == () else GUESS_NET.format(c=col)
     return f"multiIf({', '.join(arms)}, {guess})" if arms else guess
 
 
