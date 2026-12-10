@@ -4713,6 +4713,7 @@ function vGeneral(){
     ${card(USER_ICON, T('Account'), esc(ME.display || ME.name), `${ME.role === 'admin' ? T('Administrator') : T('Viewer')}${ME.source === 'ldap' ? ` · ${T('directory account')}` : ` · <button class="lnk" id="myPass">${T('Change my password')}</button>`}`)}
     <section class="glass panel s12" id="srvBox">${ph('pulse', T('Server state'), T('each part of FlowSphera on this server · checked every minute'))}<div id="srvBody" class="loading"></div></section>
     ${isAdmin() ? `<section class="glass panel s12" id="keepBox">${ph(DISK_ICON, T('Data retention'), T('how many days flow details are kept · at most what your license allows'))}<div id="keepBody" class="loading"></div></section>` : ''}
+    ${isAdmin() ? `<section class="glass panel s12" id="chmBox">${ph(DISK_ICON, T('Database memory'), T('how much of the RAM the database (ClickHouse) may use · busy networks and long periods need more'))}<div id="chmBody" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="updBox">${ph('pulse', T('Updates'), T('new FlowSphera versions · the upgrade from here'))}<div id="updBody2" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="dnsBox">${ph('search', T('Host names from DNS'), T('reverse DNS (PTR) names of your inside hosts · what FlowSphera asks your DNS server'))}<div id="dnsBody" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="mailBox">${ph(MAIL_ICON, T('Mail server'), T('e-mail (SMTP) for the reports and the e-mail notifications'))}<div id="mailBody" class="loading"></div></section>` : ''}</div>`;
@@ -4721,7 +4722,7 @@ function vGeneral(){
       if (state.goMail) { state.goMail = false; document.getElementById('mailBox').scrollIntoView({block:'start', behavior:'smooth'}); const h = document.getElementById('rmHost'); if (h) h.focus({preventScroll:true}); } }
     catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; } })();
   srvPanel();
-  if (isAdmin()) { keepPanel(); dnsPanel(); updPanel(); }
+  if (isAdmin()) { keepPanel(); chmPanel(); dnsPanel(); updPanel(); }
   document.getElementById('langSel').onchange = e => { if (e.target.value !== LANG) setLang(e.target.value); };
   document.getElementById('toLic').onclick = () => { state.setTab = 'license'; render(); };
   const mp = document.getElementById('myPass'); if (mp) mp.onclick = openPassword;
@@ -4759,6 +4760,59 @@ async function dnsPanel(){
 // first: what the data takes now, per day, and after the choice; then the choice. Fewer days than kept now delete the
 // older records (the collector, within a minute): confirmed with the admin's own password.
 const DISK_ICON = 'M3 4.5c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5v9c0 1.4-2.7 2.5-6 2.5s-6-1.1-6-2.5zM3 4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5M3 9c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5';
+// (2.13.1) Database memory: a picture of the RAM first (the database's share, the rest for the system, the size the
+// measured busy pages need at this server's records/s), then the size — own (kept through upgrades, like the
+// installer's --ch-memory) or from the RAM. Applied by the root unit flowsphera-chmem.path: the database restarts while
+// the collector keeps its records, then the collector and this web service restart (the page waits for it)
+const gib = mb => (mb / 1024).toLocaleString(LANG, {maximumFractionDigits: mb % 1024 ? 2 : 0}) + ' GiB';
+async function chmPanel(){
+  const el = document.getElementById('chmBody'); if (!el) return;
+  let c; try { const r = await fetch('api/chmemory'); c = await r.json(); if (!r.ok) throw new Error(c.error || r.status); }
+  catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  el.classList.remove('loading');
+  const st = (c.change || {}).state, busy = UPD_BUSY.includes(st), ram = c.ram_mb || 0, mb = c.mb || 0, need = c.need_mb;
+  const pct = v => Math.max(0, Math.min(100, v / ram * 100)).toFixed(2);
+  const short = need && mb < need, fits = need && need <= (c.max_mb || 0);
+  el.innerHTML = `${ram ? `<div class="chmbar" role="img" aria-label="${esc(T('Database {db} of {ram} RAM', {db:gib(mb), ram:gib(ram)}))}">
+      <span class="db${short ? ' short' : ''}" style="width:${pct(mb)}%">${T('Database')} · ${gib(mb)}</span><span class="sys">${T('System and FlowSphera')} · ${gib(Math.max(0, ram - mb))}</span>
+      ${need ? `<i class="need" style="left:${pct(Math.min(need, ram))}%" title="${esc(T('needed at {r} records/s', {r:(c.rate || 0).toLocaleString(LANG)}))}"></i>` : ''}</div>
+    <div class="chmscale nat"><span>0</span>${need ? `<span class="needl" style="left:${pct(Math.min(need, ram))}%">${T('needed at {r} records/s: {n}', {r:(c.rate || 0).toLocaleString(LANG), n:gib(need)})}</span>` : ''}<span>${T('RAM {n}', {n:gib(ram)})}</span></div>` : ''}
+    <p class="note">${c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
+      ${c.rate != null ? ' ' + T('The devices send {r} records/s now.', {r:c.rate.toLocaleString(LANG)}) : ''}
+      ${short ? (fits ? ` <span class="warn">${T('That is less than the busy pages of a day need at this rate: pages may fail with «Not enough memory» when several people open them.')}</span>`
+        : ` <span class="warn">${T('This server has too little RAM for this rate: {n} for the database alone. Add RAM to the server.', {n:gib(need)})}</span>`) : ''}</p>
+    ${st === 'failed' || st === 'interrupted' ? `<p class="err">${T('The last change did not finish: {msg}', {msg:esc((c.change || {}).msg || st)})}</p>` : ''}
+    ${!c.can_change ? `<p class="note">${T('This installation learns to change it from here with the next upgrade. On the server:')}</p>${codeBox('sudo flowsphera upgrade --ch-memory 5120', '', 'mono', 'margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.35)')}`
+      : busy ? `<p class="note updstate"><span class="spin"></span>${T('Changing: the database restarts, then the collector and the web interface. Records keep being collected meanwhile.')}</p>`
+      : `<div class="dnsrow"><label>${T('Size, GiB')} <input id="chmVal" type="number" step="0.25" min="${(c.min_mb / 1024).toFixed(2)}" max="${((c.max_mb || 0) / 1024).toFixed(2)}" value="${(Math.max(mb, need && fits ? need : 0) / 1024).toFixed(2)}"></label>
+          <button class="btn primary" id="chmSet">${T('Apply…')}</button>
+          ${c.own ? `<button class="btn" id="chmAuto">${T('Back to the size from the RAM ({n})…', {n:gib(c.auto_mb || 0)})}</button>` : ''}
+          <span class="nat" id="chmMsg" role="status">${T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb || 0)})}</span></div>`}`;
+  if (busy) { setTimeout(chmWait, 2000); return; }
+  const go = want => chmConfirm(want, want === 'auto' ? c.auto_mb : want);
+  const b = document.getElementById('chmSet'); if (b) b.onclick = () => { const v = Math.round(parseFloat(document.getElementById('chmVal').value) * 1024);
+    if (!(v >= c.min_mb && v <= c.max_mb)) { const m = document.getElementById('chmMsg'); m.textContent = T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb)}); m.classList.add('warn'); return; } go(v); };
+  const a = document.getElementById('chmAuto'); if (a) a.onclick = () => go('auto');
+}
+function chmConfirm(want, mb){
+  const md = openModal(T('Database memory'), T('{n} for the database', {n:gib(mb || 0)}), `<form class="form" id="chmForm" novalidate style="padding:4px 2px">
+    <p class="note" style="margin:0">${T('The database restarts with the new size (about half a minute), then the collector and the web interface. Records are kept in memory meanwhile and written when the database is back; pages wait.')}</p>
+    <label>${T('Your password ({user}) to confirm', {user:esc(ME.name)})}<input id="chmPass" type="password" autocomplete="current-password"></label>
+    <p class="err" id="chmErr" hidden></p><div><button class="btn primary" type="submit" id="chmOk" disabled>${T('Change')}</button></div></form>`);
+  const pw = document.getElementById('chmPass'), ok = document.getElementById('chmOk');
+  pw.addEventListener('input', () => { ok.disabled = !pw.value; }); pw.focus();
+  document.getElementById('chmForm').onsubmit = async e => { e.preventDefault(); if (ok.disabled) return; ok.disabled = true; formErr('chmErr', '');
+    try { await apiPost('chmemory/set', {mb:want, password:pw.value}); md.close(); chmPanel(); }
+    catch (err) { formErr('chmErr', err.message); pw.select(); ok.disabled = false; } };
+}
+// while the change runs the web service restarts: keep asking until it answers with a finished state
+async function chmWait(){
+  const el = document.getElementById('chmBody'); if (!el || !el.isConnected) return;
+  try { const r = await fetch('api/chmemory'); if (r.status === 401) { location.reload(); return; } if (!r.ok) throw new Error(r.status);
+    const c = await r.json(); if (UPD_BUSY.includes((c.change || {}).state)) { setTimeout(chmWait, 2000); return; } }
+  catch (e) { setTimeout(chmWait, 2000); return; }
+  chmPanel();
+}
 async function keepPanel(){
   const el = document.getElementById('keepBody'); if (!el) return;
   let d; try { d = await fetch('api/retention').then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }); }

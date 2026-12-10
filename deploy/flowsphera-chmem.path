@@ -1,0 +1,9 @@
+[Unit]
+Description=FlowSphera database memory change asked for by the web interface
+
+[Path]
+PathExists=/var/lib/flowsphera/chmem.request
+Unit=flowsphera-chmem.service
+
+[Install]
+WantedBy=paths.target

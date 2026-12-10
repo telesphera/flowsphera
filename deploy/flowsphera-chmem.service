@@ -1,0 +1,10 @@
+[Unit]
+Description=FlowSphera database memory (asked for in the web interface: Settings → General)
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/flowsphera/env
+ExecStart=/usr/local/bin/flowsphera web-chmem
+# restarts the database, then the collector and the web service; this unit is not one of them and goes on to the end
+TimeoutStartSec=10min

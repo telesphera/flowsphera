@@ -73,6 +73,7 @@ SKIP_RESTORE = (f'{_C}/env', f'{_C}/clickhouse', f'{_C}/install-lang', f'{_S}/hw
                 f'{_S}/backup_status.json', f'{_S}/backup_index.json', f'{_S}/backup.request', f'{_S}/backup.lock', f'{_S}/reputation',
                 # (2.11.0) the upgrade from the web interface: a restored request would upgrade by itself
                 f'{_S}/upgrade.request', f'{_S}/upgrade_status.json', f'{_S}/upgrade.log', f'{_S}/update_check.json',
+                f'{_S}/chmem.request', f'{_S}/chmem_status.json', f'{_S}/chmem_info.json',     # (2.13.1)
                 f'{_S}/license.chain')     # (2.12.8) an old check-in token would read as a copy of the installation
 LICENSE_FILES = (f'{_S}/license.',)
 
@@ -654,7 +655,8 @@ def _tables():
 def _settings_tar(path):
     """/etc/flowsphera and /var/lib/flowsphera as they are now (the backups' own state left out)."""
     skip = {STATUS, INDEX, REQUEST, CONFIG + '.tmp', STATUS + '.tmp', INDEX + '.tmp',
-            *(os.path.join(STATE_DIR, n) for n in ('upgrade.request', 'upgrade_status.json', 'upgrade.log', 'update_check.json'))}   # (2.11.0)
+            *(os.path.join(STATE_DIR, n) for n in ('upgrade.request', 'upgrade_status.json', 'upgrade.log', 'update_check.json',
+                                                    'chmem.request', 'chmem_status.json', 'chmem_info.json'))}   # (2.11.0, 2.13.1)
     with tarfile.open(path, 'w:gz') as t:
         for root in (CONFIG_DIR, STATE_DIR):
             if os.path.isdir(root):

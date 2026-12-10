@@ -1133,3 +1133,14 @@ section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 .dplist button[aria-selected="true"],.dplist button:hover{background:rgba(47,123,255,.18)}
 .dplist button.cur{box-shadow:inset 0 0 0 1px rgba(110,165,255,.5)}
 
+/* (2.13.1) Settings → General → Database memory: the RAM as one bar (the database's share, the rest for the system) and a
+   mark where the size the busy pages need at this server's records/s lies */
+.chmbar{position:relative;display:flex;height:34px;border-radius:10px;overflow:visible;background:rgba(255,255,255,.04);border:1px solid var(--hair);margin:4px 0 0}
+.chmbar>span{display:flex;align-items:center;padding:0 12px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chmbar .db{background:linear-gradient(90deg,rgba(47,123,255,.55),rgba(39,211,245,.45));color:var(--ink);border-radius:9px 0 0 9px;min-width:0}
+.chmbar .db.short{background:linear-gradient(90deg,rgba(255,195,77,.5),rgba(255,159,67,.45))}
+.chmbar .sys{flex:1;color:var(--ink2);min-width:0}
+.chmbar .need{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.chmscale{position:relative;display:flex;justify-content:space-between;height:20px;margin:4px 0 6px;font-size:13px}
+.chmscale .needl{position:absolute;transform:translateX(-50%);color:var(--warn);white-space:nowrap}
+#chmBody .warn{color:var(--warn)} #chmMsg.warn{color:var(--warn)}

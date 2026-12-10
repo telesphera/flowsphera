@@ -25,6 +25,7 @@ from auth import Auth, AuthError  # noqa: E402
 import detect  # noqa: E402
 import custom_rules  # noqa: E402
 import updates  # noqa: E402
+import chmemory  # noqa: E402
 import directory  # noqa: E402
 import reports  # noqa: E402
 import notify  # noqa: E402
@@ -1189,8 +1190,12 @@ def api_top(q):
         # (1.16.2) whole hours from the conversations per hour (agg_conv), the edges from the records
         sums = """sumIf(bytes, dir IN ('up', 'internal')) AS up, sumIf(bytes, dir NOT IN ('up', 'internal')) AS dn, sum(flows) AS fl, sum(packets) AS pk"""
         pairs = src(p, ['int_ip', 'ext_ip', 'service', 'country', 'city'])
+        # (2.13.1) the pairs are found by their addresses alone (the narrowest summary that holds both): with service, country
+        # and city the rows of a busy day were several times as many and the 24-hour Top conversations of a few users at once
+        # ran the database out of memory (a customer at 2,200 records/s, 10.12.2026); those three are read for the pairs shown
+        hpairs = src(p, ['int_ip', 'ext_ip'])
         try:
-            top, tb = ch_totals(f"""SELECT cityHash64(int_ip, ext_ip) AS h, sum(bytes) AS b FROM {pairs}
+            top, tb = ch_totals(f"""SELECT cityHash64(int_ip, ext_ip) AS h, sum(bytes) AS b FROM {hpairs}
                 GROUP BY h WITH TOTALS ORDER BY b DESC LIMIT {{lim:UInt32}}""", p,      # beyond its memory share: on disk
                 settings={'max_memory_usage': CH_QUERY_MEMORY, 'max_bytes_before_external_group_by': CH_QUERY_MEMORY * 2 // 5})
             p['hs'], totals = [int(r['h']) for r in top], {'up': tb.get('b', 0), 'dn': 0}
@@ -1200,7 +1205,7 @@ def api_top(q):
             # still out of memory (other panels loading at the same time): the heaviest candidates by a bounded-memory
             # count (Space-Saving), many times the rows asked for, so the order of those shown is right
             p['k'] = min(max(200, p['lim'] * 20), 5000)
-            cand = ch(f"SELECT topKWeighted({{k:UInt16}})(cityHash64(int_ip, ext_ip), bytes) AS t, sum(bytes) AS b FROM {pairs}", p, fmt='JSON')[0]
+            cand = ch(f"SELECT topKWeighted({{k:UInt16}})(cityHash64(int_ip, ext_ip), bytes) AS t, sum(bytes) AS b FROM {hpairs}", p, fmt='JSON')[0]
             p['hs'], totals = [int(h) for h in cand['t']], {'up': cand['b'], 'dn': 0}
         rows = ch(f"""SELECT int_ip, ext_ip, {sums}, any(service) AS service, any(country) AS country, any(city) AS city FROM {pairs}
             AND cityHash64(int_ip, ext_ip) IN {{hs:Array(UInt64)}}
@@ -4200,7 +4205,7 @@ def stamp_index(body, stamp):
 
 AUTH = None
 POLLER = snmp.Poller()
-ADMIN_GET = {'/api/devices/export', '/api/retention', '/api/dns', '/api/update', '/api/users', '/api/events/config', '/api/notify', '/api/backups', '/api/reports', '/api/reports/pdf', '/api/mail', '/api/tokens', '/api/ldap'}
+ADMIN_GET = {'/api/devices/export', '/api/retention', '/api/dns', '/api/update', '/api/chmemory', '/api/users', '/api/events/config', '/api/notify', '/api/backups', '/api/reports', '/api/reports/pdf', '/api/mail', '/api/tokens', '/api/ldap'}
 # (1.11.0) what an API token can never do, whatever its scope: people's accounts, the tokens themselves, the license,
 # deleting backups, and what only a browser session has
 TOKEN_DENY = {'/api/devices/import', '/api/retention', '/api/users', '/api/users/update', '/api/users/delete', '/api/tokens', '/api/tokens/delete', '/api/ldap', '/api/ldap/test', '/api/mail/delete', '/api/license',
@@ -4342,6 +4347,8 @@ class H(BaseHTTPRequestHandler):
                     return self.json(200, get_dns())
                 if u.path == '/api/update':            # (2.11.0) new versions + the upgrade from here
                     return self.json(200, updates.status(with_log=True))
+                if u.path == '/api/chmemory':          # (2.13.1) the database's memory
+                    return self.json(200, get_chmemory())
                 if u.path == '/api/devices/export':
                     return self.json(200, get_devices_export())
                 if u.path == '/api/tokens':
@@ -4503,6 +4510,7 @@ class H(BaseHTTPRequestHandler):
                 '/api/update/config': lambda: post_update_config(body),       # (2.11.0)
                 '/api/update/check': lambda: post_update_check(),
                 '/api/update/run': lambda: post_update_run(body, user, self.client_ip()),
+                '/api/chmemory/set': lambda: post_chmemory_set(body, user, self.client_ip()),     # (2.13.1)
                 '/api/backups/test': lambda: post_backups_test(body),
                 '/api/reports/save': lambda: post_report_save(body),
                 '/api/reports/delete': lambda: post_report_delete(body),
@@ -4898,6 +4906,37 @@ def post_update_run(body, user, ip):
         raise BadRequest(tr('This installation cannot upgrade itself from the web interface yet: run sudo flowsphera upgrade once on the server.'))
     print(f'[flowsphera-api] upgrade asked from the web interface by {user}', flush=True)
     return updates.status(with_log=True)
+
+
+def records_rate():
+    """(2.13.1) Records/s the devices sent over the last 15 minutes (exporter_stats, one row per device a minute)."""
+    try:
+        r = ch("SELECT sum(records) AS n FROM exporter_stats WHERE ts >= now() - INTERVAL 15 MINUTE", fmt='JSON', timeout=10)
+        return round(int(r[0]['n'] or 0) / 900) if r else 0
+    except (CHError, OSError):
+        return None
+
+
+def get_chmemory():
+    return chmemory.status(records_rate())
+
+
+def post_chmemory_set(body, user, ip):
+    """(2.13.1) Settings → General → Database memory: a size in MiB or 'auto', confirmed with the admin's own password
+    (ClickHouse restarts), handed to the root unit flowsphera-chmem.path."""
+    want = body.get('mb')
+    why = chmemory.check(want)
+    if why:
+        st = chmemory.status()
+        raise BadRequest(tr('From {lo} to {hi} MiB on this server', lo=st['min_mb'], hi=st['max_mb']) if why == 'out of range'
+                         else tr('A size in MiB or auto is expected'))
+    AUTH.check_password(user, str(body.get('password') or ''), ip)
+    try:
+        chmemory.ask(want)
+    except RuntimeError:
+        raise BadRequest(tr('This installation cannot change it from the web interface yet: run sudo flowsphera upgrade once on the server.'))
+    print(f'[flowsphera-api] database memory {want} asked from the web interface by {user}', flush=True)
+    return get_chmemory()
 
 
 def post_backups_delete(body, user, ip):

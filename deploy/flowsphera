@@ -101,6 +101,23 @@ case "${1:-}" in
     echo "$(date '+%F %T') $(t 'Finished' 'Завершено'): FlowSphera $(shown "$(version)" "$(build)") (rc=$rc)" >> "$S/upgrade.log"
     if [ "$rc" = 0 ]; then st done "$(date +%s)" 0; else st failed "$(date +%s)" "$rc"; fi
     exit "$rc" ;;
+  web-chmem)
+    # (2.13.1) Settings → General → Database memory: started (as root) by flowsphera-chmem.path when the web service wrote
+    # STATE/chmem.request (a size in MiB or «auto»); the state in STATE/chmem_status.json, read by the page also while the web
+    # service restarts. deploy/ch-memory.sh checks the size and gives it (the same rule as the installer)
+    root "$@"
+    S=${FT_STATE_DIR:-/var/lib/flowsphera}; M="$PREFIX/app/deploy/ch-memory.sh"
+    [ -f "$S/chmem.request" ] || exit 0
+    want=$(head -c 32 "$S/chmem.request" | tr -dc 'a-z0-9')     # the size in MiB or «auto», nothing else
+    rm -f "$S/chmem.request"; t0=$(date +%s)
+    st() { printf '{"state":"%s","want":"%s","started":%s,"ended":%s,"rc":%s,"msg":"%s"}\n' "$1" "$want" "$t0" "${2:-null}" "${3:-null}" "${4:-}" \
+             > "$S/chmem_status.json.tmp" && chmod 644 "$S/chmem_status.json.tmp" && mv -f "$S/chmem_status.json.tmp" "$S/chmem_status.json"; }
+    st running
+    if ! err=$(bash "$M" set "$want" 2>&1); then st failed "$(date +%s)" 2 "$(printf '%s' "$err" | tr -d '"\\' | head -c 200)"; exit 2; fi
+    out=$(bash "$M" apply 2>&1); rc=$?
+    echo "$(date '+%F %T') database memory $want from the web interface: $out (rc=$rc)"
+    if [ "$rc" = 0 ]; then st done "$(date +%s)" 0; else st failed "$(date +%s)" "$rc" "$(printf '%s' "$out" | tr -d '"\\' | tail -c 200)"; fi
+    exit "$rc" ;;
   reconfigure) root "$@"; installer ;;
   uninstall) root "$@"; installer --uninstall ;;
   license) shift; exec /usr/local/bin/flowsphera-license "$@" ;;
