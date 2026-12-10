@@ -4776,8 +4776,8 @@ async function chmPanel(){
   el.innerHTML = `${ram ? `<div class="chmbar" role="img" aria-label="${esc(T('Database {db} of {ram} RAM', {db:gib(mb), ram:gib(ram)}))}">
       <span class="db${short ? ' short' : ''}" style="width:${pct(mb)}%">${T('Database')} · ${gib(mb)}</span><span class="sys">${T('System and FlowSphera')} · ${gib(Math.max(0, ram - mb))}</span>
       ${need ? `<i class="need" style="left:${pct(Math.min(need, ram))}%" title="${esc(T('needed at {r} records/s', {r:(c.rate || 0).toLocaleString(LANG)}))}"></i>` : ''}</div>
-    <div class="chmscale nat"><span>0</span>${need ? `<span class="needl" style="left:${pct(Math.min(need, ram))}%">${T('needed at {r} records/s: {n}', {r:(c.rate || 0).toLocaleString(LANG), n:gib(need)})}</span>` : ''}<span>${T('RAM {n}', {n:gib(ram)})}</span></div>` : ''}
-    <p class="note">${c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
+    ${need ? `<div class="chmscale nat"><span class="needl${Math.min(need, ram) / ram > .6 ? ' end' : ''}" style="left:${pct(Math.min(need, ram))}%">${T('needed at {r} records/s: {n}', {r:(c.rate || 0).toLocaleString(LANG), n:gib(need)})}</span></div>` : '<div class="chmscale"></div>'}` : ''}
+    <p class="note">${ram ? T('The server has {n} of RAM.', {n:gib(ram)}) + ' ' : ''}${c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
       ${c.rate != null ? ' ' + T('The devices send {r} records/s now.', {r:c.rate.toLocaleString(LANG)}) : ''}
       ${short ? (fits ? ` <span class="warn">${T('That is less than the busy pages of a day need at this rate: pages may fail with «Not enough memory» when several people open them.')}</span>`
         : ` <span class="warn">${T('This server has too little RAM for this rate: {n} for the database alone. Add RAM to the server.', {n:gib(need)})}</span>`) : ''}</p>

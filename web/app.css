@@ -1142,5 +1142,6 @@ section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 .chmbar .sys{flex:1;color:var(--ink2);min-width:0}
 .chmbar .need{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--warn);box-shadow:0 0 8px var(--warn)}
 .chmscale{position:relative;display:flex;justify-content:space-between;height:20px;margin:4px 0 6px;font-size:13px}
-.chmscale .needl{position:absolute;transform:translateX(-50%);color:var(--warn);white-space:nowrap}
+.chmscale .needl{position:absolute;color:var(--warn);white-space:nowrap;padding-left:6px}
+.chmscale .needl.end{transform:translateX(-100%);padding:0 6px 0 0}
 #chmBody .warn{color:var(--warn)} #chmMsg.warn{color:var(--warn)}

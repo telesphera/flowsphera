@@ -2509,7 +2509,6 @@
  "needed at {r} records/s": "потрібно при {r} записів/с",
  "needed at {r} records/s: {n}": "потрібно при {r} записів/с: {n}",
  "{n} for the database": "{n} для бази даних",
- "RAM {n}": "Пам'ять {n}",
  "Sized from the RAM: {n} (half of it, at most 8 GiB).": "Розмір за пам'яттю сервера: {n} (половина, не більше 8 GiB).",
  "Size, GiB": "Розмір, GiB",
  "System and FlowSphera": "Система і FlowSphera",
@@ -2520,5 +2519,6 @@
  "This installation cannot change it from the web interface yet: run sudo flowsphera upgrade once on the server.": "Це встановлення ще не вміє змінювати її з веб-інтерфейсу: один раз виконайте sudo flowsphera upgrade на сервері.",
  "This installation learns to change it from here with the next upgrade. On the server:": "Змінювати її звідси це встановлення навчиться з наступним оновленням. На сервері:",
  "This server has too little RAM for this rate: {n} for the database alone. Add RAM to the server.": "Для такого потоку на сервері замало пам'яті: лише базі даних треба {n}. Додайте серверу пам'яті.",
- "Your own size: {n}. It is kept through upgrades.": "Ваш власний розмір: {n}. Він зберігається під час оновлень."
+ "Your own size: {n}. It is kept through upgrades.": "Ваш власний розмір: {n}. Він зберігається під час оновлень.",
+ "The server has {n} of RAM.": "На сервері {n} оперативної пам'яті."
 }
