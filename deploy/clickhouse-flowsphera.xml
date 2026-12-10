@@ -43,6 +43,12 @@
         <max_suspicious_broken_parts_bytes>1099511627776</max_suspicious_broken_parts_bytes>
     </merge_tree>
 
+    <!-- (2.13.1) ClickHouse's own limit at 80 % of the container's (its default is 90 %): at 10,000 records/s on an 8 GB
+         server it held 5.15 GB while counting 4.5 of its 5 GiB (merges, allocator), the kernel killed it inside its
+         container (Lab #375) and the collector's inserts and the pages failed while it restarted. With the larger
+         margin a query over the limit is refused (the pages have their fallbacks), the database keeps running. -->
+    <max_server_memory_usage_to_ram_ratio>0.8</max_server_memory_usage_to_ram_ratio>
+
     <!-- caches sized for a small container -->
     <mark_cache_size>268435456</mark_cache_size>
     <index_mark_cache_size>67108864</index_mark_cache_size>
