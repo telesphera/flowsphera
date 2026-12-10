@@ -86,20 +86,31 @@ class Status(Files):
 
 
 class Need(unittest.TestCase):
-    def test_steps_and_beyond(self):
-        with mock.patch.object(M, 'NEED', ((2500, 4096), (5000, 6144), (10000, 8192))):
-            self.assertEqual(M.need_mb(100), 4096)
-            self.assertEqual(M.need_mb(2500), 4096)
-            self.assertEqual(M.need_mb(2501), 6144)
-            self.assertEqual(M.need_mb(10000), 8192)
-            self.assertEqual(M.need_mb(20000), 16384)
-            self.assertIsNone(M.need_mb(None))
+    def test_sizes_measured_and_rising(self):
+        z = M.sizes()
+        self.assertEqual([x['name'] for x in z], ['XS', 'S', 'M', 'L'])
+        for k in ('rate', 'ram_mb', 'vcpu', 'ch_mb'):
+            v = [x[k] for x in z]
+            self.assertEqual(v, sorted(v), k)
+        self.assertTrue(all(x.get('lab') for x in z), 'every size names its Lab run')
+        self.assertEqual(z[-1]['rate'], 10000)
 
-    def test_measured_points_present_and_rising(self):
-        self.assertTrue(M.NEED, 'NEED holds the Lab measurements (suite mem10k)')
-        rates, sizes = zip(*M.NEED)
-        self.assertEqual(list(rates), sorted(rates)); self.assertEqual(list(sizes), sorted(sizes))
-        self.assertGreaterEqual(rates[-1], 10000)
+    def test_size_for_rate(self):
+        self.assertEqual(M.size_for(10)['name'], 'XS')
+        self.assertEqual(M.size_for(500)['name'], 'XS')
+        self.assertEqual(M.size_for(501)['name'], 'S')
+        self.assertEqual(M.size_for(2384)['name'], 'S')           # AR
+        self.assertEqual(M.size_for(5000)['name'], 'M')
+        self.assertEqual(M.size_for(10000)['name'], 'L')
+        self.assertIsNone(M.size_for(10001))                       # not measured: no number
+        self.assertEqual(M.need_mb(2384), 4096)
+        self.assertIsNone(M.need_mb(None))
+
+    def test_check_sizes(self):
+        info = dict(INFO, sizes=[{'name': 'XS', 'fits': True}, {'name': 'S', 'fits': True}, {'name': 'M', 'fits': True}, {'name': 'L', 'fits': False}])
+        self.assertIsNone(M.check('m', info))
+        self.assertEqual(M.check('L', info), 'too small')
+        self.assertEqual(M.check('XXL', info), 'A size in MiB or auto is expected')
 
 
 class Script(unittest.TestCase):
@@ -139,6 +150,24 @@ class Script(unittest.TestCase):
         self.assertEqual((out['own'], out['mb'], out['min_mb'], out['ram_mb']), (2048, 2048, 1024, self.ram))
         self.assertEqual(out['max_mb'], max(1024, self.ram - 1024))
         self.assertEqual(json.load(open(os.path.join(self.st, 'chmem_info.json'))), out)
+
+
+class ScriptSizes(Script):
+    def test_size_kept_with_its_memory(self):
+        r = self.run_sh('set', 'm', env={'FT_RAM_MB': '7936', 'FT_VCPU': '4'})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('FT_CH_MEMORY_SET=4096', self.env()); self.assertIn('FT_SIZE=M', self.env())
+        info = json.loads(self.run_sh('info', env={'FT_RAM_MB': '7936', 'FT_VCPU': '4'}).stdout)
+        self.assertEqual((info['size'], info['mb']), ('M', 4096))
+        self.assertEqual([x['fits'] for x in info['sizes']], [True, True, True, False])
+        self.assertEqual(self.run_sh('set', '3000', env={'FT_RAM_MB': '7936'}).returncode, 0)
+        self.assertNotIn('FT_SIZE', self.env())                     # an own number is no size
+
+    def test_size_too_big_for_the_server_refused(self):
+        r = self.run_sh('set', 'L', env={'FT_RAM_MB': '7936', 'FT_VCPU': '4'})
+        self.assertEqual(r.returncode, 2); self.assertIn('16384', r.stderr)
+        self.assertNotIn('FT_CH_MEMORY_SET', self.env())
+        self.assertEqual(self.run_sh('set', 's', env={'FT_RAM_MB': '7936', 'FT_VCPU': '2'}).returncode, 2)   # too few processors
 
 
 class Wiring(unittest.TestCase):

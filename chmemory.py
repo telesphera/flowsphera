@@ -17,10 +17,17 @@ STATUS = os.path.join(STATE_DIR, 'chmem_status.json')
 INFO = os.path.join(STATE_DIR, 'chmem_info.json')
 PATH_UNIT = os.environ.get('FT_CHMEM_UNIT', '/etc/systemd/system/flowsphera-chmem.path')
 STALE = 15 * 60                 # «running» for longer = cut off (a reboot, a killed unit)
-# what ClickHouse needs for the busy pages of a day opened by a few users at once while records arrive, by records/s —
-# measured in the FlowSphera Lab (suite mem10k: a day of history at that rate, live records, 3 users × 7 pages); between
-# two points the larger size is asked, above the last one it grows in proportion
-NEED = ()
+# (2.13.1) the server sizes measured in the FlowSphera Lab (deploy/sizes.json, the one table the installer and
+# deploy/ch-memory.sh read too): for each, the records/s it holds, the server it was measured on, the database memory
+SIZES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'deploy', 'sizes.json')
+
+
+def sizes():
+    try:
+        with open(SIZES_FILE) as f:
+            return json.load(f)['sizes']
+    except (OSError, ValueError, KeyError):
+        return []
 
 
 def _read(path, default):
@@ -31,15 +38,17 @@ def _read(path, default):
         return default
 
 
-def need_mb(rate):
-    """The size the measurements ask for at `rate` records/s (None when nothing was measured)."""
-    if not NEED or rate is None:
+def size_for(rate):
+    """The smallest measured size that holds `rate` records/s (None above the largest: nothing measured there)."""
+    if rate is None:
         return None
-    for r, mb in NEED:
-        if rate <= r:
-            return mb
-    r, mb = NEED[-1]
-    return int(mb * rate / r + 255) // 256 * 256
+    return next((x for x in sizes() if rate <= x['rate']), None)
+
+
+def need_mb(rate):
+    """The database memory the size for `rate` was measured with (None when no measured size holds it)."""
+    x = size_for(rate)
+    return x['ch_mb'] if x else None
 
 
 def change_state(now=None):
@@ -55,16 +64,26 @@ def change_state(now=None):
 def status(rate=None):
     info = _read(INFO, {})
     mb = int(os.environ.get('FT_CH_MEMORY_MB') or info.get('mb') or 0) or None
-    return {'mb': mb, 'own': info.get('own'), 'ram_mb': info.get('ram_mb'), 'auto_mb': info.get('auto_mb'),
-            'min_mb': info.get('min_mb', 1024), 'max_mb': info.get('max_mb'), 'rate': rate, 'need_mb': need_mb(rate),
+    fit = {x.get('name'): x.get('fits') for x in info.get('sizes') or ()}
+    for_rate = size_for(rate)
+    return {'mb': mb, 'own': info.get('own'), 'size': info.get('size'), 'ram_mb': info.get('ram_mb'), 'vcpu': info.get('vcpu'),
+            'auto_mb': info.get('auto_mb'), 'min_mb': info.get('min_mb', 1024), 'max_mb': info.get('max_mb'), 'rate': rate,
+            'need_mb': need_mb(rate), 'for_rate': for_rate['name'] if for_rate else None,
+            'above': bool(sizes()) and rate is not None and for_rate is None,
+            'sizes': [dict(x, fits=fit.get(x['name'])) for x in sizes()],
             'can_change': os.path.exists(PATH_UNIT) and bool(info), 'change': change_state()}
 
 
 def check(want, info=None):
-    """'auto' or a whole number of MiB within this server's limits; the reason (English, for tr()) when not."""
+    """'auto', a size this server fits (XS, S, M, L) or a whole number of MiB within its limits; the reason when not."""
     info = _read(INFO, {}) if info is None else info
     if want == 'auto':
         return None
+    if isinstance(want, str):                      # a server size: one this server has the RAM and processors for
+        x = next((z for z in info.get('sizes') or () if z.get('name') == want.upper()), None)
+        if not x:
+            return 'A size in MiB or auto is expected'
+        return None if x.get('fits') else 'too small'
     if not isinstance(want, int) or isinstance(want, bool):
         return 'A size in MiB or auto is expected'
     lo, hi = info.get('min_mb', 1024), info.get('max_mb')
@@ -81,6 +100,6 @@ def ask(want):
     if st.get('state') in ('asked', 'running'):
         return st
     with open(REQUEST + '.tmp', 'w') as f:
-        f.write(f'{want}\n')
+        f.write(f'{str(want).lower()}\n')       # `flowsphera web-chmem` reads a-z0-9 only (a size: its name)
     os.replace(REQUEST + '.tmp', REQUEST)
     return change_state()

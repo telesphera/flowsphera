@@ -1,0 +1,9 @@
+{
+  "_about": "(2.13.1) FlowSphera server sizes, measured in the FlowSphera Lab (suite mem10k, runs 377-380, 10.12.2026): a day of history at the rate, live records at the rate, 3 people opening 7 pages of a day at once, twice. ch_mb = a database memory with no error in both tries; ram_mb / vcpu = the server it was measured on (a server reporting 95 % of ram_mb fits). Above the largest size nothing was measured. One source: deploy/ch-memory.sh, the installer, chmemory.py and the web page read this file.",
+  "sizes": [
+    {"name": "XS", "rate": 500,   "ram_mb": 4096,  "vcpu": 2, "ch_mb": 2048, "lab": 380},
+    {"name": "S",  "rate": 2500,  "ram_mb": 8192,  "vcpu": 4, "ch_mb": 4096, "lab": 379},
+    {"name": "M",  "rate": 5000,  "ram_mb": 8192,  "vcpu": 4, "ch_mb": 4096, "lab": 378},
+    {"name": "L",  "rate": 10000, "ram_mb": 16384, "vcpu": 6, "ch_mb": 6144, "lab": 377}
+  ]
+}

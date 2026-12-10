@@ -4929,6 +4929,7 @@ def post_chmemory_set(body, user, ip):
     if why:
         st = chmemory.status()
         raise BadRequest(tr('From {lo} to {hi} MiB on this server', lo=st['min_mb'], hi=st['max_mb']) if why == 'out of range'
+                         else tr('This server has too little RAM or too few processors for size {n}', n=str(want).upper()) if why == 'too small'
                          else tr('A size in MiB or auto is expected'))
     AUTH.check_password(user, str(body.get('password') or ''), ip)
     try:
