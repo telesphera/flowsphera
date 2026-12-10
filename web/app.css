@@ -1145,3 +1145,18 @@ section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 .chmscale .needl{position:absolute;color:var(--warn);white-space:nowrap;padding-left:6px}
 .chmscale .needl.end{transform:translateX(-100%);padding:0 6px 0 0}
 #chmBody .warn{color:var(--warn)} #chmMsg.warn{color:var(--warn)}
+/* (2.13.1) the server sizes under the RAM bar: the current one lit, the one for this server's records/s marked, those this
+   server has no RAM or processors for dimmed */
+.chmsizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 8px}
+.chmsize{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px 12px;border-radius:12px;border:1px solid var(--edge);background:var(--panel-2);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.chmsize b{font-size:18px;letter-spacing:.04em}
+.chmsize .k{font-size:14px;color:var(--ink)} .chmsize .nat{font-size:13px}
+.chmsize .hd{display:flex;align-items:center;gap:8px;min-height:24px}
+.chmsize .pill{font-size:11px}
+.chmsize:hover:not([disabled]){border-color:var(--edge-hi)}
+.chmsize.cur{border-color:var(--blue-hi);box-shadow:0 0 0 1px var(--blue-hi) inset}
+.chmsize.mine:not(.cur){border-color:rgba(39,211,245,.55)}
+.chmsize.no{opacity:.55;cursor:not-allowed}
+.chmsize .warn{color:var(--warn)}
+.chmown summary{cursor:pointer;color:var(--ink2);font-size:14px;margin:4px 0}
+@media (max-width:900px){.chmsizes{grid-template-columns:repeat(2,minmax(0,1fr))}}

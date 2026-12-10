@@ -4772,30 +4772,42 @@ async function chmPanel(){
   el.classList.remove('loading');
   const st = (c.change || {}).state, busy = UPD_BUSY.includes(st), ram = c.ram_mb || 0, mb = c.mb || 0, need = c.need_mb;
   const pct = v => Math.max(0, Math.min(100, v / ram * 100)).toFixed(2);
-  const short = need && mb < need, fits = need && need <= (c.max_mb || 0);
+  const sizes = c.sizes || [], forRate = sizes.find(x => x.name === c.for_rate), rate = (c.rate || 0).toLocaleString(LANG);
+  const short = need && mb < need, fits = forRate ? forRate.fits !== false : true;
+  // (2.13.1) the server sizes measured in the Lab: the current one, the one for this server's records/s, those it has no RAM for
+  const tile = x => { const mine = x.name === c.for_rate, no = x.fits === false;
+    return `<button class="chmsize${c.size === x.name ? ' cur' : ''}${mine ? ' mine' : ''}${no ? ' no' : ''}" data-size="${x.name}" ${no || busy || !c.can_change ? 'disabled' : ''}
+      title="${esc(no ? T('Needs a server with {r} of RAM and {c} processors', {r:gib(x.ram_mb), c:x.vcpu}) : T('Give the database {n}', {n:gib(x.ch_mb)}))}">
+      <span class="hd"><b>${x.name}</b>${c.size === x.name ? `<span class="pill ok">${T('now')}</span>` : mine ? `<span class="pill info">${T('for your records/s')}</span>` : ''}</span>
+      <span class="k">${T('up to {r} records/s', {r:x.rate.toLocaleString(LANG)})}</span>
+      <span class="nat">${T('server {r} · {c} processors', {r:gib(x.ram_mb), c:x.vcpu})}</span>
+      <span class="nat">${T('database {n}', {n:gib(x.ch_mb)})}</span>${no ? `<span class="nat warn">${T('needs a bigger server')}</span>` : ''}</button>`; };
   el.innerHTML = `${ram ? `<div class="chmbar" role="img" aria-label="${esc(T('Database {db} of {ram} RAM', {db:gib(mb), ram:gib(ram)}))}">
       <span class="db${short ? ' short' : ''}" style="width:${pct(mb)}%">${T('Database')} · ${gib(mb)}</span><span class="sys">${T('System and FlowSphera')} · ${gib(Math.max(0, ram - mb))}</span>
-      ${need ? `<i class="need" style="left:${pct(Math.min(need, ram))}%" title="${esc(T('needed at {r} records/s', {r:(c.rate || 0).toLocaleString(LANG)}))}"></i>` : ''}</div>
-    ${need ? `<div class="chmscale nat"><span class="needl${Math.min(need, ram) / ram > .6 ? ' end' : ''}" style="left:${pct(Math.min(need, ram))}%">${T('needed at {r} records/s: {n}', {r:(c.rate || 0).toLocaleString(LANG), n:gib(need)})}</span></div>` : '<div class="chmscale"></div>'}` : ''}
-    <p class="note">${ram ? T('The server has {n} of RAM.', {n:gib(ram)}) + ' ' : ''}${c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
-      ${c.rate != null ? ' ' + T('The devices send {r} records/s now.', {r:c.rate.toLocaleString(LANG)}) : ''}
-      ${short ? (fits ? ` <span class="warn">${T('That is less than the busy pages of a day need at this rate: pages may fail with «Not enough memory» when several people open them.')}</span>`
-        : ` <span class="warn">${T('This server has too little RAM for this rate: {n} for the database alone. Add RAM to the server.', {n:gib(need)})}</span>`) : ''}</p>
+      ${need ? `<i class="need" style="left:${pct(Math.min(need, ram))}%" title="${esc(T('size {s} for {r} records/s', {s:c.for_rate, r:rate}))}"></i>` : ''}</div>
+    ${need ? `<div class="chmscale nat"><span class="needl${Math.min(need, ram) / ram > .6 ? ' end' : ''}" style="left:${pct(Math.min(need, ram))}%">${T('size {s} for {r} records/s: {n}', {s:c.for_rate, r:rate, n:gib(need)})}</span></div>` : '<div class="chmscale"></div>'}` : ''}
+    ${sizes.length ? `<div class="chmsizes">${sizes.map(tile).join('')}</div>` : ''}
+    <p class="note">${ram ? T('The server has {n} of RAM and {c} processors.', {n:gib(ram), c:c.vcpu || '?'}) + ' ' : ''}${c.size ? T('Size {s}: {n} for the database, kept through upgrades.', {s:c.size, n:gib(mb)}) : c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
+      ${c.rate != null ? ' ' + T('The devices send {r} records/s now.', {r:rate}) : ''}
+      ${c.above ? ` <span class="warn">${T('More than {r} records/s was not measured in our Lab: write to flowsphera@telesphera.net about the server for it.', {r:(sizes.length ? sizes[sizes.length - 1].rate : 0).toLocaleString(LANG)})}</span>`
+        : short ? (fits ? ` <span class="warn">${T('That is less than size {s} was measured with: pages of a day may fail with «Not enough memory» when several people open them.', {s:c.for_rate})}</span>`
+        : ` <span class="warn">${T('This server is smaller than size {s} needs for this rate: {r} of RAM and {c} processors. Add RAM and processors to the server.', {s:c.for_rate, r:gib(forRate.ram_mb), c:forRate.vcpu})}</span>`) : ''}</p>
     ${st === 'failed' || st === 'interrupted' ? `<p class="err">${T('The last change did not finish: {msg}', {msg:esc((c.change || {}).msg || st)})}</p>` : ''}
-    ${!c.can_change ? `<p class="note">${T('This installation learns to change it from here with the next upgrade. On the server:')}</p>${codeBox('sudo flowsphera upgrade --ch-memory 5120', '', 'mono', 'margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.35)')}`
+    ${!c.can_change ? `<p class="note">${T('This installation learns to change it from here with the next upgrade. On the server:')}</p>${codeBox('sudo flowsphera upgrade --size S', '', 'mono', 'margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.35)')}`
       : busy ? `<p class="note updstate"><span class="spin"></span>${T('Changing: the database restarts, then the collector and the web interface. Records keep being collected meanwhile.')}</p>`
-      : `<div class="dnsrow"><label>${T('Size, GiB')} <input id="chmVal" type="number" step="0.25" min="${(c.min_mb / 1024).toFixed(2)}" max="${((c.max_mb || 0) / 1024).toFixed(2)}" value="${(Math.max(mb, need && fits ? need : 0) / 1024).toFixed(2)}"></label>
+      : `<details class="chmown"${c.own && !c.size ? ' open' : ''}><summary>${T('Your own size')}</summary><div class="dnsrow"><label>${T('Size, GiB')} <input id="chmVal" type="number" step="0.25" min="${(c.min_mb / 1024).toFixed(2)}" max="${((c.max_mb || 0) / 1024).toFixed(2)}" value="${(Math.max(mb, need && fits ? need : 0) / 1024).toFixed(2)}"></label>
           <button class="btn primary" id="chmSet">${T('Apply…')}</button>
           ${c.own ? `<button class="btn" id="chmAuto">${T('Back to the size from the RAM ({n})…', {n:gib(c.auto_mb || 0)})}</button>` : ''}
-          <span class="nat" id="chmMsg" role="status">${T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb || 0)})}</span></div>`}`;
+          <span class="nat" id="chmMsg" role="status">${T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb || 0)})}</span></div></details>`}`;
   if (busy) { setTimeout(chmWait, 2000); return; }
-  const go = want => chmConfirm(want, want === 'auto' ? c.auto_mb : want);
+  const go = (want, n, name) => chmConfirm(want, want === 'auto' ? c.auto_mb : n || want, name);
+  el.querySelectorAll('.chmsize[data-size]:not([disabled])').forEach(t => t.onclick = () => { const x = sizes.find(z => z.name === t.dataset.size); go(x.name, x.ch_mb, x.name); });
   const b = document.getElementById('chmSet'); if (b) b.onclick = () => { const v = Math.round(parseFloat(document.getElementById('chmVal').value) * 1024);
     if (!(v >= c.min_mb && v <= c.max_mb)) { const m = document.getElementById('chmMsg'); m.textContent = T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb)}); m.classList.add('warn'); return; } go(v); };
   const a = document.getElementById('chmAuto'); if (a) a.onclick = () => go('auto');
 }
-function chmConfirm(want, mb){
-  const md = openModal(T('Database memory'), T('{n} for the database', {n:gib(mb || 0)}), `<form class="form" id="chmForm" novalidate style="padding:4px 2px">
+function chmConfirm(want, mb, name){
+  const md = openModal(T('Database memory'), name ? T('Size {s}: {n} for the database', {s:name, n:gib(mb || 0)}) : T('{n} for the database', {n:gib(mb || 0)}), `<form class="form" id="chmForm" novalidate style="padding:4px 2px">
     <p class="note" style="margin:0">${T('The database restarts with the new size (about half a minute), then the collector and the web interface. Records are kept in memory meanwhile and written when the database is back; pages wait.')}</p>
     <label>${T('Your password ({user}) to confirm', {user:esc(ME.name)})}<input id="chmPass" type="password" autocomplete="current-password"></label>
     <p class="err" id="chmErr" hidden></p><div><button class="btn primary" type="submit" id="chmOk" disabled>${T('Change')}</button></div></form>`);
