@@ -625,6 +625,9 @@ def _ch_escape(v):
     return v.replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n').replace('\r', '\\r')
 
 
+PARAM_INLINE = 64 * 1024     # (2.13.1) an array parameter longer than this goes into the query text
+
+
 def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=None):
     """Run a query over the ClickHouse HTTP interface.
     params: {name: value} bound to {name:Type} placeholders (server-side, no string interpolation).
@@ -646,6 +649,13 @@ def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=
             continue
         if isinstance(v, (list, tuple)):     # Array(String) literal, or Array(UInt64) for numbers
             v = '[' + ','.join(str(x) if isinstance(x, int) else "'" + str(x).replace('\\', '\\\\').replace("'", "\\'") + "'" for x in v) + ']'
+            # (2.13.1) a parameter travels in the request's address and ClickHouse takes at most 128 KiB per value
+            # («Field value too long»): a long array goes into the query text instead (the POST body), as the literal it
+            # already is, cast to the placeholder's type — the same values, any length
+            if len(v) > PARAM_INLINE and data is None and re.search(r'\{' + re.escape(k) + r':', query):
+                query = re.sub(r'\{' + re.escape(k) + r':([^}]+)\}', lambda m, v=v: f'CAST({v} AS {m.group(1)})', query)
+                qs['max_query_size'] = str(max(int(qs.get('max_query_size', 0)), len(query.encode()) + 65536))
+                continue
         elif isinstance(v, str):
             # (2.2.0) ClickHouse reads a scalar parameter in its escaped format: a backslash starts an escape, so
             # «corp\\anna» (a User-ID) arrived as «corp» + backspace + «nna», and a tab broke the query

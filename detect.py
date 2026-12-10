@@ -700,6 +700,15 @@ def rules(cfg, base, t0, t1, rep=None, mins=None):
     return hits
 
 
+PARAM_BATCH = 2000      # (2.13.1) array values a query parameter carries at most (ClickHouse: 128 KiB per value)
+
+
+def batches(items, n=PARAM_BATCH):
+    """`items` in lists of at most n (one empty list for none: the query still runs once, as before)."""
+    items = list(items)
+    return [items[i:i + n] for i in range(0, len(items), n)] or [[]]
+
+
 def reputation_hits(K, rep, X, p, t0):
     """The window's outside addresses that are on a list: one bisection each in Python (no per-record cost). Then,
     for those few, the sessions: opened by us -> a contact event per listed address (malware infrastructure:
@@ -710,15 +719,16 @@ def reputation_hits(K, rep, X, p, t0):
     if not found:
         return []
     hits, day = [], time.strftime('%Y-%m-%d', time.gmtime(t0))
-    pr = dict(p, rep_ips=sorted(found))
     # who opened it: us — or both ends are services and ours is not one that listens (NTP to NTP, IKE to IKE);
     # them — or both ends look like services but ours listens (scanners send from low ports too)
-    for r in ch(X + f"""SELECT ext_ip, multiIf(init = 'in' OR (init = 'both' AND NOT listening), 'we',
+    # (2.13.1) in batches when many addresses are listed (the 128 KiB limit of a parameter, see store())
+    rows = [r for part in batches(sorted(found), 3 * PARAM_BATCH // 2) for r in ch(X + f"""SELECT ext_ip, multiIf(init = 'in' OR (init = 'both' AND NOT listening), 'we',
                                     init = 'out' OR (init = 'both' AND listening), 'they', 'unknown') AS who, any(exporter) AS ex, count() AS n, countIf(failed) AS nf, sum(bu) AS sent, sum(bd) AS got,
             groupUniqArray(20)(int_ip) AS hosts, arraySlice(arraySort(groupUniqArray(ext_port)), 1, 20) AS eports,
             arraySlice(arraySort(groupUniqArray(int_port)), 1, 20) AS iports, any(cc) AS c, any(org) AS o, any(a_asn) AS asn
             FROM X WHERE ext_ip IN {{rep_ips:Array(String)}} AND NOT {_ignored('ext_ip', 'a_asn')}
-            GROUP BY ext_ip, who""", pr, fmt='JSON', timeout=120, settings=HEAVY):
+            GROUP BY ext_ip, who""", dict(p, rep_ips=part), fmt='JSON', timeout=120, settings=HEAVY)]
+    for r in rows:
         names = sorted(found[r['ext_ip']])
         if r['who'] == 'we':                     # a host of ours talks to it
             kind = 'malware_contact' if reputation.category(names) == 'malware' else 'listed_contact'
@@ -909,9 +919,14 @@ def store(hits, t0, t1, new=None):
             by[k] = h
     kinds = sorted({k[0] for k in by})
     open_ = {}
-    for r in ch("""SELECT kind, key, first_seen, last_seen, hits, value, info FROM events FINAL
+    # (2.13.1) the open events of these keys, PARAM_BATCH keys a query: a parameter travels in the request's address and
+    # ClickHouse takes at most 128 KiB per value — at 10,000 records/s one window gave 17,000 hits (374 KB of keys), the
+    # query failed every minute, the window was never closed and no event was stored again
+    keys = sorted({k[1] for k in by})
+    found = [r for part in batches(keys) for r in ch("""SELECT kind, key, first_seen, last_seen, hits, value, info FROM events FINAL
             WHERE kind IN {kinds:Array(String)} AND key IN {keys:Array(String)} AND last_seen >= {since:DateTime}""",
-                {'kinds': kinds, 'keys': sorted({k[1] for k in by}), 'since': t0 - max([GAP] + list(GAPS.values()))}, fmt='JSON'):
+                {'kinds': kinds, 'keys': part, 'since': t0 - max([GAP] + list(GAPS.values()))}, fmt='JSON')]
+    for r in found:
         gap = GAPS.get(r['kind'], GAP)
         last = _ts(r['last_seen'])
         k = (r['kind'], r['key'])
