@@ -388,6 +388,17 @@ an error in each panel — and draws itself again by itself once they are back.
 
 <p align="center"><img src="docs/media/en/server-banner.webp" alt="One line under the top bar: the database (ClickHouse) does not answer — pages cannot show data now; Server state →" width="100%"></p>
 
+### Database memory — the server your network needs
+
+**Settings → General → Database memory** (2.13.1) shows how much of the RAM the database may use, the four server sizes
+we measured — **XS** up to 500 records/s (4 GB, 2 vCPU), **S** up to 2,500 (8 GB, 4 vCPU), **M** up to 5,000
+(8 GB, 4 vCPU), **L** up to 10,000 (16 GB, 6 vCPU) — and which one fits the records per second your devices send now.
+A size is applied with your password: the database restarts for about half a minute while the collector keeps every
+record. The installer asks the same question and offers the largest size your server fits; your choice is kept through
+upgrades.
+
+<p align="center"><img src="docs/media/en/db-memory.webp" alt="Database memory: database 4 GiB of 7.75 GiB; sizes XS, S (for your 2,384 records/s), M (now), L (needs a bigger server)" width="100%"></p>
+
 ### Backups — your history is safe
 
 Every night FlowSphera backs up the flow data and every setting on its own: a full backup once a week, only the changes
@@ -485,6 +496,8 @@ sent — and the check can be turned off for an offline server. An installation 
 <p align="center"><img src="docs/media/en/upgrade.webp" alt="Settings → General: the upgrade window showing the installer's log while FlowSphera upgrades itself" width="100%"></p>
 
 - **Runs on** Debian / Ubuntu and Fedora / RHEL / Rocky / Alma, x86_64 or arm64.
+- **Server size**: 4 GB / 2 vCPU up to 500 records/s, 8 GB / 4 vCPU up to 5,000, 16 GB / 6 vCPU up to 10,000
+  ([measured sizes](docs/install.md#server-size)).
 - **Disk**: about 25 MB per million flow records; a small office needs a few hundred MB for 30 days.
 - **Speed**: one decoding worker handles about 40,000 records/s, four about 100,000 — on a 4-core laptop-class CPU.
   A day on screen with 216 million records in it opens in 1–8 s ([performance](docs/performance.md)).
