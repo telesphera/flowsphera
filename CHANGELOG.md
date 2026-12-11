@@ -4,6 +4,28 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.13.2 — 2026-12-11
+### Added
+- **Forget the names from DNS.** *Settings → Host names → Names from DNS* has *Forget these names* for an administrator:
+  the names reverse DNS gave are dropped, your own names stay. With *Host names from DNS* switched off they were only
+  listed there; with it on they come back as your hosts show up.
+
+### Changed
+- **No scrollbars on a wall screen.** A link with `kiosk=1` hides the scrollbars too; a panel longer than the screen still
+  scrolls with the wheel, touch or keys.
+- **The Network traffic map on a phone** is as tall as the world it shows: no empty band under it.
+- **«+30 more countries»** after the three countries of an Autonomous System, not a bare «+30».
+
+### Fixed
+- **Grouping by network on networks with many interfaces.** Top → Networks, the networks with their main service and
+  the chart by network worked out, for every record of the period, which of all known networks it belongs to — your
+  named ones and every network found on the devices' interfaces. With close to a thousand networks read over SNMP a day
+  of such a page took minutes and failed; the same flaw the filter by a named network had until 2.13.1. Each address is
+  now named once and the records are looked up by it, with the same answers: a day of the chart by network on a server
+  of size S takes a few seconds, also with tens of thousands of addresses.
+
+**Upgrade:** *Upgrade now* in *Settings → General → Updates*, or `sudo flowsphera upgrade`. Settings and data are kept.
+
 ## 2.13.1 — 2026-12-11
 ### Added
 - **Server sizes, measured.** The installer shows the sizes your server fits — XS up to 500 records/s (4 GB, 2 vCPU),
