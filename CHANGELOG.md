@@ -4,24 +4,6 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
-## Unreleased
-### Added
-- **Forget the names from DNS.** Settings → Host names → Names from DNS has «Forget these names» for an administrator:
-  the names reverse DNS gave are dropped (your own names stay). With Host names from DNS switched off they were only
-  listed there; with it on they come back as your hosts show up.
-
-### Changed
-- **No scrollbars on a wall screen.** A link with `kiosk=1` hides the scrollbars too; a panel longer than the screen still
-  scrolls with the wheel, touch or keys.
-- **The Network traffic map on a phone** is as tall as the world it shows: no empty band under it.
-- **«+30 more countries»** after the three countries of an Autonomous System, not a bare «+30».
-
-### Fixed
-- **Grouping by network on networks with many interfaces.** The Networks table and «by network» charts worked out, for
-  every record, which of all known networks it belongs to — close to a thousand on devices with thousands of interfaces
-  read over SNMP. A day of such a table needed about 3 GB and could fail with «Service unavailable» after two minutes. Each
-  address is now named once, with the same results: the same day takes about 2 seconds and 1 GB.
-
 ## 2.13.1 — 2026-12-11
 ### Added
 - **Server sizes, measured.** The installer shows the sizes your server fits — XS up to 500 records/s (4 GB, 2 vCPU),
