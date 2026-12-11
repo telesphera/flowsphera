@@ -711,6 +711,55 @@ def net_expr(col, p, only=None):
     return f"multiIf({', '.join(arms)}, {guess})" if arms else guess
 
 
+NET_MAP_MAX = 200_000      # (2.13.2) distinct addresses net_map() names in Python; above it the SQL of net_expr()
+
+
+def net_names(addrs):
+    """(2.13.2) net_expr() worked out in Python for each address: [network key] in the same order — the narrowest named
+    network, else the narrowest device-interface network, else (IPv4) its /24, else ''. Both lists are kept narrowest
+    first, as multiIf tries them, so the first hit of each prefix length from the longest down gives the same answer."""
+    def table(lst, key):
+        by = {}
+        for x in lst:
+            n = x['_n']
+            by.setdefault((n.version, n.prefixlen), {}).setdefault(int(n.network_address), x[key])
+        return sorted(by.items(), key=lambda kv: -kv[0][1])
+    named, auto = table(common.load_networks(), 'name'), table(auto_networks(), 'net')
+    out = []
+    for a in addrs:
+        try:
+            ip = ipaddress.ip_address(str(a))
+        except ValueError:
+            out.append('')
+            continue
+        v, n, hit = ip.version, int(ip), None
+        bits = 32 if v == 4 else 128
+        for t in (named, auto):
+            for (ver, plen), nets in t:
+                if ver == v:
+                    hit = nets.get(n >> (bits - plen) << (bits - plen) if plen else 0)
+                    if hit is not None:
+                        break
+            if hit is not None:
+                break
+        out.append(hit if hit is not None else f'{ipaddress.ip_address(n & 0xFFFFFF00)}/24' if v == 4 else '')
+    return out
+
+
+def net_map(p, s, cols=('int_ip',)):
+    """(2.13.2) SQL of net_expr() for grouping BY network: the distinct addresses of `cols` in `FROM s` are named in
+    Python (net_names) and handed to transform() as two arrays (params nmk / nmv) -> a function col -> SQL. multiIf over
+    every interface network was worked out for every record (981 arms on a customer's 5 devices with 2,400 SNMP
+    interfaces: gigabytes on a busy day, the same flaw the net: filter had until 2.13.1); a hash lookup per record now,
+    the same answers. Over NET_MAP_MAX distinct addresses: net_expr() as before."""
+    sel = ' UNION ALL '.join(f'SELECT toString({c}) AS a FROM {s}' for c in cols)
+    addrs = [x['a'] for x in ch(f"SELECT DISTINCT a FROM ({sel}) LIMIT {NET_MAP_MAX + 1}", p, fmt='JSON')]
+    if len(addrs) > NET_MAP_MAX:
+        return lambda col: net_expr(col, p)
+    p['nmk'], p['nmv'] = addrs or [''], net_names(addrs) or ['']
+    return lambda col: f"transform(toString({col}), {{nmk:Array(String)}}, {{nmv:Array(String)}}, '')"
+
+
 def net_kind(k):
     """(2.6.0) What a network key of net_expr is: ('named', [its networks]) · ('iface', {net, iface, device}) ·
     ('guess', None) · (None, None) for ''."""
@@ -1103,7 +1152,7 @@ def api_series(q):
     if by in DIMS or by == 'net':
         top = q1(q, 'top', '7', int)
         p['top'] = max(1, min(top, 20))
-        col = net_expr('int_ip', p) if by == 'net' else DIMS[by]        # (1.8.7) by named network: of the inside address
+        col = 'int_ip' if by == 'net' else DIMS[by]        # (1.8.7) by named network: of the inside address (below)
         both = by in ('int_ip', 'net') and q1(q, 't', 'internet') == 'internal'     # a host is the client or the server
         dim = ['int_ip', 'ext_ip'] if both else ['int_ip' if by == 'net' else col]
         # (1.17.0) a day or more of what only hourly tables hold (outside addresses, both ends): hourly points, from them
@@ -1120,6 +1169,8 @@ def api_series(q):
                  f"SELECT ts, ext_ip AS int_ip, bytes FROM {pairs})")
         if by == 'app':                     # (2.3.0) a FortiGate «#<id>» under its name once known
             col = app_sql(p)
+        if by == 'net':                     # (2.13.2) the network of each address, named once (net_map)
+            col = net_map(p, s)('int_ip')
         rows = ch(f"""WITH (SELECT groupArray(k) FROM (SELECT toString({col}) AS k FROM {s} GROUP BY k ORDER BY sum(bytes) DESC, k LIMIT {{top:UInt8}})) AS tops
             SELECT {bucket} AS t, if(has(tops, toString({col})), toString({col}), '__other') AS k, sum(bytes) AS b
             FROM {s} GROUP BY t, k ORDER BY t, k""", p, fmt='JSON')
@@ -1228,8 +1279,9 @@ def api_top(q):
             r['proto'] = int(r['proto'])
     elif dim in ('net', 'net_svc') and q1(q, 't', 'internet') == 'internal':
         # (1.8.7) inside <-> inside: a network sends from its client hosts and from its servers
-        nl, nr = net_expr('int_ip', p), net_expr('ext_ip', p)
         pairs = src(p, ['int_ip', 'ext_ip'])     # (1.17.0) see int_ip below
+        m = net_map(p, pairs, ('int_ip', 'ext_ip'))
+        nl, nr = m('int_ip'), m('ext_ip')
         flows = 'flows'
         rows = ch(f"""SELECT k, sum(u) AS up, sum(d) AS dn, sum(f) AS fl, 0 AS pk, uniqExact(h) AS hosts FROM (
                 SELECT {nl} AS k, cityHash64(int_ip) AS h, if(dir = 'internal', bytes, 0) AS u, if(dir = 'internal', 0, bytes) AS d, {flows} AS f FROM {pairs}
@@ -1237,9 +1289,10 @@ def api_top(q):
             GROUP BY k ORDER BY up + dn DESC LIMIT {{lim:UInt32}}""", p, fmt='JSON')
         net_rows(rows, p, where, src(p, ['int_ip', 'service', 'l7', 'proto']) if dim == 'net_svc' else None)
     elif dim in ('net', 'net_svc'):      # (1.8.7) traffic of each named network (by the inside address), '' = no network
-        rows, totals = ch_totals(f"""SELECT {net_expr('int_ip', p)} AS k, sumIf(bytes, dir IN ('up', 'internal')) AS up,
+        s_ = src(p, ['int_ip'])
+        rows, totals = ch_totals(f"""SELECT {net_map(p, s_)('int_ip')} AS k, sumIf(bytes, dir IN ('up', 'internal')) AS up,
                 sumIf(bytes, dir NOT IN ('up', 'internal')) AS dn, sum(flows) AS fl, 0 AS pk, uniqExact(cityHash64(int_ip)) AS hosts
-            FROM {src(p, ['int_ip'])} GROUP BY k WITH TOTALS ORDER BY up + dn DESC LIMIT {{lim:UInt32}}""", p)
+            FROM {s_} GROUP BY k WITH TOTALS ORDER BY up + dn DESC LIMIT {{lim:UInt32}}""", p)
         net_rows(rows, p, where, src(p, ['int_ip', 'service', 'l7', 'proto']) if dim == 'net_svc' else None)
     elif dim == 'int_ip' and q1(q, 't', 'internet') == 'internal':
         # inside <-> inside: a host is the client (int_ip) of some sessions and the server (ext_ip) of others; count
@@ -1366,7 +1419,7 @@ def net_rows(rows, p, where, svc_src=None):
         elif kind == 'guess':
             r['auto'] = 'guess'
     if svc_src and rows:
-        e = net_expr('int_ip', p)
+        e = net_map(p, svc_src)('int_ip')
         main = {x['k']: x for x in ch(f"""SELECT k, argMax(service, b) AS service, argMax(l7, b) AS l7, argMax(proto, b) AS proto
             FROM (SELECT {e} AS k, service, l7, proto, sum(bytes) AS b FROM {svc_src} GROUP BY k, service, l7, proto) GROUP BY k""", p, fmt='JSON')}
         for r in rows:
