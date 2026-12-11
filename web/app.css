@@ -994,7 +994,7 @@ html.kiosk .updpill{display:none}
 
 /* (2.12.1, forum #68) the legend after a panel title stays on its line; a long top service / source / destination name
    in the map overlay ends with … (full name on hover) instead of widening the box over the map */
-.ph > .legend.mid{margin-left:6px;flex:0 1 auto;min-width:0}
+.ph > .legend.mid{margin-left:6px;flex:0 1 auto;min-width:0;gap:11px}   /* (2.13.1) 11 px (was 14): the Ukrainian legend with «зв'язки» (2.13.0) fits the title line at 1920 again */
 .ovl{flex-wrap:nowrap}
 .ovl div{max-width:min(300px,100%);flex:1 1 0}
 .ovl span:not(.ico){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1017,7 +1017,7 @@ html.kiosk .updpill{display:none}
 .ovl small{flex:none}
 .livebadge{display:flex;align-items:center;gap:6px;padding:0;border:0;border-radius:0;background:none;white-space:nowrap;
   position:absolute;right:14px;top:50%;transform:translateY(-50%)}                 /* outside the flow: never a line of its own */
-.overlay:has(.livebadge){padding-right:70px}
+.overlay:has(.livebadge){padding-right:96px}      /* (2.13.1) room for «Наживо» too: 70 px fitted «Live» only, the service's share went under it */
 .ovl div.whole.long small{display:none}
 /* a narrow map (1366 px screens) keeps the strip to two lines: the details after the values (bytes, city) step aside */
 @container (max-width: 900px){ .ovl small{display:none}
