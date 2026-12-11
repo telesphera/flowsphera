@@ -769,10 +769,14 @@ def net_map(p, s, cols=('int_ip',)):
     if len(addrs) > NET_MAP_MAX:
         return lambda col: net_expr(col, p)
     p['nmk'], p['nmv'] = addrs or [''], net_names(addrs) or ['']
-    # an address that arrived between the two queries is named by net_expr() — for those records alone: if() evaluates
-    # its branches only for the rows that take them (ClickHouse's short-circuit evaluation), the same answer always
-    return lambda col: (f"if(has({{nmk:Array(String)}}, toString({col})), "
-                        f"transform(toString({col}), {{nmk:Array(String)}}, {{nmv:Array(String)}}, ''), {net_expr(col, p)})")
+    # an address that arrived between the two queries is named by net_expr() — for those records alone: multiIf evaluates
+    # a branch only for the rows that take it (ClickHouse's short-circuit evaluation). The test is transform()'s own
+    # default '\0' (a hash lookup; no network name holds a NUL), not has(): has() scans the whole list for every record —
+    # 0.4 s became 33 s on 2 M records and 6,000 addresses (Lab #396: 62–110 s for a day)
+    def expr(col):
+        t = f"transform(toString({col}), {{nmk:Array(String)}}, {{nmv:Array(String)}}, '\\0')"
+        return f"multiIf({t} != '\\0', {t}, {net_expr(col, p)})"
+    return expr
 
 
 def net_kind(k):

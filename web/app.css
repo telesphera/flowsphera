@@ -405,6 +405,8 @@ table.compact .app-b{max-width:120px;overflow:hidden;text-overflow:ellipsis;whit
 .two-line .nat{font-size:11px}
 .hero{display:flex;flex-direction:column}
 .hero > .river,.hero > .chart{flex:1 1 auto;min-height:420px}
+/* (2.13.2, forum #151) a phone: the world map is about half as tall as it is wide — 420 px left an empty band under it */
+@media (max-width:600px){.hero > .chart.hero-h{min-height:0;height:clamp(240px,68vw,420px)}}
 .donut-wrap .dl{gap:8px 10px;font-size:12.5px}
 .tnum,#heroLbl,#winLbl{font-variant-numeric:tabular-nums}
 

@@ -13,6 +13,7 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
 ### Changed
 - **No scrollbars on a wall screen.** A link with `kiosk=1` hides the scrollbars too; a panel longer than the screen still
   scrolls with the wheel, touch or keys.
+- **The Network traffic map on a phone** is as tall as the world it shows: no empty band under it.
 - **«+30 more countries»** after the three countries of an Autonomous System, not a bare «+30».
 
 ### Fixed

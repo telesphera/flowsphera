@@ -83,7 +83,8 @@ class Queries(unittest.TestCase):
 
     def arms_only_as_fallback(self, s):
         self.assertIn('transform(', s)
-        self.assertEqual(s.count('multiIf(isIPAddressInRange'), s.count("if(has({nmk:Array(String)}, toString("), s)
+        self.assertNotIn('has({nmk', s)              # a scan of the list for every record (Lab #396)
+        self.assertEqual(s.count('multiIf(isIPAddressInRange'), s.count("multiIf(transform(toString("), s)
 
     def run_api(self, fn, q, distinct):
         seen = []
