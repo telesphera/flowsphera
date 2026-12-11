@@ -78,7 +78,12 @@ class Same(unittest.TestCase):
 
 
 class Queries(unittest.TestCase):
-    """The grouping queries: no arm per network, the addresses named once."""
+    """The grouping queries: the addresses named once; net_expr's arms only in the branch for an address that arrived
+    after the names were worked out (if() evaluates it for those records alone)."""
+
+    def arms_only_as_fallback(self, s):
+        self.assertIn('transform(', s)
+        self.assertEqual(s.count('multiIf(isIPAddressInRange'), s.count("if(has({nmk:Array(String)}, toString("), s)
 
     def run_api(self, fn, q, distinct):
         seen = []
@@ -103,17 +108,43 @@ class Queries(unittest.TestCase):
             seen = self.run_api(api.api_top, {'range': ['24h'], 'dim': ['net'], 't': [t]}, ['10.0.1.5', '10.0.2.6'])
             main = [s for s in seen if 'transform(' in s]
             self.assertTrue(main, t)
-            self.assertFalse(any('isIPAddressInRange' in s for s in main), t)
+            for s in main:
+                self.arms_only_as_fallback(s)
 
     def test_series_by_network(self):
         seen = self.run_api(api.api_series, {'range': ['24h'], 'by': ['net']}, ['10.0.1.5'])
-        self.assertTrue(any('transform(' in s for s in seen))
-        self.assertFalse(any('multiIf(isIPAddressInRange' in s for s in seen))
+        main = [s for s in seen if 'transform(' in s]
+        self.assertTrue(main)
+        for s in main:
+            self.arms_only_as_fallback(s)
 
     def test_too_many_addresses_fall_back(self):
         with mock.patch.object(api, 'NET_MAP_MAX', 1):
             seen = self.run_api(api.api_top, {'range': ['24h'], 'dim': ['net']}, ['10.0.1.5', '10.0.2.6'])
         self.assertTrue(any('multiIf(isIPAddressInRange' in s for s in seen))
+
+
+class UnusedParams(unittest.TestCase):
+    """(2.13.2) common.ch sends only the parameters its query names: a long list another query of the same request left
+    in the shared dict went into the URL and ClickHouse refused it («Field value too long»)."""
+
+    def test_unused_list_not_sent(self):
+        sent = []
+
+        class R:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b'{"data": [{"x": 1}]}'
+        with mock.patch.object(api.common.urllib.request, 'urlopen', side_effect=lambda req, timeout=0: sent.append(req) or R()):
+            api.common.ch('SELECT {x:UInt8} AS x', {'x': 1, 'nmk': ['10.0.%d.%d' % (i // 256, i % 256) for i in range(60000)]}, fmt='JSON')
+        self.assertIn('param_x=1', sent[0].full_url)
+        self.assertNotIn('param_nmk', sent[0].full_url)
+        self.assertLess(len(sent[0].full_url), 4096)
 
 
 if __name__ == '__main__':

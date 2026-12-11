@@ -37,6 +37,19 @@ class DnsNames(unittest.TestCase):
         with api.NAMES.lock:
             api.NAMES.cache = self.saved
 
+    def test_forget_clears_dns_names_keeps_own(self):
+        """(2.13.2, forum #148) «Forget these names»: the DNS names go (also from the saved file), the own name stays,
+        and the route is for administrators only"""
+        r = api.post_dns_forget()
+        self.assertEqual(r['forgotten'], 3)
+        self.assertEqual(api.api_hosts_dns(q())['total'], 0)
+        self.assertEqual(api.NAMES.manual.get('10.0.0.2'), 'Router')
+        import json
+        self.assertEqual(json.load(open(api.DNS_FILE)), {})
+        src = open(os.path.join(ROOT, 'api.py')).read()
+        admin = src[src.index('admin_routes = {'):]
+        self.assertIn("'/api/dns/forget': post_dns_forget", admin[:admin.index('\n            }')])
+
     def test_lists_answers_by_address_with_the_own_name(self):
         d = api.api_hosts_dns({})
         self.assertEqual([x['ip'] for x in d['items']], ['10.0.0.2', '10.0.0.10', '2001:db8::5'])   # numeric order, v4 first

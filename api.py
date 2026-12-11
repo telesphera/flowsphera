@@ -402,6 +402,18 @@ def api_hosts_find(q):
     return {'hosts': NAMES.find(q.get('q', [''])[0][:100], limit)}
 
 
+def post_dns_forget():
+    """(2.13.2, forum #147/#148) POST /api/dns/forget (administrator): forget every name reverse DNS gave — with the
+    feature off they were only listed in Settings → Host names; with it on they are asked again as hosts show up.
+    Own names (hosts.json) stay."""
+    with NAMES.lock:
+        n = sum(1 for v in NAMES.cache.values() if v[0])
+        NAMES.cache.clear()
+        NAMES.dirty = True
+    NAMES.save_cache()
+    return {'forgotten': n, **get_dns()}
+
+
 def api_hosts_dns(q):
     """(2.12.0, forum #54) GET /api/hosts/dns?q=&offset=&limit=: the names reverse DNS gave your hosts (Settings → Host
     names shows them, an administrator makes one his own there). {items: [{ip, name, at, own}], total, mode} — sorted by
@@ -757,7 +769,10 @@ def net_map(p, s, cols=('int_ip',)):
     if len(addrs) > NET_MAP_MAX:
         return lambda col: net_expr(col, p)
     p['nmk'], p['nmv'] = addrs or [''], net_names(addrs) or ['']
-    return lambda col: f"transform(toString({col}), {{nmk:Array(String)}}, {{nmv:Array(String)}}, '')"
+    # an address that arrived between the two queries is named by net_expr() — for those records alone: if() evaluates
+    # its branches only for the rows that take them (ClickHouse's short-circuit evaluation), the same answer always
+    return lambda col: (f"if(has({{nmk:Array(String)}}, toString({col})), "
+                        f"transform(toString({col}), {{nmk:Array(String)}}, {{nmv:Array(String)}}, ''), {net_expr(col, p)})")
 
 
 def net_kind(k):
@@ -4560,6 +4575,7 @@ class H(BaseHTTPRequestHandler):
                 '/api/backups/delete': lambda: post_backups_delete(body, user, self.client_ip()),
                 '/api/retention': lambda: post_retention(body, user, self.client_ip()),
                 '/api/dns': lambda: post_dns(body),            # (2.6.0)
+                '/api/dns/forget': post_dns_forget,            # (2.13.2, forum #148)
                 '/api/update/config': lambda: post_update_config(body),       # (2.11.0)
                 '/api/update/check': lambda: post_update_check(),
                 '/api/update/run': lambda: post_update_run(body, user, self.client_ip()),

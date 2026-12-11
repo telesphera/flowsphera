@@ -1,6 +1,10 @@
 {
  "{n} more — show all": "ще {n} — показати всі",
  "Show fewer": "Показати менше",
+ "+{n} more countries": {"one": "+ще {n} країна", "few": "+ще {n} країни", "many": "+ще {n} країн", "other": "+ще {n} країни"},
+ "Forget these names": "Забути ці назви",
+ "Forget all {n} names from DNS? Your own names stay.": "Забути всі назви з DNS ({n})? Ваші власні назви залишаться.",
+ "Forget all {n} names from DNS? Your own names stay. Host names from DNS is on, so names come back as your hosts show up.": "Забути всі назви з DNS ({n})? Ваші власні назви залишаться. Назви з DNS увімкнено, тож вони повертатимуться, коли хости з'являтимуться знову.",
  " (volume scaled up)": " (обсяг перераховано)",
  " On reputation lists: {lists}.": " Є у списках репутації: {lists}.",
  " The collector picks up description changes within a minute.": " Зміни опису колектор підхоплює протягом хвилини.",

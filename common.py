@@ -647,6 +647,11 @@ def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=
     for k, v in (params or {}).items():
         if k.startswith('_'):                # the caller's own notes (api.scope), not query parameters
             continue
+        # (2.13.2) a parameter the query never names is not sent: callers share one params dict across their queries,
+        # and a long list left there by an earlier one (net_map's addresses) travelled in the request's address of the
+        # next and ClickHouse refused it («Field value too long», 9,000 addresses)
+        if '{' + k + ':' not in query:
+            continue
         if isinstance(v, (list, tuple)):     # Array(String) literal, or Array(UInt64) for numbers
             v = '[' + ','.join(str(x) if isinstance(x, int) else "'" + str(x).replace('\\', '\\\\').replace("'", "\\'") + "'" for x in v) + ']'
             # (2.13.1) a parameter travels in the request's address and ClickHouse takes at most 128 KiB per value

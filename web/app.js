@@ -155,8 +155,10 @@ function asCountries(r){
   const cs = (r.countries || []).filter(([c]) => c);
   if (!cs.length) return r.country ? esc(r.country) : '';
   const more = (r.countries_more || 0) + (r.countries || []).length - cs.length;
-  const tip = cs.map(([c, v]) => `${ccName(c)} ${asShare(v)}`).join(', ') + (more ? ` +${more}` : '');
-  return `<span title="${esc(tip)}">${cs.map(([c, v]) => `${esc(c)} ${esc(asShare(v))}`).join(' · ')}${more ? ` +${more}` : ''}</span>`;
+  // (2.13.2, forum #147/#148) «+30 more», not a bare «+30» nobody could read
+  const plus = more ? ' ' + Tn(more, '+{n} more country', '+{n} more countries') : '';
+  const tip = cs.map(([c, v]) => `${ccName(c)} ${asShare(v)}`).join(', ') + plus;
+  return `<span title="${esc(tip)}">${cs.map(([c, v]) => `${esc(c)} ${esc(asShare(v))}`).join(' · ')}${esc(plus)}</span>`;
 }
 const PAL = ['#2F7BFF','#FF4FA0','#FF9F43','#27D3F5','#8B5CFF','#2EE59D','#FFD166','#6E7FA6'];
 const C = {down:'#27D3F5', up:'#FF9F43', int:'#8B5CFF', ext:'#2EE59D', other:'#6E7FA6', ink:'#EAF0FF', ink2:'#A9B7D9', ink3:'#6E7FA6', hair:'rgba(120,160,255,.12)'};
@@ -5145,7 +5147,8 @@ function vFlowCfg(){
       const pages = Math.max(1, Math.ceil(d.total / HPAGE)), page = Math.floor(hoff / HPAGE) + 1;
       box.innerHTML = `${off}<div class="form hdtools"><input id="hdQ" type="search" placeholder="${T('Search by address or name')}" value="${esc(hq)}" aria-label="${T('Search by address or name')}" autocomplete="off">
           <span class="note">${Tn(d.total, '{n} name', '{n} names')}${pages > 1 ? ' · ' + T('page {p} of {n}', {p:page, n:pages}) : ''}</span>
-          ${pages > 1 ? `<button class="btn" id="hdPrev" ${page <= 1 ? 'disabled' : ''}>‹</button><button class="btn" id="hdNext" ${page >= pages ? 'disabled' : ''}>›</button>` : ''}</div>
+          ${pages > 1 ? `<button class="btn" id="hdPrev" ${page <= 1 ? 'disabled' : ''}>‹</button><button class="btn" id="hdNext" ${page >= pages ? 'disabled' : ''}>›</button>` : ''}
+          ${admin && d.total && !hq ? `<button class="btn" id="hdForget" style="margin-left:auto">${T('Forget these names')}</button>` : ''}</div>
         ${d.items.length ? `<div class="tw"><table class="pntbl"><thead><tr><th>${T('IP address')}</th><th>${T('Name from DNS')}</th><th>${T('Own name')}</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>${d.items.map(row).join('')}</tbody></table></div>`
           : `<div class="empty">${hq ? T('No DNS name matches this search.') : T('No names from DNS yet: they come as your hosts show up on the pages (or in the background, Settings → General).')}</div>`}
         <p class="err" id="hdErr" hidden></p>`;
@@ -5153,6 +5156,13 @@ function vFlowCfg(){
       if (keep) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
       const pv = document.getElementById('hdPrev'), nx = document.getElementById('hdNext');
       if (pv) pv.onclick = () => { hoff = Math.max(0, hoff - HPAGE); hdDraw(); }; if (nx) nx.onclick = () => { hoff += HPAGE; hdDraw(); };
+      // (2.13.2, forum #148) an administrator forgets the names learnt from DNS; own names stay
+      const fg = document.getElementById('hdForget');
+      if (fg) fg.onclick = async () => {
+        if (!confirm(d.mode === 'off' ? T('Forget all {n} names from DNS? Your own names stay.', {n:fmtN(d.total)})
+          : T('Forget all {n} names from DNS? Your own names stay. Host names from DNS is on, so names come back as your hosts show up.', {n:fmtN(d.total)}))) return;
+        try { await apiPost('dns/forget', {}); hoff = 0; hdDraw(); }
+        catch (e) { const err = document.getElementById('hdErr'); err.textContent = e.message || e; err.hidden = false; } };
       box.querySelectorAll('[data-hdedit]').forEach(b => b.onclick = () => { hedit = b.dataset.hdedit; hdDraw().then(() => { const x = document.getElementById('hdName'); if (x) { x.focus(); x.select(); } }); });
       if (hedit) { const inp = document.getElementById('hdName'), err = document.getElementById('hdErr');
         const commit = async () => { const name = inp.value.trim().replace(/\s+/g, ' '); if (!name) { inp.classList.add('bad'); return; }
