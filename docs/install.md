@@ -45,6 +45,35 @@ curl -fsSL https://raw.githubusercontent.com/telesphera/flowsphera/main/install.
 > Supported: Debian/Ubuntu (apt) and Fedora/RHEL/Rocky/Alma (dnf) with systemd, x86_64 or arm64. Details
 > are logged to `/var/log/flowsphera-install.log`.
 
+### Server size
+
+The database (ClickHouse) needs memory that grows with the records per second. We measured each size in our lab: a day
+of history at that rate, new records arriving at it, and three people opening seven pages of a whole day at the same
+time — twice. With the database memory below no page failed in either try:
+
+| Size | Records/s up to | Server | Database memory |
+|---|---|---|---|
+| **XS** | 500 | 4 GB RAM, 2 vCPU | 2 GiB |
+| **S** | 2,500 | 8 GB RAM, 4 vCPU | 4 GiB |
+| **M** | 5,000 | 8 GB RAM, 4 vCPU | 4 GiB |
+| **L** | 10,000 | 16 GB RAM, 6 vCPU | 6 GiB |
+
+No record was lost up to M; at L the collector lost 0.04 % of the records while the pages were busy — six processors
+are its limit there, so give such a server more processors rather than more memory. More than 10,000 records/s was not
+measured: write to flowsphera@telesphera.net and we size the server with you. On a
+server smaller than its size a busy network gets slow pages and «Not enough memory»; more memory for the database on the
+same server does not help — the system needs its share too.
+
+- The installer shows the sizes your server fits and offers the largest; `--size XS|S|M|L` (or `FT_SIZE`) chooses one
+  without the question. Without a choice the database gets half of the RAM (at most 8 GiB), which matches the size of
+  the server it runs on.
+- `--ch-memory MB` sets your own amount instead; `--size auto` or `--ch-memory auto` goes back to half of the RAM. Your
+  choice is kept through every upgrade.
+- On a running server: **Settings → General → Database memory** shows the RAM, the sizes and the one for the records/s
+  your devices send now, and changes it with your password — the database restarts for about half a minute while the
+  collector keeps the records and writes them when it is back. Or on the server: `sudo flowsphera upgrade --size M`.
+- After activating FlowSphera Pro (no records/s limit) the License page tells you when your server fits a bigger size.
+
 ## Upgrade
 
 Which version you run is shown at the bottom of every page (newer versions also in Settings → General; or
@@ -94,10 +123,8 @@ Settings → General and by `flowsphera version`; `flowsphera upgrade` installs 
 
 Settings → General → Data retention keeps fewer days on a small disk; Settings → Server state shows what the
   records use now.
-- **CPU and memory** (ClickHouse is given half of the memory): 2 vCPU / 4 GB runs a small network (tens to a few hundred
-  records/s) — the size of our install tests. 4 vCPU / 8 GB holds hundreds of millions of records with quick pages (a
-  user's report on the forum). Our speed tests run 5,000 records/s with 5 devices and 2,400 SNMP interfaces on
-  6 vCPU / 12 GB. More cores make long periods and busy pages faster.
+- **CPU and memory: choose the server by the records per second your devices send** — see [Server size](#server-size)
+  above. In short: 4 GB / 2 vCPU up to 500 records/s, 8 GB / 4 vCPU up to 5,000, 16 GB / 6 vCPU up to 10,000.
 
 ## Other Linux distributions
 

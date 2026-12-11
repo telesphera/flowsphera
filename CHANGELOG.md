@@ -4,6 +4,34 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.13.1 — 2026-12-11
+### Added
+- **Server sizes, measured.** The installer shows the sizes your server fits — XS up to 500 records/s (4 GB, 2 vCPU),
+  S up to 2,500 (8 GB, 4 vCPU), M up to 5,000 (8 GB, 4 vCPU), L up to 10,000 (16 GB, 6 vCPU) — and offers the largest;
+  `--size` chooses one without the question. Each was measured in our lab with a day of history at its rate, new
+  records arriving and three people opening seven pages of a day at once. The table is in the installation guide.
+- **Database memory in Settings → General.** The RAM, the database's share, the sizes with the one for the records/s your
+  devices send now, and a change with your password: the database restarts for about half a minute while the collector
+  keeps the records. Your own amount (`--ch-memory`, or typed on the page) is kept through every upgrade — before, each
+  upgrade sized it again from the RAM.
+- **After activating Pro** the License page tells you when your server fits a bigger size than the database has.
+
+### Fixed
+- **A filter by a named network works on networks with many interfaces.** With `net:` the pages worked out, for every
+  record, which of all known networks it belongs to — your named ones and every network found on the devices' interfaces.
+  On devices with thousands of interfaces read over SNMP that was close to a thousand networks: a day of the Overview with
+  such a filter needed several GB and the panels failed with «Not enough memory». The filter now checks only the networks
+  that can give its answer, with the same results; a query that failed at 2.5 GB takes under 100 MB.
+- **Events on busy networks.** With thousands of findings in one 10-minute window (about 10,000 records/s) the detector
+  could not store them — the request to the database was too long — and no event was saved from then on. Long lists now
+  go in parts, and any long list of values in a query goes in its body instead of its address.
+- **The database no longer gets killed when memory is short.** It now keeps a fifth of its share free (a tenth before):
+  on a busy server it counted less than it really used and the system stopped it, so pages and new records waited while it
+  started again. Now a query over the limit is refused and the pages take their lighter way.
+
+**Upgrade:** *Upgrade now* in *Settings → General → Updates*, or `sudo flowsphera upgrade`. Settings and data are kept;
+a database memory you set by hand stays.
+
 ## 2.13.0 — 2026-12-03
 
 ### Added
