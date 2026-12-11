@@ -11,6 +11,8 @@ a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera 
   listed there; with it on they come back as your hosts show up.
 
 ### Changed
+- **No scrollbars on a wall screen.** A link with `kiosk=1` hides the scrollbars too; a panel longer than the screen still
+  scrolls with the wheel, touch or keys.
 - **«+30 more countries»** after the three countries of an Autonomous System, not a bare «+30».
 
 ### Fixed

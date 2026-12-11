@@ -937,6 +937,9 @@ html.kiosk .side,html.kiosk .top,html.kiosk .chips,html.kiosk .foot-note{display
 html.kiosk .app{display:block}
 html.kiosk main{padding:14px;max-width:none;margin:0}
 html.kiosk .maxbtn{display:none}
+/* (2.13.2, forum #138) a wall screen shows no scrollbars: what is longer than the screen still scrolls (wheel, touch, keys) */
+html.kiosk,html.kiosk *{scrollbar-width:none}
+html.kiosk ::-webkit-scrollbar{display:none;width:0;height:0}
 section.panel.is-max .kiosklink{margin-left:10px;vertical-align:middle}
 /* (2.10.0) Settings → Events: your own rules, one card each */
 .curules{display:grid;gap:10px}
