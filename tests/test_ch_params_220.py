@@ -35,7 +35,8 @@ class Params(unittest.TestCase):
             return Resp()
         with mock.patch('urllib.request.urlopen', urlopen):
             try:
-                common.ch('SELECT 1', params)
+                # (2.13.2) ch sends only the parameters its query names
+                common.ch('SELECT ' + ', '.join(f'{{{k}:String}}' for k in params), params)
             except Exception:
                 pass
         return seen
