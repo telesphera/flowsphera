@@ -54,5 +54,11 @@ class Params(unittest.TestCase):
         self.assertEqual(q['param_n'], '[1,2]')
 
 
+    def test_long_cyrillic_array_goes_into_the_query(self):
+        """(2.13.2, review) the 64 KiB limit counts bytes: 40,000 Cyrillic letters (80 KB) are not sent in the URL"""
+        q = self.sent({'nm': ['Мережа офіс ' + 'ж' * 20] * 1300})
+        self.assertNotIn('param_nm', q)
+
+
 if __name__ == '__main__':
     unittest.main()

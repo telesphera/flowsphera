@@ -1108,7 +1108,7 @@ function mountHero(){
       (g ? seg('scaleSeg', [['sqrt', T('Compressed'), T('Width ∝ √volume — small flows stand out next to large ones')], ['lin', T('Linear'), T('Width proportional to volume')]], state.scale) : '')
       + seg('heroLiveSeg', [['live', T('Live'), T('The last 2 minutes of data, updated as it arrives'), ICO.pulse], ['period', T('toggle::Period'), T('The whole selected period'), ICO.chart]], live ? 'live' : 'period')
       + (isInternal() ? '' : seg('heroSeg', [['map', T('Map'), '', ICO.globe], ['graph', T('Graph'), '', ICO.flow], ['3d', '3D']], state.heroMode)), false, maxBtn(), heroLegend)}
-    <div id="heroBody" class="${g ? 'river' : 'chart hero-h'}"></div><div id="heroNote" class="heronote" hidden></div><div id="heroOvl"></div>`);
+    <div id="heroBody" class="${g ? 'river' : 'chart hero-h' + (state.heroMode === 'map' ? ' flatmap' : '')}"></div><div id="heroNote" class="heronote" hidden></div><div id="heroOvl"></div>`);
   // (2.13.0, forum #81) the links between your devices' places: a switch in the legend when there are two places or more
   const places = new Set(META.devices.map(d => (siteGeo(d.ip) || []).join(',')).filter(Boolean));
   if (!isInternal() && state.heroMode === 'map' && places.size > 1) {

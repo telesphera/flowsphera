@@ -657,7 +657,8 @@ def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=
             # (2.13.1) a parameter travels in the request's address and ClickHouse takes at most 128 KiB per value
             # («Field value too long»): a long array goes into the query text instead (the POST body), as the literal it
             # already is, cast to the placeholder's type — the same values, any length
-            if len(v) > PARAM_INLINE and data is None and re.search(r'\{' + re.escape(k) + r':', query):
+            # (2.13.2) measured in bytes, as ClickHouse counts: Cyrillic network names take two bytes a letter
+            if len(v.encode()) > PARAM_INLINE and data is None and re.search(r'\{' + re.escape(k) + r':', query):
                 query = re.sub(r'\{' + re.escape(k) + r':([^}]+)\}', lambda m, v=v: f'CAST({v} AS {m.group(1)})', query)
                 qs['max_query_size'] = str(max(int(qs.get('max_query_size', 0)), len(query.encode()) + 65536))
                 continue
