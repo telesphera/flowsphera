@@ -18,7 +18,7 @@ import time
 
 from common import STATE_DIR, tr
 
-SIZES = {'tile': (2, 1), 'medium': (4, 2), 'tall': (4, 3), 'large': (6, 3), 'wide': (8, 3)}
+SIZES = {'tile': (2, 1), 'tile3': (3, 1), 'small': (3, 2), 'medium': (4, 2), 'tall': (4, 3), 'large': (6, 3), 'wide': (8, 3)}
 COLS, ROWS, MAX_ITEMS, MAX_BOARDS, MAX_TEMPLATES = 12, 6, 12, 20, 60
 NAME_MAX, FOR_MAX = 40, 90
 POINTS_PER_CORE, RPS_BASE = 3.3, 400
@@ -29,18 +29,21 @@ COSTS = {
     'top_cc': (1, 1, 1), 'top_asn': (3, 4, 4), 'top_conv': (3, 4, 3), 'flows': (1, 1, 1), 'top_l7': (1, 2, 2),
     'alerts': (1, 1, 5), 'ingest': (1, 1, 1), 'sites': (2, 5, 7),
 }
-M, L = ('medium', 'tall', 'large'), ('large', 'wide')
+M, L = ('small', 'medium', 'tall', 'large'), ('large', 'wide')
+TL = ('tile', 'tile3')          # (2.14.0) 3×1: the Overview's own KPI cards, four in a row
 # widget -> (forms, requests) — wave 1 (the Overview's elements and the most asked cheap ones)
 WIDGETS = {
-    'traffic': (('tile',), ('summary', 'series')), 'flowsn': (('tile',), ('summary', 'series')),
-    'uniq': (('tile',), ('summary', 'series')), 'topsvc1': (('tile',), ('top_svc',)),
-    'topsrc': (('tile',), ('top_int',)), 'topdst': (('tile',), ('top_ext',)),
+    'traffic': (TL, ('summary', 'series')), 'flowsn': (TL, ('summary', 'series')),
+    'uniq': (TL, ('summary', 'series')), 'topsvc1': (TL, ('top_svc', 'series')),
+    'topsrc': (TL, ('top_int',)), 'topdst': (TL, ('top_ext',)),
     'trend': (M, ('series',)), 'map': (('medium', 'large', 'wide'), ('geo',)), 'river': (L, ('river',)),
     'svc': (M, ('top_svc',)), 'hosts': (M, ('top_int',)), 'cc': (M, ('top_cc',)), 'asn': (M, ('top_asn',)),
     'conv': (M, ('top_conv',)), 'recent': (M, ('flows',)), 'l7': (M, ('top_l7',)),
-    'evtile': (('tile',), ('alerts',)), 'events': (M, ('alerts',)), 'sites': (M, ('sites',)),
-    'ingest': (('tile', 'medium'), ('ingest',)),
+    'evtile': (TL, ('alerts',)), 'events': (M, ('alerts',)), 'sites': (M, ('sites',)),
+    'ingest': (('tile', 'tile3', 'medium'), ('ingest',)),
     'maplive': (('medium', 'large', 'wide'), ('geo_live', 'live')), 'riverlive': (L, ('river_live',)),
+    # (2.14.0) the Overview's «Network traffic» whole: Live / Period, Map / Graph / 3D and its three cards (as it opens: live map)
+    'net': (L, ('geo_live', 'live', 'top_int', 'top_ext', 'top_svc')),
 }
 TEMPLATES_FILE = os.path.join(STATE_DIR, 'board_templates.json')
 _LOCK = threading.Lock()
@@ -74,12 +77,13 @@ def items_ok(items):
 
 
 def boards_ok(v):
-    """The user's prefs `boards`: [{id, name, items}], at most 20, ids unique."""
-    if not isinstance(v, list) or len(v) > MAX_BOARDS:
+    """The user's prefs `boards`: [{id, name, items, ov?}], at most 20, ids unique; (2.14.0) ov: true = the user's own
+    Overview (at most one; the page Overview draws it instead of the standard one until it is restored)."""
+    if not isinstance(v, list) or len(v) > MAX_BOARDS or sum(1 for b in v if isinstance(b, dict) and b.get('ov')) > 1:
         return False
     ids = set()
     for b in v:
-        if (not isinstance(b, dict) or set(b) - {'id', 'name', 'items'} or not isinstance(b.get('id'), str)
+        if (not isinstance(b, dict) or set(b) - {'id', 'name', 'items', 'ov'} or b.get('ov', True) is not True or not isinstance(b.get('id'), str)
                 or not 0 < len(b['id']) <= 16 or b['id'] in ids or not _name(b.get('name'), NAME_MAX) or not items_ok(b.get('items'))):
             return False
         ids.add(b['id'])

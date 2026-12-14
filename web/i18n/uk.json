@@ -2697,5 +2697,9 @@
  "— none": "— жодного",
  "its networks are one filter, one card on the Sites page, one place on the map": "його мережі — один фільтр, одна картка на сторінці «Сайти», одне місце на карті",
  "{w} warnings": "{w} попереджень",
- "peak {n}": "пік {n}"
+ "peak {n}": "пік {n}",
+ "Network traffic: map, graph or 3D globe with its switches — shown when you press «Done»": "Мережевий трафік: мапа, граф або 3D-глобус з перемикачами — з'явиться, коли натиснете «Готово»",
+ "Restore the standard Overview": "Повернути стандартний Огляд",
+ "Restore the standard Overview? Your changes of the Overview go; your other boards stay.": "Повернути стандартний Огляд? Ваші зміни Огляду зникнуть; інші ваші дошки лишаються.",
+ "the Overview's map, graph or 3D globe: live or over the period, with its cards": "мапа, граф або 3D-глобус Огляду: наживо чи за період, з його картками"
 }

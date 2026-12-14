@@ -1275,8 +1275,10 @@ html.kiosk .bdpage{padding-top:0}
 .bdbody th:last-child.num,.bdbody td:last-child.num{width:58px}
 .bdbody td .two-line{min-width:0}
 .bdbody td .two-line > *{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-/* only a «#» column (Top hosts) is narrow; the first column of other tables is the name and takes the rest */
-.bdbody table:has(> tbody > tr > td.mono:first-child) th:first-child,.bdbody td.mono:first-child{width:30px}
+/* only a «#» column (Top hosts: the table marked by bdDraw) is narrow; Recent flows' first column is the time (Lab: «TimeInside»
+   ran together and the time lay over the addresses when every first mono column was 30 px) */
+.bdbody table.numfirst th:first-child,.bdbody table.numfirst td:first-child{width:30px}
+.bdbody table.timefirst td:first-child,.bdbody table.timefirst th:first-child{width:74px;white-space:nowrap}
 .bdbody td.chev,.bdbody th:empty{width:18px}
 .bdlibpg{display:flex;gap:8px;align-items:center;justify-content:center;font-size:12.5px;color:var(--ink3)}
 /* (2.14.0, GitHub #23) sites by networks: dashed, violet, «by networks»; the dialog's kind switch and its networks */
@@ -1320,3 +1322,30 @@ html.kiosk .bdpage{padding-top:0}
 /* (2.14.0) the Overview's row of boards: thin, above the page as it ever was */
 .ovtabs{margin-bottom:-2px}
 .ovtabs .bdtabs button,.ovtabs .bdadd{padding:5px 12px;font-size:13px}
+/* (2.14.0) the Overview as a board: a 3×1 tile is the KPI card itself (.kcard's own grid, its icon); Network traffic is the
+   Overview's hero panel filling its cells */
+.bdw.tile3.kcard{display:grid;padding:16px 18px;overflow:hidden}
+.bdw.tile3.kcard > .bdbody{display:contents}
+.bdw.tile3.kcard > .pts{justify-self:end;align-self:start;font:600 11.5px var(--f-mono);color:var(--ink3);white-space:nowrap}
+.bdw.tile3.kcard .v .link{font:inherit;color:inherit}
+.bdw.tile3.kcard > .bdtools{grid-column:1/-1}
+.bdpage.editing .bdw.tile3.kcard svg.spark,.bdpage.editing .bdw.tile3.kcard .tr{display:none}
+.bdw.hero{display:flex;flex-direction:column;padding:16px 18px}
+.bdw.hero > .river,.bdw.hero > .chart{flex:1 1 auto;min-height:0!important;height:auto!important}
+.ovtabs{display:flex;align-items:center}
+.ovtabs .sp{flex:1}
+.ovtabs .btn{padding:5px 12px;font-size:13px}
+/* edit mode: a 3×1 KPI card keeps its value whole (no icon; label and points, the tools row, the value) — as the 2×1 tile */
+.bdpage.editing .bdw.tile3.kcard{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 1fr;padding:10px 14px;gap:4px 8px}
+.bdpage.editing .bdw.tile3.kcard > .ico{display:none}
+.bdpage.editing .bdw.tile3.kcard > .k{grid-column:1;grid-row:1}
+.bdpage.editing .bdw.tile3.kcard > .pts{grid-column:2;grid-row:1}
+.bdpage.editing .bdw.tile3.kcard > .bdtools{grid-column:1/-1;grid-row:2;margin:0}
+.bdpage.editing .bdw.tile3.kcard .v{grid-column:1/-1;grid-row:3;font-size:20px;align-self:start}
+/* (2.14.0) a 3×2 list keeps the addresses whole: the share column goes (the bar still shows it) */
+.bdw.small .brow .p{display:none}
+.bdw.small .brow{grid-template-columns:minmax(0,1fr) auto}
+/* a narrow widget (3 columns) wraps a long name or address onto a second line instead of cutting it («…»): no information lost */
+.bdw.small td .two-line > *,.bdw.small .brow > .n{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+/* a value that is a link (a service, a host) reads as the Overview's plain value: no underline */
+.bdw.kcard .v .link{text-decoration:none;border:0}

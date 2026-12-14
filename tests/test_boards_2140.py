@@ -104,3 +104,21 @@ class Browser(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OverviewAsBoard(unittest.TestCase):
+    """(Yegor 14.12) the Overview changed by a user becomes their board of the same widgets: four 3×1 KPI cards, Network
+    traffic 8×3, the first chosen panel tall beside it, four 3×2 under — fills the 12×6 screen exactly"""
+    def test_the_overview_board_fits(self):
+        js = open(os.path.join(ROOT, 'web', 'app.js')).read()
+        body = js[js.index('function ovBoardItems(){'):]
+        body = body[:body.index('}; }') + 4]
+        places = re.findall(r"\[(?:'(\w+)'|sl\[(\d)\]), '(\w+)', (\d), (\d+)\]", body)
+        self.assertEqual(len(places), 10)
+        mapping = dict(re.findall(r"(\w+):'(\w+)'", js[js.index('const OV_WIDGET = {'):js.index('};', js.index('const OV_WIDGET = {'))]))
+        for slots in (['services', 'hosts', 'trend', 'conv', 'recent'], ['countries', 'asn', 'sites', 'hosts', 'trend']):
+            items = [[w or mapping[slots[int(n)]], f, int(r), int(c)] for w, n, f, r, c in places]
+            self.assertTrue(boards.items_ok(items), items)
+            self.assertEqual(sum(boards.SIZES[f][0] * boards.SIZES[f][1] for _, f, _, _ in items), 72)
+        self.assertTrue(boards.boards_ok([{'id': 'o', 'name': 'Overview', 'ov': True, 'items': []}, {'id': 'b', 'name': 'B', 'items': []}]))
+        self.assertFalse(boards.boards_ok([{'id': 'o', 'name': 'O', 'ov': True, 'items': []}, {'id': 'p', 'name': 'P', 'ov': True, 'items': []}]), 'one Overview')
