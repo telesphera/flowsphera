@@ -6273,7 +6273,7 @@ const BOARD_TEMPLATES = () => [
   {id:'sec', name:T('Security'), for:T('events, where the traffic goes and who comes from outside'), items:[['evtile','tile',0,0],['topdst','tile',0,2],['topsrc','tile',0,4],['uniq','tile',0,6],['flowsn','tile',0,8],['ingest','tile',0,10],['events','tall',1,0],['maplive','wide',1,4],['cc','medium',4,0],['asn','medium',4,4],['conv','medium',4,8]]},
   {id:'isp', name:T('Internet uplink'), for:T('the load of the link, services, protocols, operators'), items:[['traffic','tile',0,0],['flowsn','tile',0,2],['uniq','tile',0,4],['topsvc1','tile',0,6],['topdst','tile',0,8],['ingest','tile',0,10],['trend','large',1,0],['river','large',1,6],['svc','medium',4,0],['l7','medium',4,4],['asn','medium',4,8]]},
   {id:'who', name:T('Who eats the link'), for:T('for the help desk: who loads the network, with whom and with what'), items:[['topsrc','tile',0,0],['topdst','tile',0,2],['topsvc1','tile',0,4],['traffic','tile',0,6],['flowsn','tile',0,8],['uniq','tile',0,10],['hosts','tall',1,0],['conv','tall',1,4],['svc','tall',1,8],['trend','medium',4,0],['l7','medium',4,4],['recent','medium',4,8]]},
-  {id:'boss', name:T('For the manager'), for:T('a calm overview: volume, services, sites, countries — no technical detail'), items:[['traffic','tile',0,0],['uniq','tile',0,2],['topsvc1','tile',0,4],['evtile','tile',0,6],['flowsn','tile',0,8],['topsrc','tile',0,10],['map','wide',1,0],['svc','tall',1,8],['trend','medium',4,0],['sites','medium',4,4],['cc','medium',4,8]]},
+  {id:'boss', name:T('For the manager'), for:T('a calm overview: volume, services, sites, countries — no technical detail'), items:[['traffic','tile',0,0],['uniq','tile',0,2],['topsvc1','tile',0,4],['evtile','tile',0,6],['flowsn','tile',0,8],['topsrc','tile',0,10],['net','wide',1,0],['svc','tall',1,8],['trend','medium',4,0],['sites','medium',4,4],['cc','medium',4,8]]},
 ];
 let BD = null;            // /api/boards: widgets {forms, reqs}, costs, server, templates (the company's)
 const bdList = () => (ME && ME.prefs && ME.prefs.boards) || [];
@@ -6334,6 +6334,9 @@ document.addEventListener('click', e => { if (e.target.closest('[data-to-events]
 // a tile's number never loses its end (a long address or name): the font steps down until it fits the tile
 function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v'); if (!v) return; let px = 25; v.style.fontSize = '';
   while (v.scrollWidth > v.clientWidth + 1 && px > 14) { px -= 2; v.style.fontSize = px + 'px'; } }
+// (Yegor 14.12: «Top services» cut at the bottom in a 1920×940 window) a donut's list asks as many rows as its box holds
+// (a row 27.8 px, one for «Others»): the shares stay whole — trimming rows afterwards would lose them from «Others»
+const bdDlRows = (el, most) => Math.max(3, Math.min(most, Math.floor((el.clientHeight - 6) / 27.8) - 1));
 function bdTrim(el){ const rows = [...el.querySelectorAll('tbody tr, .brow, .alert, .bdev')];
   if (el.querySelector('.dl')) return;
   while (rows.length > 1 && el.scrollHeight > el.clientHeight + 1) rows.pop().remove(); }
@@ -6361,8 +6364,8 @@ const BD_DRAW = {
     return '<div class="chart bdfill"></div>'; },
   river:async el => { setTimeout(() => { const c = el.querySelector('.bdriver'); if (c) createRiver(c, {compact:true, refreshMs:0, fitTop:riverFit, fetchData:top => api('river', {top:top || 10, live:0, metric:state.metric})}); }); return '<div class="river bdriver bdfill"></div>'; },
   riverlive:async el => { setTimeout(() => { const c = el.querySelector('.bdriver'); if (c) createRiver(c, {compact:true, refreshMs:isCustom() ? 0 : 10000, fitTop:riverFit, fetchData:top => api('river', {top:top || 10, live:1, win:120, metric:state.metric})}); }); return '<div class="river bdriver bdfill"></div>'; },
-  svc:async (el, form, w) => svcHtml(await api('top', {dim:'service', limit:form === 'medium' ? 5 : 12}), 'bdDonut' + w),
-  l7:async (el, form, w) => { const t = await api('top', {dim:'l7', limit:form === 'medium' ? 6 : 10}), rows = t.rows.filter(r => r.k);
+  svc:async (el, form, w) => svcHtml(await api('top', {dim:'service', limit:bdDlRows(el, form === 'medium' ? 5 : 12)}), 'bdDonut' + w),
+  l7:async (el, form, w) => { const t = await api('top', {dim:'l7', limit:bdDlRows(el, form === 'medium' ? 6 : 10)}), rows = t.rows.filter(r => r.k);
     setTimeout(() => { const c = document.getElementById('bdL7' + w); if (c) donut(c, rows, keyColor, [fmtB(t.total), T('total traffic')]); });
     return `<div class="donut-wrap"><div class="chart donut" id="bdL7${w}"></div><div class="dl">${rows.map(r => `<i class="idot" style="background:${keyColor(r.k)}"></i><button class="link" data-f="l7" data-v="${esc(r.k)}">${esc(r.k)}</button><span class="p">${pct(tot(r), t.total)}</span><span class="t">${fmtB(tot(r))}</span>`).join('')}</div></div>`; },
   hosts:async el => hostTable(await api('top', {dim:'int_ip', limit:bdRows(el)})),
@@ -6400,7 +6403,7 @@ async function vBoards(){
     ${KIOSK.on ? '' : `<div class="bdtop"><div class="bdtabs" role="tablist"><button role="tab" aria-selected="${asOv}" data-bdov>${T('Overview')}</button>${bdMine().map(x => `<button role="tab" aria-selected="${!asOv && x.id === b.id}" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
         <button class="bdadd" id="bdNew">+ ${T('New board')}</button></div><span class="sp"></span>
       ${edit && !asOv ? `<button class="btn" id="bdRename">${T('Rename')}</button><button class="btn" id="bdDel">${T('Delete board')}</button>` : ''}${edit && asOv ? `<button class="btn" id="bdOvStd">${T('Restore the standard Overview')}</button>` : ''}
-      <button class="btn${edit ? ' primary' : ''}" id="bdEdit">${edit ? T('Done') : T('Change board')}</button></div>`}
+      ${edit ? '' : `<button class="btn" id="bdKiosk" title="${T('This board alone on a wall screen: no menu, the whole screen; the link opens it so')}">${T('Screen mode')}</button>`}<button class="btn${edit ? ' primary' : ''}" id="bdEdit">${edit ? T('Done') : T('Change board')}</button></div>`}
     ${edit ? bdMeter(b, p, c, lv) : ''}
     <div class="bdwork"><div class="bdboard" id="bdBoard"></div>${edit ? '<aside class="glass bdlib" id="bdLib"></aside>' : ''}</div></div>`;
   const own = bdOwn(b.items), board = document.getElementById('bdBoard'), titles = BD_W();
@@ -6425,7 +6428,11 @@ async function vBoards(){
   if (!edit && b.items.some(([w]) => w === 'net')) mountHero();          // the Overview's own panel, its own switches and pace
   // the data moves on with the time as on the Overview (live widgets have their own pace)
   if (!isCustom() && !edit) every(periodMs(), () => b.items.forEach(([w, f], i) => { if (BD_W()[w][0] !== 'live') { const el = document.getElementById('bdB' + i); if (el) bdDraw(el, w, f, i, true); } }));
+  document.body.classList.add('bdmode'); onCleanup(() => document.body.classList.remove('bdmode'));
   if (KIOSK.on) return;
+  const ks = document.getElementById('bdKiosk');     // (Yegor 14.12) a board on a wall screen: this page + kiosk=1 in a new tab
+  if (ks) ks.onclick = () => { const q = new URLSearchParams(location.hash.slice(1)); ['kiosk', 'max', 'spin'].forEach(k => q.delete(k)); q.set('kiosk', '1');
+    open(location.origin + location.pathname + '#' + q, '_blank', 'noopener'); };
   v.querySelectorAll('[data-bd]').forEach(x => x.onclick = () => { state.view = 'boards'; state.board = x.dataset.bd; state.boardEdit = false; render(); });
   v.querySelectorAll('[data-bdov]').forEach(x => x.onclick = () => { state.view = 'overview'; state.boardEdit = false; render(); });
   const std = document.getElementById('bdOvStd');      // the user's Overview goes; the standard one is drawn again
