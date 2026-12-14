@@ -25,6 +25,7 @@ import threading
 import time
 from collections import defaultdict, deque
 
+import boards
 import directory
 from common import tr
 
@@ -160,7 +161,9 @@ class Auth:
              'overview_panels': lambda v: isinstance(v, str) and len(v) <= 120 and len(p := v.split(',')) == OV_SLOTS
              and len(set(p)) == OV_SLOTS and all(x in OV_PANELS for x in p),
              # (2.12.7, forum #112) the user's saved filter sets: [{n: name, f: [{k, v, neg}]}], at most 20 of 12 filters
-             'filter_sets': lambda v: _filter_sets_ok(v)}
+             'filter_sets': lambda v: _filter_sets_ok(v),
+             # (2.14.0, GitHub #21) the user's own dashboards: [{id, name, items: [[widget, form, row, col]]}]
+             'boards': lambda v: boards.boards_ok(v)}
 
     def set_prefs(self, name, prefs):
         if not isinstance(prefs, dict):

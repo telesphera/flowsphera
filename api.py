@@ -26,6 +26,7 @@ import detect  # noqa: E402
 import custom_rules  # noqa: E402
 import updates  # noqa: E402
 import chmemory  # noqa: E402
+import boards  # noqa: E402
 import directory  # noqa: E402
 import reports  # noqa: E402
 import notify  # noqa: E402
@@ -3524,6 +3525,43 @@ def api_sites(q):
     return {'sites': sites_public()}
 
 
+
+# (2.14.0, GitHub #21) dashboards: the catalogue, the measured costs, what this server carries, the company's boards
+STANDARD_BOARDS = ('Duty NOC', 'Security', 'Internet uplink', 'Who eats the link', 'For the manager')
+
+
+def server_rps():
+    """Records/s the devices sent over the last 15 minutes (exporter_stats, a row per device per minute)."""
+    try:
+        r = ch("SELECT sum(records) / 900 AS r FROM exporter_stats WHERE ts >= now() - INTERVAL 15 MINUTE", fmt='JSON')
+        return round(float(r[0]['r'] or 0)) if r else 0
+    except CHError:
+        return 0
+
+
+def api_boards(q):
+    return {'widgets': {k: {'forms': list(f), 'reqs': list(r)} for k, (f, r) in boards.WIDGETS.items()},
+            'sizes': {k: list(v) for k, v in boards.SIZES.items()}, 'costs': {k: list(v) for k, v in boards.COSTS.items()},
+            'server': {**boards.server(), 'rps': server_rps()},
+            'templates': [{**t, 'by': t.get('by', '')} for t in boards.load_templates()]}
+
+
+def post_board_template(body, actor):
+    try:
+        t = boards.save_template(actor, body, STANDARD_BOARDS + tuple(tr(n) for n in STANDARD_BOARDS))
+    except boards.BoardError as e:
+        raise BadRequest(str(e)) from None
+    return {'template': t, 'templates': boards.load_templates()}
+
+
+def post_board_template_delete(body):
+    try:
+        boards.delete_template(str(body.get('id') or ''))
+    except boards.BoardError as e:
+        raise BadRequest(str(e)) from None
+    return {'templates': boards.load_templates()}
+
+
 def post_sites(body):
     """(2.13.0) The whole list of sites from Settings → Devices → Sites: [{id?, name, city, country, lat?, lon?, devices, edge}].
     A device in at most one site; edge devices are some of the site's own; names unique (any case). «Default» (id
@@ -4247,7 +4285,7 @@ class Cache:
 
 CACHE = Cache()
 ROUTES = {'/api/sites': api_sites, '/api/sites/graph': api_sites_graph, '/api/sites/summary': api_sites_summary, '/api/sites/links': api_sites_links, '/api/status': api_status, '/api/hosts/find': api_hosts_find, '/api/hosts/dns': api_hosts_dns, '/api/users/find': api_users_find, '/api/geo/places': api_geo_places, '/api/meta': api_meta, '/api/summary': api_summary, '/api/series': api_series, '/api/top': api_top, '/api/river': api_river,
-          '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
+          '/api/boards': api_boards, '/api/flows': api_flows, '/api/paths': api_paths, '/api/devmap': api_devmap, '/api/topology': api_topology, '/api/path': api_path, '/api/live': api_live, '/api/ports': api_ports, '/api/hosts/names': api_host_names, '/api/networks': api_networks, '/api/geo': api_geo, '/api/devices': api_devices, '/api/host': api_host,
           '/api/alerts': api_alerts, '/api/ifload': api_ifload, '/api/ingest': api_ingest, '/api/apps': api_apps,
           '/api/capacity': api_capacity, '/api/capacity/iface': api_capacity_iface, '/api/usage': api_usage, '/api/qos': api_qos, '/api/conversations': api_conversations}
 STATIC = {'.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.json': 'application/json; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}
@@ -4568,6 +4606,8 @@ class H(BaseHTTPRequestHandler):
                 '/api/hosts/names': lambda: post_host_names(body),
                 '/api/networks': lambda: post_networks(body),
                 '/api/sites/save': lambda: post_sites(body),        # (2.13.0)
+                '/api/boards/templates/save': lambda: post_board_template(body, user),     # (2.14.0, #21)
+                '/api/boards/templates/delete': lambda: post_board_template_delete(body),
                 '/api/ports': lambda: post_ports(body),
                 '/api/hosts/names/add': lambda: post_names_add('hosts', body),           # (2.7.0, issue #7)
                 '/api/hosts/names/delete': lambda: post_names_delete('hosts', body),

@@ -742,9 +742,11 @@ const QOS_ICON = 'M3 14h12M3 10h9M3 6h6M13 4l2 2-2 2';
 const USAGE_ICON = 'M3 15V9M7 15V5M11 15V8M15 15V3M2 15.5h14';
 // (1.13.0) a gauge
 const CAP_ICON = 'M2.5 13.5a6.5 6.5 0 1 1 13 0M9 13.5l3.2-4.2M4.6 9.6l.9.6M13.4 9.6l-.9.6M9 7v1';
+// (2.14.0) the dashboards' menu icon (before NAV, which is built at load)
+const BOARD_ICON = 'M2.5 2.5h5.5v6H2.5zM10 2.5h5.5v4H10zM10 8.5h5.5v7H10zM2.5 10.5h5.5v5H2.5z';
 const SITE_ICON = 'M9 16s-5-4.6-5-8.5a5 5 0 0 1 10 0C14 11.4 9 16 9 16zM9 9.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4z';
 const NAV = [
-  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['sites',T('Sites'),SITE_ICON,'sites'], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
+  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['boards',T('Dashboards'),BOARD_ICON], ['sites',T('Sites'),SITE_ICON,'sites'], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
   ['usage',T('Usage'),USAGE_ICON], ['apps',T('Services'),'M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z'], ['applications',T('Applications'),'M4 2h10v14H4zM7 5h4M7 8h4M7 11h2','apps'], ['ports',T('Ports'),'M6 2v4M12 2v4M4 6h10v3a5 5 0 0 1-10 0zM9 14v3'], ['geo',T('Geolocation'),'M9 16.2s5.2-4.6 5.2-8.7A5.2 5.2 0 0 0 3.8 7.5c0 4.1 5.2 8.7 5.2 8.7zM7.2 7.4a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0'],
   ['capacity',T('page::Capacity'),CAP_ICON], ['qos',T('QoS'),QOS_ICON],
   ['threats',T('Events'),'M9 2l6 2.5V9c0 3.5-2.6 6-6 7-3.4-1-6-3.5-6-7V4.5z'],
@@ -1190,6 +1192,29 @@ function ovMenu(btn){
     try { ME = await apiPost('me/prefs', {prefs:{overview_panels:next.join(',')}}); } catch (err) {} };     // kept for the next visit; a failure keeps it for this page
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-ovslot]'); if (b) ovMenu(b); });
+// (2.14.0) the Overview's panels as builders of their own: the dashboards draw the same widgets from them
+function svcHtml(t, donutId){
+    const rest = t.total - t.rows.reduce((s, r) => s + tot(r), 0);
+    const rows = [...t.rows, ...(rest > 0 ? [{k:T('Others'), up:rest, dn:0}] : [])];
+    setTimeout(() => { const el = document.getElementById(donutId); if (el) donut(el, rows, k => k === T('Others') ? C.other : keyColor(k), [fmtB(t.total), T('total traffic')]); });
+    return `<div class="donut-wrap"><div class="chart donut" id="${donutId}"></div><div class="dl">${rows.map(r => `<i class="idot" style="background:${r.k === T('Others') ? C.other : keyColor(r.k)}"></i>${r.k === T('Others') ? `<span>${T('Others')}</span>` : `<button class="link" data-f="service" data-v="${esc(r.k)}">${esc(r.k)}</button>`}<span class="p">${pct(tot(r), t.total)}</span><span class="t">${fmtB(tot(r))}</span>`).join('')}</div></div>`;
+}
+function hostTable(t){
+    return `<div class="tw"><table class="compact"><thead><tr><th>#</th><th>${T('Host')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th><th></th></tr></thead><tbody>${t.rows.map((r, i) => `<tr class="click" data-host="${esc(r.k)}"><td class="mono">${i + 1}</td><td><div class="two-line"><b class="mono">${esc(r.name || r.k)}</b>${r.name ? `<span class="nat">${esc(r.k)}</span>` : ''}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td><td class="chev">›</td></tr>`).join('')}</tbody></table></div>`;
+}
+function asTable(t){
+    return `<div class="tw"><table class="compact"><thead><tr><th>${T('Autonomous system')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th></tr></thead><tbody>${t.rows.map(r => `<tr><td><div class="two-line">${r.k !== '0' ? `<button class="link ipl" data-f="asn" data-v="${esc(r.k)}">${esc(r.as_org || 'AS' + r.k)}</button><span class="nat">AS${esc(r.k)}${asCountries(r) ? ' · ' + asCountries(r) : ''}</span>` : `<b>${T('local addresses')}</b>`}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function recentTable(t){ return `<div class="tw"><table class="compact"><thead><tr><th>${T('Time')}</th><th>${isInternal() ? T('Client → server · service') : T('Inside → outside · service')}</th><th class="num">${T('Volume')}</th></tr></thead><tbody>${t.rows.map(f => `<tr><td class="mono">${hms(f.t)}</td><td><div class="two-line"><span class="ipl">${esc(f.name || f.int_ip)} <span class="${isBack(f) ? 'd' : 'u'}">${isBack(f) ? '←' : '→'}</span> ${esc(f.ext_ip)}</span><span class="nat">${esc(dv(f.service))}${f.l7 ? ' · ' + esc(f.l7) : ''}</span></div></td><td class="num mono">${fmtB(f.bytes)}</td></tr>`).join('') || `<tr><td colspan="4"><div class="empty">${T('No records')}</div></td></tr>`}</tbody></table></div>`;
+}
+function sitesList(d, n){
+    const sites = d.sites.filter(x => !x.default || x.devices.length).sort((a, b) => (+!!(b.devices.length && !b.online) - +!!(a.devices.length && !a.online)) || (b.up + b.down - a.up - a.down));
+    const anyOn = sites.some(x => x.online > 0);        // nothing sends at all: the collector's matter (the banner), no site is «silent»
+    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
+      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>
+      <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
+}
 function vOverview(){
   const v = document.getElementById('view'), K = OV_KINDS(), sl = ovSlots();
   const pan = (k, i, cls = '') => { const d = K[k];
@@ -1207,30 +1232,14 @@ function vOverview(){
   // from the box's height) and the ones that do not fit are dropped after drawing (fitRows) — no scroll bar, no empty half
   const lim = (id, n) => fitLimit(id) || n;
   const loaders = {
-  svcBox:() => section('svcBox', async () => {
-    const t = await api('top', {dim:'service', limit:big('svcBox') ? 12 : 5}); const rest = t.total - t.rows.reduce((s, r) => s + tot(r), 0);
-    const rows = [...t.rows, ...(rest > 0 ? [{k:T('Others'), up:rest, dn:0}] : [])];
-    setTimeout(() => { const el = document.getElementById('cDonut'); if (el) donut(el, rows, k => k === T('Others') ? C.other : keyColor(k), [fmtB(t.total), T('total traffic')]); });
-    return `<div class="donut-wrap"><div class="chart donut" id="cDonut"></div><div class="dl">${rows.map(r => `<i class="idot" style="background:${r.k === T('Others') ? C.other : keyColor(r.k)}"></i>${r.k === T('Others') ? `<span>${T('Others')}</span>` : `<button class="link" data-f="service" data-v="${esc(r.k)}">${esc(r.k)}</button>`}<span class="p">${pct(tot(r), t.total)}</span><span class="t">${fmtB(tot(r))}</span>`).join('')}</div></div>`;
-  }),
-  hostBox:() => section('hostBox', async () => { const t = await api('top', {dim:'int_ip', limit:lim('hostBox', 5)});
-    return `<div class="tw"><table class="compact"><thead><tr><th>#</th><th>${T('Host')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th><th></th></tr></thead><tbody>${t.rows.map((r, i) => `<tr class="click" data-host="${esc(r.k)}"><td class="mono">${i + 1}</td><td><div class="two-line"><b class="mono">${esc(r.name || r.k)}</b>${r.name ? `<span class="nat">${esc(r.k)}</span>` : ''}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td><td class="chev">›</td></tr>`).join('')}</tbody></table></div>`; }),
+  svcBox:() => section('svcBox', async () => svcHtml(await api('top', {dim:'service', limit:big('svcBox') ? 12 : 5}), 'cDonut')),
+  hostBox:() => section('hostBox', async () => hostTable(await api('top', {dim:'int_ip', limit:lim('hostBox', 5)}))),
   convBox:() => section('convBox', async () => { const t = await api('top', {dim:'conv', limit:lim('convBox', 5)}); return convRows(t.rows, t.total); }),
   ccBox:() => section('ccBox', async () => ccList(await api('top', {dim:'country', limit:lim('ccBox', 5)}))),       // (2.11.0)
-  asBox:() => section('asBox', async () => { const t = await api('top', {dim:'asn', limit:lim('asBox', 5)});
-    return `<div class="tw"><table class="compact"><thead><tr><th>${T('Autonomous system')}</th><th class="num">${T('Traffic')}</th><th class="num">%</th></tr></thead><tbody>${t.rows.map(r => `<tr><td><div class="two-line">${r.k !== '0' ? `<button class="link ipl" data-f="asn" data-v="${esc(r.k)}">${esc(r.as_org || 'AS' + r.k)}</button><span class="nat">AS${esc(r.k)}${asCountries(r) ? ' · ' + asCountries(r) : ''}</span>` : `<b>${T('local addresses')}</b>`}</div></td><td class="num mono">${fmtB(tot(r))}</td><td class="num mono">${pct(tot(r), t.total)}</td></tr>`).join('')}</tbody></table></div>`; }),
-  siteBox:() => section('siteBox', async () => {
-    const d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`);
-    const sites = d.sites.filter(x => !x.default || x.devices.length).sort((a, b) => (+!!(b.devices.length && !b.online) - +!!(a.devices.length && !a.online)) || (b.up + b.down - a.up - a.down));
-    const anyOn = sites.some(x => x.online > 0);        // nothing sends at all: the collector's matter (the banner), no site is «silent»
-    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
-    return `<div class="blist ovsites">${sites.slice(0, lim('siteBox', 6)).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
-      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>
-      <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
-  }),
+  asBox:() => section('asBox', async () => asTable(await api('top', {dim:'asn', limit:lim('asBox', 5)}))),
+  siteBox:() => section('siteBox', async () => sitesList(await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`), lim('siteBox', 6))),
   cTrend:() => api('series').then(s => { const el = document.getElementById('cTrend'); if (el) trendChart(el, s); }).catch(e => fill('cTrend', errBox(e))),
-  recentBox:() => section('recentBox', async () => { const t = await api('flows', {limit:lim('recentBox', 7)});
-    return `<div class="tw"><table class="compact"><thead><tr><th>${T('Time')}</th><th>${isInternal() ? T('Client → server · service') : T('Inside → outside · service')}</th><th class="num">${T('Volume')}</th></tr></thead><tbody>${t.rows.map(f => `<tr><td class="mono">${hms(f.t)}</td><td><div class="two-line"><span class="ipl">${esc(f.name || f.int_ip)} <span class="${isBack(f) ? 'd' : 'u'}">${isBack(f) ? '←' : '→'}</span> ${esc(f.ext_ip)}</span><span class="nat">${esc(dv(f.service))}${f.l7 ? ' · ' + esc(f.l7) : ''}</span></div></td><td class="num mono">${fmtB(f.bytes)}</td></tr>`).join('') || `<tr><td colspan="4"><div class="empty">${T('No records')}</div></td></tr>`}</tbody></table></div>`; })
+  recentBox:() => section('recentBox', async () => recentTable(await api('flows', {limit:lim('recentBox', 7)})))
   };
   // (2.11.0) only the chosen panels are on the page
   Object.keys(loaders).forEach(id => { if (!document.getElementById(id)) delete loaders[id]; });
@@ -6136,6 +6145,302 @@ async function openHost(ip, edit = false){
   if (!(edit && isAdmin())) document.getElementById('dx').focus();
 }
 
+// ===================== dashboards (2.14.0, GitHub #21) =====================
+// Own boards of widgets on a 12×6 grid that always fits the screen (no scroll bars): a widget keeps the cells it was
+// dragged to; at most 12. Wave 1 = the Overview's elements and the most asked cheap ones, drawn by the same builders as
+// their pages. Points (boards.py, measured in the Lab: 1 point = 0.1 s of server time at a day / 7 / 30 days) are shown,
+// never refused: a request is paid once per board (widgets asking the same share it), × the server's data factor; the
+// server carries about per_core points per CPU core for three people at once — above that the board says what to add.
+// Boards live in the user's prefs (`boards`); an administrator saves a board as a ready-made one for everyone.
+const BD_SIZE = {tile:[2, 1], medium:[4, 2], tall:[4, 3], large:[6, 3], wide:[8, 3]};
+const BD_FORMS = ['tile', 'medium', 'tall', 'large', 'wide'];
+const BD_GROUPS = () => [['num', T('Numbers')], ['charts', T('Charts')], ['lists', T('Lists')], ['events', T('Events')], ['live', T('Live')]];
+// widget -> group, title, what it shows (the forms and requests come from the server: /api/boards)
+const BD_W = () => ({
+  traffic:['num', T('Total traffic'), T('volume over the period and how it changed')], flowsn:['num', T('Flows processed'), T('flow records')],
+  uniq:['num', T('Unique IPs'), T('how many addresses talked')], topsvc1:['num', T('Top service'), T('what carries most of the traffic')],
+  topsrc:['num', T('Top source'), T('the inside host with most traffic')], topdst:['num', T('Top destination'), T('the outside address with most traffic')],
+  trend:['charts', T('Traffic trend'), T('download and upload over time')], map:['charts', T('Map over the period'), T('where the traffic goes')],
+  river:['charts', T('Exchange graph'), T('who exchanges with whom over the period')],
+  svc:['lists', T('Top services'), T('the share of each service')], hosts:['lists', T('Top hosts'), T('inside addresses')],
+  cc:['lists', T('Countries'), T('by destination address')], asn:['lists', T('Autonomous systems'), T('who actually serves the traffic')],
+  conv:['lists', T('Top conversations'), T('inside → outside address')], recent:['lists', T('Recent flows'), T('new network activity')],
+  l7:['lists', T('Protocols'), T('HTTPS, QUIC, DNS …')],
+  evtile:['events', T('Critical events'), T('how many over the period')], events:['events', T('Latest events'), T('what happened and where')],
+  sites:['events', T('Sites'), T('on air or silent, traffic, events')], ingest:['events', T('Records/s received'), T('what the server takes in')],
+  maplive:['live', T('Live map'), T('the last 2 minutes, arcs of the connections')], riverlive:['live', T('Live graph'), T('the last 2 minutes of the exchange')],
+});
+// ready-made boards by purpose: each fills the 12×6 screen exactly (tests/test_boards_2140 checks it)
+const BOARD_TEMPLATES = () => [
+  {id:'noc', name:T('Duty NOC'), for:T('the duty wall: what is on air, what is silent, what happened'), items:[['evtile','tile',0,0],['ingest','tile',0,2],['traffic','tile',0,4],['flowsn','tile',0,6],['uniq','tile',0,8],['topsvc1','tile',0,10],['sites','large',1,0],['maplive','large',1,6],['events','medium',4,0],['trend','medium',4,4],['hosts','medium',4,8]]},
+  {id:'sec', name:T('Security'), for:T('events, where the traffic goes and who comes from outside'), items:[['evtile','tile',0,0],['topdst','tile',0,2],['topsrc','tile',0,4],['uniq','tile',0,6],['flowsn','tile',0,8],['ingest','tile',0,10],['events','tall',1,0],['maplive','wide',1,4],['cc','medium',4,0],['asn','medium',4,4],['conv','medium',4,8]]},
+  {id:'isp', name:T('Internet uplink'), for:T('the load of the link, services, protocols, operators'), items:[['traffic','tile',0,0],['flowsn','tile',0,2],['uniq','tile',0,4],['topsvc1','tile',0,6],['topdst','tile',0,8],['ingest','tile',0,10],['trend','large',1,0],['river','large',1,6],['svc','medium',4,0],['l7','medium',4,4],['asn','medium',4,8]]},
+  {id:'who', name:T('Who eats the link'), for:T('for the help desk: who loads the network, with whom and with what'), items:[['topsrc','tile',0,0],['topdst','tile',0,2],['topsvc1','tile',0,4],['traffic','tile',0,6],['flowsn','tile',0,8],['uniq','tile',0,10],['hosts','tall',1,0],['conv','tall',1,4],['svc','tall',1,8],['trend','medium',4,0],['l7','medium',4,4],['recent','medium',4,8]]},
+  {id:'boss', name:T('For the manager'), for:T('a calm overview: volume, services, sites, countries — no technical detail'), items:[['traffic','tile',0,0],['uniq','tile',0,2],['topsvc1','tile',0,4],['evtile','tile',0,6],['flowsn','tile',0,8],['topsrc','tile',0,10],['map','wide',1,0],['svc','tall',1,8],['trend','medium',4,0],['sites','medium',4,4],['cc','medium',4,8]]},
+];
+let BD = null;            // /api/boards: widgets {forms, reqs}, costs, server, templates (the company's)
+const bdList = () => (ME && ME.prefs && ME.prefs.boards) || [];
+const bdCur = () => bdList().find(b => b.id === state.board) || bdList()[0] || null;
+const bdPer = () => { const s = rangeSecs(); return s <= 1.5 * 86400 ? 0 : s <= 10 * 86400 ? 1 : 2; };
+const bdFactor = () => BD ? Math.max(1, (BD.server.rps || 0) / BD.server.rps_base) : 1;
+const bdCost = reqs => Math.round(reqs.reduce((a, r) => a + BD.costs[r][bdPer()], 0) * bdFactor());
+const bdPts = items => bdCost([...new Set(items.flatMap(([w]) => BD.widgets[w].reqs))]);
+const bdCap = () => Math.floor(BD.server.per_core * BD.server.cores);
+const bdLevel = (p, c) => p <= c * 0.8 ? 'ok' : p <= c ? 'warn' : 'crit';
+const bdCoresFor = p => Math.ceil(p / BD.server.per_core);
+// each request is paid once: by the first widget of the board that asks it; the others ride along («shared»)
+function bdOwn(items){ const seen = new Set(); return items.map(([w]) => { const mine = BD.widgets[w].reqs.filter(r => !seen.has(r)); mine.forEach(r => seen.add(r));
+  return {p:bdCost(mine), shared:mine.length < BD.widgets[w].reqs.length}; }); }
+// the grid: free / mark / first free place; a widget whose place is taken (a new form, an old board) goes to the first free one
+const bdGrid = () => Array.from({length:6}, () => Array(12).fill(-1));
+function bdFree(g, r, c, w, h, skip){ if (r < 0 || c < 0 || r + h > 6 || c + w > 12) return false;
+  for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (g[y][x] !== -1 && g[y][x] !== skip) return false; return true; }
+function bdMark(g, r, c, w, h, i){ for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) g[y][x] = i; }
+function bdPlace(items){ const g = bdGrid(), out = items.map(() => null);
+  items.forEach(([, f, r, c], i) => { const [w, h] = BD_SIZE[f]; if (Number.isInteger(r) && bdFree(g, r, c, w, h)) { bdMark(g, r, c, w, h, i); out[i] = [r, c]; } });
+  for (let i = 0; i < items.length; i++) { if (out[i]) continue; const [w, h] = BD_SIZE[items[i][1]]; let at = null;
+    for (let r = 0; r + h <= 6 && !at; r++) for (let c = 0; c + w <= 12 && !at; c++) if (bdFree(g, r, c, w, h)) at = [r, c];
+    if (!at) return null; bdMark(g, at[0], at[1], w, h, i); out[i] = at; }
+  return items.map(([w, f], i) => [w, f, ...out[i]]); }
+function bdNote(text, kind){ const d = document.createElement('div'); d.className = 'bdtoast' + (kind ? ' ' + kind : ''); d.setAttribute('role', 'status'); d.textContent = text;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 4000); }
+async function bdStore(list){ try { ME = await apiPost('me/prefs', {prefs:{boards:list}}); return true; } catch (e) { bdNote(e.message, 'bad'); return false; } }
+// change the current board: refused (with a word why) when it does not fit; kept otherwise
+async function bdChange(fn){ const b = bdCur(); if (!b) return false;
+  const items = b.items.map(x => x.slice()); fn(items);
+  const placed = items.length <= 12 && bdPlace(items);
+  if (!placed) { bdNote(items.length > 12 ? T('A board holds 12 widgets.') : T('It does not fit the screen: make a widget smaller or take one away.'), 'bad'); return false; }
+  const list = bdList().map(x => x.id === b.id ? {...x, items:placed} : x);
+  if (await bdStore(list)) render(); return true; }
+const bdId = () => Math.random().toString(36).slice(2, 10);
+const cores = n => Tn(n, '{n} core', '{n} cores');
+
+// ---- the widgets: each draws into its body from the same requests as its page (the browser shares equal requests)
+function bdTile(v, sub, spark, col){ return `<div class="bdv">${v}</div><div class="bds">${sub}</div>${spark ? sparkSvg(spark, col) : ''}`; }
+const bdTrend = (s, a, b) => !s.has_prev || !b ? '' : `<span class="tr ${a < b ? 'dn' : ''}">${a >= b ? '↑' : '↓'} ${Math.abs(100 * (a - b) / b).toFixed(1)}%</span>`;
+const bdRows = el => Math.max(3, Math.floor((el.clientHeight - 34) / 34));
+// rows that do not fit the widget's box are dropped after drawing: never a scroll bar, never a half row
+function bdTrim(el){ const rows = [...el.querySelectorAll('tbody tr, .brow, .alert, .dl > *')];
+  if (el.querySelector('.dl')) return;
+  while (rows.length > 1 && el.scrollHeight > el.clientHeight + 1) rows.pop().remove(); }
+const BD_DRAW = {
+  traffic:async el => { const [s, ser] = await Promise.all([api('summary'), api('series')]); return bdTile(fmtB(s.bytes), bdTrend(s, s.bytes, s.p_bytes), ser.rows.map(r => r[1] + r[2] + r[3]), C.down); },
+  flowsn:async el => { const [s, ser] = await Promise.all([api('summary'), api('series')]); return bdTile(fmtN(s.flows), bdTrend(s, s.flows, s.p_flows), ser.rows.map(r => r[4]), C.ext); },
+  uniq:async el => { const [s, ser] = await Promise.all([api('summary'), api('series')]); return bdTile(fmtN(s.ips), bdTrend(s, s.ips, s.p_ips), ser.rows.map(r => Math.sqrt(r[4])), '#4C93FF'); },
+  topsvc1:async el => { const t = await api('top', {dim:'service', limit:5}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-f="service" data-v="${esc(r.k)}">${esc(dv(r.k))}</button>` : '—', r ? `${fmtB(tot(r))} · ${pct(tot(r), t.total)}` : ''); },
+  topsrc:async el => { const t = await api('top', {dim:'int_ip', limit:5}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-host="${esc(r.k)}">${esc(r.name || r.k)}</button>` : '—', r ? `${r.name ? esc(r.k) + ' · ' : ''}${fmtB(tot(r))}` : ''); },
+  topdst:async el => { const t = await api('top', {dim:'ext_ip', limit:1}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-f="dst" data-v="${esc(r.k)}">${esc(r.k)}</button>` : '—', r ? esc([r.service, r.city || ccName(r.country), fmtB(tot(r))].filter(Boolean).join(' · ')) : ''); },
+  evtile:async el => { const d = await api('alerts', {limit:0}), sv = (d.stats && d.stats.sev) || {};
+    return bdTile(`<span style="color:${(sv.crit || 0) ? 'var(--crit)' : 'inherit'}">${fmtN(sv.crit || 0)}</span>`, T('{w} warnings · {i} info', {w:fmtN(sv.warn || 0), i:fmtN(sv.info || 0)})); },
+  ingest:async (el, form) => { const d = await api('ingest');
+    if (form !== 'tile') { setTimeout(() => { const c = el.querySelector('.chart'); if (c) ingestChart(c, d); }); return '<div class="chart bdfill"></div>'; }
+    const by = new Map(); for (const [t, , r] of d.rows) by.set(t, (by.get(t) || 0) + r); const ts = [...by.keys()].sort((a, b) => a - b), last = ts.length ? by.get(ts[ts.length - 1]) : 0;
+    return bdTile(T('{n} rec/s', {n:fmtN(Math.round(last))}), T('busiest minute {n} rec/s', {n:fmtN(Math.round(Math.max(0, ...d.peak.map(x => x[1]))))}), ts.map(t => by.get(t)), C.down); },
+  trend:async el => { const s = await api('series'); setTimeout(() => { const c = el.querySelector('.chart'); if (c) trendChart(c, s, true); }); return '<div class="chart bdfill"></div>'; },
+  map:async el => { const geo = await api('geo'); setTimeout(() => { const c = el.querySelector('.chart'); if (c) flatMap(c, geo, null, false); }); return '<div class="chart bdfill"></div>'; },
+  maplive:async (el, form, w) => { const load = () => api('geo', {live:1, win:120}); const geo = await load();
+    setTimeout(() => { const c = el.querySelector('.chart'); if (!c) return; const update = flatMap(c, geo, null, true);
+      if (update && !isCustom()) every(15000, () => load().then(d => { if (c.isConnected) update(d); }).catch(() => {})); });
+    return '<div class="chart bdfill"></div>'; },
+  river:async el => { setTimeout(() => { const c = el.querySelector('.bdriver'); if (c) createRiver(c, {compact:true, refreshMs:0, fetchData:top => api('river', {top, live:0, metric:state.metric})}); }); return '<div class="river bdriver bdfill"></div>'; },
+  riverlive:async el => { setTimeout(() => { const c = el.querySelector('.bdriver'); if (c) createRiver(c, {compact:true, refreshMs:isCustom() ? 0 : 10000, fetchData:top => api('river', {top, live:1, win:120, metric:state.metric})}); }); return '<div class="river bdriver bdfill"></div>'; },
+  svc:async (el, form, w) => svcHtml(await api('top', {dim:'service', limit:form === 'medium' ? 5 : 12}), 'bdDonut' + w),
+  l7:async (el, form, w) => { const t = await api('top', {dim:'l7', limit:form === 'medium' ? 6 : 10}), rows = t.rows.filter(r => r.k);
+    setTimeout(() => { const c = document.getElementById('bdL7' + w); if (c) donut(c, rows, keyColor, [fmtB(t.total), T('total traffic')]); });
+    return `<div class="donut-wrap"><div class="chart donut" id="bdL7${w}"></div><div class="dl">${rows.map(r => `<i class="idot" style="background:${keyColor(r.k)}"></i><button class="link" data-f="l7" data-v="${esc(r.k)}">${esc(r.k)}</button><span class="p">${pct(tot(r), t.total)}</span><span class="t">${fmtB(tot(r))}</span>`).join('')}</div></div>`; },
+  hosts:async el => hostTable(await api('top', {dim:'int_ip', limit:bdRows(el)})),
+  cc:async el => ccList(await api('top', {dim:'country', limit:bdRows(el)})),
+  asn:async el => asTable(await api('top', {dim:'asn', limit:bdRows(el)})),
+  conv:async el => { const t = await api('top', {dim:'conv', limit:bdRows(el)}); return convRows(t.rows, t.total); },
+  recent:async el => recentTable(await api('flows', {limit:bdRows(el)})),
+  events:async el => { const d = await api('alerts', {limit:Math.max(3, Math.floor(el.clientHeight / 58))}), sevs = SEV();
+    return d.alerts && d.alerts.length ? '<div class="alerts dense">' + d.alerts.map(e => evRow(e, sevs)).join('') + '</div>' : `<div class="empty">${T('No events over this period')}</div>`; },
+  sites:async el => { const d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`);
+    return d.sites.some(x => !x.default) ? sitesList(d, bdRows(el)) : `<div class="empty">${T('No sites yet: make them in Settings → Devices → Sites.')}</div>`; },
+};
+async function bdDraw(body, w, form, i, quiet){
+  if (!quiet) body.classList.add('loading');
+  try { const html = await BD_DRAW[w](body, form, i); if (!body.isConnected) return; body.classList.remove('loading'); body.innerHTML = html; wireFilters(body); wireEvActs && body.querySelector('.alert') && wireEvActs(body, () => bdDraw(body, w, form, i, true)); bdTrim(body); }
+  catch (e) { if (body.isConnected) { body.classList.remove('loading'); body.innerHTML = errBox(e); } }
+}
+
+// ---- the page
+async function vBoards(){
+  const v = document.getElementById('view');
+  // what the server carries is read again after a minute (its records/s move); the page in between reuses it
+  if (!BD || Date.now() - BD.at > 60000) { if (!BD) v.innerHTML = `<div class="glass panel loading" style="min-height:300px"></div>`;
+    try { BD = {...await apiFetch('api/boards'), at:Date.now()}; } catch (e) { v.innerHTML = errBox(e); return; } if (state.view !== 'boards') return; }
+  if (!bdList().length) {        // a first visit: the usual board to start from, saved as the user's own
+    const t = BOARD_TEMPLATES()[0]; await bdStore([{id:bdId(), name:T('My board'), items:t.items.map(x => x.slice())}]); }
+  const b = bdCur(); state.board = b.id; saveUrl();
+  const edit = !!state.boardEdit && !KIOSK.on, p = bdPts(b.items), c = bdCap(), lv = bdLevel(p, c);
+  v.innerHTML = `<div class="bdpage${edit ? ' editing' : ''}">
+    ${KIOSK.on ? '' : `<div class="bdtop"><div class="bdtabs" role="tablist">${bdList().map(x => `<button role="tab" aria-selected="${x.id === b.id}" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
+        <button class="bdadd" id="bdNew">+ ${T('New board')}</button></div><span class="sp"></span>
+      <button class="bdpill" id="bdPill" title="${T('How the points are counted')}"><span class="sdot ${lv}"></span><b>${p}</b> ${T('of ≈{c} points', {c})}</button>
+      ${edit ? `<button class="btn" id="bdRename">${T('Rename')}</button><button class="btn" id="bdDel">${T('Delete board')}</button>` : ''}
+      <button class="btn${edit ? ' primary' : ''}" id="bdEdit">${edit ? T('Done') : T('Change board')}</button></div>`}
+    ${edit ? bdMeter(b, p, c, lv) : ''}
+    <div class="bdwork"><div class="bdboard" id="bdBoard"></div>${edit ? '<aside class="glass bdlib" id="bdLib"></aside>' : ''}</div></div>`;
+  const own = bdOwn(b.items), board = document.getElementById('bdBoard'), titles = BD_W();
+  board.innerHTML = b.items.map(([w, f, r, cc], i) => { const [cw, ch] = BD_SIZE[f], live = titles[w][0] === 'live';
+    return `<section class="glass panel bdw ${f}" data-i="${i}" style="grid-row:${r + 1} / span ${ch};grid-column:${cc + 1} / span ${cw}">
+      <h4><span class="tt" title="${esc(titles[w][1])}">${esc(titles[w][1])}</span>${live ? `<span class="pill ok">${T('live')}</span>` : ''}<span class="pts" title="${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span></h4>
+      ${edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : ''}
+      <div class="bdbody" id="bdB${i}"></div></section>`; }).join('')
+    || `<section class="glass panel bdempty" style="grid-row:1 / span 6;grid-column:1 / span 12">${T('An empty board: add widgets from the library on the right.')}</section>`;
+  bdFit();
+  b.items.forEach(([w, f], i) => bdDraw(document.getElementById('bdB' + i), w, f, i));
+  // the data moves on with the time as on the Overview (live widgets have their own pace)
+  if (!isCustom() && !edit) every(periodMs(), () => b.items.forEach(([w, f], i) => { if (BD_W()[w][0] !== 'live') { const el = document.getElementById('bdB' + i); if (el) bdDraw(el, w, f, i, true); } }));
+  if (KIOSK.on) return;
+  v.querySelectorAll('[data-bd]').forEach(x => x.onclick = () => { state.board = x.dataset.bd; render(); });
+  document.getElementById('bdNew').onclick = () => bdNewBoard('std');
+  document.getElementById('bdPill').onclick = e => { e.stopPropagation(); bdHow(e.currentTarget); };
+  document.getElementById('bdEdit').onclick = () => { state.boardEdit = !edit; render(); };
+  if (!edit) return;
+  document.getElementById('bdRename').onclick = async () => { const n = prompt(T('Board name'), b.name); if (n === null) return; const name = n.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!name) return; if (await bdStore(bdList().map(x => x.id === b.id ? {...x, name} : x))) render(); };
+  document.getElementById('bdDel').onclick = async () => { if (!confirm(T('Delete the board «{name}»? Only yours: ready-made boards stay.', {name:b.name}))) return;
+    if (await bdStore(bdList().filter(x => x.id !== b.id))) { state.board = null; render(); } };
+  const st = document.getElementById('bdSaveTpl'); if (st) st.onclick = () => bdSaveTemplate(b);
+  const hw = document.getElementById('bdHow'); if (hw) hw.onclick = e => { e.stopPropagation(); bdHow(e.currentTarget); };
+  board.querySelectorAll('.bdw').forEach(sec => { const i = +sec.dataset.i;
+    sec.querySelectorAll('[data-form]').forEach(x => x.onclick = () => bdChange(items => { items[i][1] = x.dataset.form; }));
+    sec.querySelector('[data-x]').onclick = () => bdChange(items => { items.splice(i, 1); });
+    sec.addEventListener('pointerdown', ev => { if (ev.button !== 0 || ev.target.closest('button, a, input, select')) return; ev.preventDefault();
+      const m = bdCell(ev), [, f, r, cc] = b.items[i]; bdDrag(ev, i, b.items[i][0], f, [m.r - r, m.c - cc]); }); });
+  bdLibrary(b);
+}
+function bdMeter(b, p, c, lv){
+  const most = Math.max(p, c) * 1.25, need = bdCoresFor(p), rps = BD.server.rps;
+  const msg = lv === 'ok' ? T('The server carries this board with room to spare: it opens quickly even when three people watch it at once.')
+    : lv === 'warn' ? T('The board is close to what the server carries. It works, but one more heavy widget and it opens slower when several people watch it.')
+    : T('The board asks {p} points and the server carries about {c} ({cores}, {rps} records/s). It works, but opens slower when several people watch it at once. To have it all fly, give the server {need} (that is {more} more) or take heavy widgets away. A star from the sky together with the singularity we do not promise — only cores.',
+      {p, c, cores:cores(BD.server.cores), rps:fmtN(rps), need:cores(need), more:need - BD.server.cores});
+  return `<section class="glass bdmeter"><div class="big">${p}<small>${T('of ≈{c} points', {c})}</small></div>
+    <div class="bar"><i class="${lv}" style="width:${(100 * p / most).toFixed(1)}%"></i><span class="cap" style="left:${(100 * c / most).toFixed(1)}%"></span><span class="capl" style="left:${(100 * c / most).toFixed(1)}%">${T('what this server carries')}</span></div>
+    <div class="srv">${T('Widgets: {n}/12', {n:b.items.length})} · ${cores(BD.server.cores)} · ${T('{n} rec/s', {n:fmtN(rps)})} <button class="btn" id="bdHow">${T('How is it counted?')}</button>${isAdmin() ? ` <button class="btn" id="bdSaveTpl">${T('Save as ready-made for everyone')}</button>` : ''}</div>
+    <p class="msg"><span class="sdot ${lv}"></span>${esc(msg)}</p></section>`; }
+function bdHow(anchor){
+  document.querySelectorAll('.bdpop').forEach(x => x.remove());
+  const pop = document.createElement('div'), r = anchor.getBoundingClientRect(); pop.className = 'glass bdpop';
+  pop.innerHTML = `<h4>${T('How the points are counted')}</h4><p>${T('1 point is 0.1 s of server work to show a widget for 7 days, measured in our lab on a network like a customer\'s.')}</p>
+    <p>${T('Widgets that ask the same count once: Total traffic, Flows and Unique IPs together cost as one.')}</p>
+    <p>${T('A server carries about {k} points per CPU core so that a board opens within a few seconds while three people watch it. This one: {cores} → about {c} points.', {k:String(BD.server.per_core).replace('.', LOC.startsWith('uk') ? ',' : '.'), cores:cores(BD.server.cores), c:bdCap()})}</p>
+    <p>${T('More data makes widgets dearer: at {rps} records/s the points are ×{f}. A longer period costs more for events and sites. Live widgets are always 1 point.', {rps:fmtN(BD.server.rps), f:bdFactor().toFixed(1)})}</p>
+    <p>${T('You may go over: FlowSphera refuses nothing, it only says honestly what to add.')}</p>`;
+  document.body.appendChild(pop); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.min(r.bottom + 8, innerHeight - pop.offsetHeight - 8) + 'px';
+  const out = e => { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('pointerdown', out, true); } }; document.addEventListener('pointerdown', out, true);
+}
+// the board fills the window to its bottom: 6 rows that never scroll (a phone: one column, rows as tall as they need)
+function bdFit(){ const w = document.querySelector('.bdwork'); if (!w) return; const fit = () => { if (!w.isConnected) return; w.style.height = Math.max(480, innerHeight - w.getBoundingClientRect().top - 16) + 'px'; };
+  fit(); addEventListener('resize', fit); onCleanup(() => removeEventListener('resize', fit)); }
+// ---- drag with the mouse (edit mode): a widget on the board, or a form from the library
+function bdCell(ev){ const b = document.getElementById('bdBoard').getBoundingClientRect(), gap = 12, cw = (b.width - 11 * gap) / 12, rh = (b.height - 5 * gap) / 6;
+  return {c:Math.floor((ev.clientX - b.left + gap / 2) / (cw + gap)), r:Math.floor((ev.clientY - b.top + gap / 2) / (rh + gap)), cw, rh, gap}; }
+function bdGhost(r, c, w, h, ok){ let g = document.getElementById('bdGhost'); const m = bdCell({clientX:0, clientY:0});
+  if (!g) { g = document.createElement('div'); g.id = 'bdGhost'; document.getElementById('bdBoard').appendChild(g); }
+  g.className = ok ? 'ok' : 'bad';
+  Object.assign(g.style, {left:c * (m.cw + m.gap) + 'px', top:r * (m.rh + m.gap) + 'px', width:w * m.cw + (w - 1) * m.gap + 'px', height:h * m.rh + (h - 1) * m.gap + 'px'}); }
+// a drop at (r, c): 'put' (free there) or 'swap' (one widget there, and each fits where the other was)
+function bdPlan(items, idx, form, r, c){ const [w, h] = BD_SIZE[form], g = bdGrid();
+  items.forEach(([, f, rr, cc], i) => { const [ww, hh] = BD_SIZE[f]; bdMark(g, rr, cc, ww, hh, i); });
+  if (bdFree(g, r, c, w, h, idx)) return {kind:'put'};
+  if (idx < 0) return null;
+  const hit = new Set(); for (let y = Math.max(0, r); y < Math.min(6, r + h); y++) for (let x = Math.max(0, c); x < Math.min(12, c + w); x++) if (g[y][x] !== -1 && g[y][x] !== idx) hit.add(g[y][x]);
+  if (hit.size !== 1) return null;
+  const j = [...hit][0], t = items.map(x => x.slice()); [t[idx][2], t[idx][3], t[j][2], t[j][3]] = [items[j][2], items[j][3], items[idx][2], items[idx][3]];
+  const g2 = bdGrid(); for (let i = 0; i < t.length; i++) { const [ww, hh] = BD_SIZE[t[i][1]]; if (!bdFree(g2, t[i][2], t[i][3], ww, hh)) return null; bdMark(g2, t[i][2], t[i][3], ww, hh, i); }
+  return {kind:'swap', items:t}; }
+function bdDrag(ev, idx, w, form, grab){
+  const b = bdCur(), [cw, ch] = BD_SIZE[form], x0 = ev.clientX, y0 = ev.clientY; let on = false, plan = null, at = null;
+  const src = idx >= 0 ? document.querySelector(`.bdw[data-i="${idx}"]`) : null;
+  const move = e => { if (!on && Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+    on = true; if (src) src.classList.add('dragging'); document.body.classList.add('bddragging');
+    const m = bdCell(e); at = [Math.max(0, Math.min(6 - ch, m.r - grab[0])), Math.max(0, Math.min(12 - cw, m.c - grab[1]))];
+    plan = idx < 0 && b.items.length >= 12 ? null : bdPlan(b.items, idx, form, at[0], at[1]); bdGhost(at[0], at[1], cw, ch, !!plan); };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    document.body.classList.remove('bddragging'); if (src) src.classList.remove('dragging'); const g = document.getElementById('bdGhost'); if (g) g.remove();
+    if (!on) { if (idx < 0) bdChange(items => items.push([w, form, null, null])); return; }       // a click on a library form: the first free place
+    if (!plan) { bdNote(idx < 0 && b.items.length >= 12 ? T('A board holds 12 widgets.') : T('No room here: drop it on free cells or on a widget it can change places with.'), 'bad'); return; }
+    bdChange(items => { if (plan.kind === 'swap') items.splice(0, items.length, ...plan.items); else if (idx < 0) items.push([w, form, at[0], at[1]]); else { items[idx][2] = at[0]; items[idx][3] = at[1]; } }); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); }
+// ---- the library: tabs instead of a scroll bar; each form shows the points it adds to THIS board
+function bdLibrary(b){
+  const lib = document.getElementById('bdLib'), W = BD_W(), on = new Set(b.items.map(x => x[0])), have = new Set(b.items.flatMap(([w]) => BD.widgets[w].reqs));
+  const tab = state.boardTab || 'num', room = (w, f) => b.items.length < 12 && !!bdPlace([...b.items, [w, f, null, null]]);
+  const shown = Object.keys(W).filter(w => W[w][0] === tab && BD.widgets[w]);
+  lib.innerHTML = `<h3>${T('Widget library')}</h3><p class="hint">${T('Click: the first free place. Or drag a form onto the board. Beside the name: the points it adds (shared requests already counted).')}</p>
+    <div class="seg bdgroups" role="tablist">${BD_GROUPS().map(([k, l]) => `<button type="button" aria-pressed="${k === tab}" data-g="${k}">${l}</button>`).join('')}</div>
+    <div class="bditems">${shown.map(w => { const add = bdCost(BD.widgets[w].reqs.filter(r => !have.has(r)));
+      return `<div class="bdit${on.has(w) ? ' on' : ''}"><b>${esc(W[w][1])}</b><span class="tag">${on.has(w) ? T('on the board') : add ? T('+{n} pt', {n:add}) : T('free beside')}</span><small>${esc(W[w][2])}</small>
+        <div class="forms">${BD_FORMS.filter(f => BD.widgets[w].forms.includes(f)).map(f => `<button type="button" data-add="${w}" data-f="${f}" ${on.has(w) || !room(w, f) ? 'disabled' : ''} title="${on.has(w) ? T('on the board') : room(w, f) ? T('Add') : T('No room on the screen for this size')}">+ ${BD_SIZE[f].join('×')}</button>`).join('')}</div></div>`; }).join('')}</div>
+    <p class="hint">${T('{n} of 72 cells of the screen · {w} of 12 widgets · a size with no room is not offered.', {n:b.items.reduce((a, [, f]) => a + BD_SIZE[f][0] * BD_SIZE[f][1], 0), w:b.items.length})}</p>`;
+  lib.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { state.boardTab = x.dataset.g; bdLibrary(b); });
+  lib.querySelectorAll('[data-add]').forEach(x => x.addEventListener('pointerdown', ev => { if (x.disabled || ev.button !== 0) return; ev.preventDefault(); bdDrag(ev, -1, x.dataset.add, x.dataset.f, [0, 0]); }));
+}
+// ---- a new board: empty, a standard ready-made one, or one of the company's
+function bdThumb(items){ const col = {num:'#2F7BFF', charts:'#27D3F5', lists:'#8B5CFF', events:'#FF5C7A', live:'#2EE59D'}, W = BD_W();
+  return `<svg viewBox="0 0 120 60" class="bdthumb" aria-hidden="true">${items.map(([w, f, r, c]) => { const [ww, hh] = BD_SIZE[f]; return `<rect x="${c * 10 + .8}" y="${r * 10 + .8}" width="${ww * 10 - 1.6}" height="${hh * 10 - 1.6}" rx="1.6" fill="${col[W[w][0]]}" fill-opacity=".55"/>`; }).join('')}</svg>`; }
+function bdNewBoard(tab){
+  document.querySelectorAll('.bdmodal').forEach(x => x.remove());
+  const c = bdCap(), own = BD.templates || [], page = +(state.boardTplPage || 0), PER = 6;
+  const all = tab === 'own' ? own : [{id:'', name:T('Empty'), for:T('build it yourself from the library'), items:[]}, ...BOARD_TEMPLATES()];
+  const list = tab === 'own' ? all.slice(page * PER, page * PER + PER) : all, pages = Math.ceil(all.length / PER);
+  const card = t => { const p = bdPts(t.items), lv = bdLevel(p, c);
+    return `<div class="bdtpl" role="button" tabindex="0" data-tpl="${esc(t.id)}">${t.items.length ? bdThumb(t.items) : '<div class="bdthumb empty">+</div>'}<b>${esc(t.name)}</b><small>${esc(t.for || '')}</small>
+      <span class="tp">${t.items.length ? `<span class="sdot ${lv}"></span>${T('{p} of ≈{c} points', {p, c})} · ${Tn(t.items.length, '{n} widget', '{n} widgets')}${lv === 'crit' ? ' · ' + T('better {cores}', {cores:cores(bdCoresFor(p))}) : ''}` : T('0 points')}</span>
+      ${t.by ? `<span class="tp by">${T('saved by {who} · {date}', {who:esc(t.by), date:dmy(t.at)})}${isAdmin() ? ` <button class="lnk del" data-del="${esc(t.id)}" title="${T('Take it off the ready-made boards (boards already taken from it stay)')}">${T('Delete')}</button>` : ''}</span>` : ''}</div>`; };
+  const m = document.createElement('div'); m.className = 'bdmodal';
+  m.innerHTML = `<div class="glass bdmbox" role="dialog" aria-modal="true" aria-label="${T('New board')}"><div class="mhead"><h3>${T('New board')}</h3>
+      <div class="seg"><button type="button" data-tt="std" aria-pressed="${tab === 'std'}">${T('Standard')}</button><button type="button" data-tt="own" aria-pressed="${tab === 'own'}">${T('Your company')} · ${own.length}</button></div></div>
+    <p class="hint">${T('A ready-made board is a copy you can change as you like. Points: for this server ({cores}, {rps} records/s) and this period.', {cores:cores(BD.server.cores), rps:fmtN(BD.server.rps)})}</p>
+    <div class="bdtpls">${list.map(card).join('') || `<p class="hint">${T('None yet. An administrator saves a board here with «Save as ready-made for everyone» while changing it.')}</p>`}</div>
+    <div class="mfoot"><span class="hint">${tab === 'own' ? T('Everyone on this server sees these boards; an administrator saves and deletes them.') : T('An administrator can save any of their boards as a ready-made one for everyone.')}</span>
+      <span>${tab === 'own' && pages > 1 ? `<button class="btn" id="bdPrev" ${page ? '' : 'disabled'}>‹</button> ${page + 1}/${pages} <button class="btn" id="bdNext" ${page + 1 < pages ? '' : 'disabled'}>›</button> ` : ''}<button class="btn" id="bdClose">${T('Cancel')}</button></span></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener('keydown', key); }, key = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', key); m.addEventListener('pointerdown', e => { if (e.target === m) close(); });
+  m.querySelector('#bdClose').onclick = close;
+  m.querySelectorAll('[data-tt]').forEach(x => x.onclick = () => { state.boardTplPage = 0; close(); bdNewBoard(x.dataset.tt); });
+  const pv = m.querySelector('#bdPrev'), nx = m.querySelector('#bdNext');
+  if (pv) pv.onclick = () => { state.boardTplPage = page - 1; close(); bdNewBoard('own'); }; if (nx) nx.onclick = () => { state.boardTplPage = page + 1; close(); bdNewBoard('own'); };
+  m.querySelectorAll('[data-del]').forEach(x => x.onclick = async e => { e.stopPropagation(); const t = own.find(y => y.id === x.dataset.del);
+    if (!t || !confirm(T('Take «{name}» off the ready-made boards? Boards already taken from it stay with their people.', {name:t.name}))) return;
+    try { BD.templates = (await apiPost('boards/templates/delete', {id:t.id})).templates; close(); bdNewBoard('own'); } catch (err) { bdNote(err.message, 'bad'); } });
+  const take = async id => { const t = [...BOARD_TEMPLATES(), ...own].find(x => x.id === id);
+    if (bdList().length >= 20) { bdNote(T('At most 20 boards: delete one first.'), 'bad'); return; }
+    const nb = {id:bdId(), name:(t ? t.name : T('Board {n}', {n:bdList().length + 1})).slice(0, 40), items:t ? t.items.map(x => x.slice()) : []};
+    if (await bdStore([...bdList(), nb])) { close(); state.board = nb.id; state.boardEdit = !t; render(); } };
+  m.querySelectorAll('[data-tpl]').forEach(x => { x.onclick = () => take(x.dataset.tpl); x.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); take(x.dataset.tpl); } }; });
+}
+// ---- «Save as ready-made for everyone» (administrator, while changing a board)
+function bdSaveTemplate(b){
+  if (!b.items.length) { bdNote(T('An empty board makes no ready-made one.'), 'bad'); return; }
+  document.querySelectorAll('.bdmodal').forEach(x => x.remove());
+  const m = document.createElement('div'); m.className = 'bdmodal';
+  m.innerHTML = `<div class="glass bdmbox small" role="dialog" aria-modal="true" aria-label="${T('Save as ready-made for everyone')}"><h3>${T('Save as ready-made for everyone')}</h3>
+    <p class="hint">${T('Everyone on this server will see it in «New board → Your company» and can take a copy. Your own board stays as it is.')}</p>
+    <div class="mrow">${bdThumb(b.items)}<div class="form"><label>${T('Name')}<input id="bdTName" maxlength="40" value="${esc(b.name)}"></label>
+      <label>${T('What it is for (one sentence)')}<input id="bdTFor" maxlength="90" placeholder="${T('e.g. the wall in the Lviv office: the site\'s traffic and events')}"></label>
+      <p class="hint">${T('{p} points on this server · {n} widgets. The widgets and their places are saved; passwords and keys are never in a board.', {p:bdPts(b.items), n:b.items.length})}</p></div></div>
+    <div class="err" id="bdTErr" hidden></div>
+    <div class="mfoot"><span></span><span><button class="btn" id="bdTNo">${T('Cancel')}</button> <button class="btn primary" id="bdTOk">${T('Save for everyone')}</button></span></div></div>`;
+  document.body.appendChild(m);
+  const name = m.querySelector('#bdTName'), fr = m.querySelector('#bdTFor'), err = m.querySelector('#bdTErr'), close = () => m.remove();
+  name.focus(); name.select();
+  m.querySelector('#bdTNo').onclick = close;
+  m.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  const send = async replace => { const n = name.value.trim().replace(/\s+/g, ' ');
+    if (!n) { err.textContent = T('Give the board a name.'); err.hidden = false; name.focus(); return; }
+    try { const r = await apiPost('boards/templates/save', {name:n, for:fr.value.trim(), items:b.items, replace});
+      BD.templates = r.templates; close(); bdNote(T('«{name}» is now everyone\'s: New board → Your company.', {name:n}), 'ok'); }
+    catch (e) { if (!replace && (BD.templates || []).some(t => t.name.toLowerCase() === n.toLowerCase())) { if (confirm(T('A ready-made board «{name}» already exists. Replace it with this one?', {name:n}))) send(true); return; }
+      err.textContent = e.message; err.hidden = false; } };
+  m.querySelector('#bdTOk').onclick = () => send(false);
+}
+
 // ===================== shell =====================
 // (1.18.0) Conversations: who talks to whom over the period — cards, the graph (Flow = hosts → services → owners /
 // countries / addresses, Chord, Matrix; each user's own default view: the lamp), the biggest pairs over time, the new
@@ -6316,7 +6621,7 @@ function vConversations(){
   })();
 }
 
-const VIEWS = {overview:vOverview, sites:vSites, flows:vFlows, conversations:vConversations, paths:vPaths, network:vNetwork, capacity:vCapacity, usage:vUsage, qos:vQos, talkers:vTalkers, apps:vApps, applications:vApplications, ports:vPorts, geo:vGeo, threats:vThreats, events:vEvents, settings:vSettings};
+const VIEWS = {overview:vOverview, boards:vBoards, sites:vSites, flows:vFlows, conversations:vConversations, paths:vPaths, network:vNetwork, capacity:vCapacity, usage:vUsage, qos:vQos, talkers:vTalkers, apps:vApps, applications:vApplications, ports:vPorts, geo:vGeo, threats:vThreats, events:vEvents, settings:vSettings};
 function renderShell(){
   document.getElementById('nav').innerHTML = NAV.filter(n => (n[3] !== 'admin' || isAdmin()) && (n[3] !== 'apps' || (META && META.apps)) && (n[3] !== 'sites' || (META && (META.sites || []).length))).map(([k, l, d]) => `<button data-view="${k}" ${state.view === k || (k === 'threats' && state.view === 'events') ? 'aria-current="page"' : ''}>${icon(d)}${l}</button>`).join('');
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { state.view = b.dataset.view; state.sel = null; state.openFlow = null; render(); });
@@ -6351,8 +6656,8 @@ function renderShell(){
   rs.value = state.range;
   document.getElementById('trafSel').value = state.traffic;
 }
-function saveUrl(){ const p = new URLSearchParams({v:state.view, r:state.range}); if (state.view === 'settings') p.set('tab', state.setTab || 'general'); if (isCustom()) { p.set('from', state.from); p.set('to', state.to); } if (state.traffic !== 'internet') p.set('t', state.traffic); if (state.filters.length) p.set('f', JSON.stringify(state.filters)); if (state.view === 'talkers' && state.talkersBy === 'net') p.set('by', 'net'); if (state.view === 'overview' && ovSlots().join() !== OV_DEFAULT.join()) p.set('ov', ovSlots().join()); kioskParams(p); history.replaceState(null, '', '#' + p); }
-function loadUrl(){ try { const p = new URLSearchParams(location.hash.slice(1)); if (p.get('v') === 'devices' || p.get('v') === 'users') { state.view = 'settings'; state.setTab = p.get('v'); } else if (p.get('v') && VIEWS[p.get('v')]) state.view = p.get('v'); if (p.get('tab')) state.setTab = p.get('tab'); if (p.get('r') === 'custom') { const a = +p.get('from'), b = +p.get('to'); if (a > 0 && b - a >= 60) Object.assign(state, {range:'custom', from:a, to:b}); } else if (p.get('r')) state.range = p.get('r'); if (['internet', 'internal', 'all'].includes(p.get('t'))) state.traffic = p.get('t'); if (p.get('by') === 'net') state.talkersBy = 'net'; if (p.get('ov')) state.ovPanels = p.get('ov').split(','); if (p.get('f')) { state.filters = []; JSON.parse(p.get('f')).forEach(putFilter); } } catch (e) {} }
+function saveUrl(){ const p = new URLSearchParams({v:state.view, r:state.range}); if (state.view === 'settings') p.set('tab', state.setTab || 'general'); if (isCustom()) { p.set('from', state.from); p.set('to', state.to); } if (state.traffic !== 'internet') p.set('t', state.traffic); if (state.filters.length) p.set('f', JSON.stringify(state.filters)); if (state.view === 'talkers' && state.talkersBy === 'net') p.set('by', 'net'); if (state.view === 'overview' && ovSlots().join() !== OV_DEFAULT.join()) p.set('ov', ovSlots().join()); if (state.view === 'boards' && state.board) p.set('b', state.board); kioskParams(p); history.replaceState(null, '', '#' + p); }
+function loadUrl(){ try { const p = new URLSearchParams(location.hash.slice(1)); if (p.get('v') === 'devices' || p.get('v') === 'users') { state.view = 'settings'; state.setTab = p.get('v'); } else if (p.get('v') && VIEWS[p.get('v')]) state.view = p.get('v'); if (p.get('tab')) state.setTab = p.get('tab'); if (p.get('r') === 'custom') { const a = +p.get('from'), b = +p.get('to'); if (a > 0 && b - a >= 60) Object.assign(state, {range:'custom', from:a, to:b}); } else if (p.get('r')) state.range = p.get('r'); if (['internet', 'internal', 'all'].includes(p.get('t'))) state.traffic = p.get('t'); if (p.get('by') === 'net') state.talkersBy = 'net'; if (p.get('ov')) state.ovPanels = p.get('ov').split(','); if (p.get('b')) state.board = p.get('b').replace(/[^\w-]/g, '').slice(0, 16); if (p.get('f')) { state.filters = []; JSON.parse(p.get('f')).forEach(putFilter); } } catch (e) {} }
 // (1.8.4) unsaved changes: a settings form sets state.dirty; leaving it (another page, tab, filter …) asks first
 const SHOWN_KEYS = ['view', 'setTab', 'filters', 'range', 'from', 'to', 'traffic', 'prevRange'];
 let SHOWN = null;
