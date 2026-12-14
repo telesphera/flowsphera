@@ -1844,6 +1844,7 @@ function vSites(){
   const quiet = x => x.kind === 'nets' ? !!x.quiet : anyOn && x.devices.length && !x.online;
   const vtag = x => x.kind === 'nets' ? `<span class="st-tg virt" title="${T('A site by networks: it sends no flows of its own; its traffic is seen through the devices of your sites')}">${T('by networks')}</span>` : '';
   const lastTxt = x => x.last ? T('traffic {t}', {t:agoAt(x.last)}) : T('no traffic in the period');
+  const noSince = x => x.kind === 'nets' ? T('no traffic since {t}', {t:since(x)}) : T('no flows since {t}', {t:since(x)});
   const since = x => x.last ? evTime(new Date(x.last * 1000).toISOString().slice(0, 19).replace('T', ' ')) : T('over a day ago');
   // relative to the point of view: hops from it (Path analysis: hops from the internet); the nearer end sends «download»
   const hops = () => { const h = new Map(); if (!pov) return h; h.set(pov, 0); const q = [pov];
@@ -1871,7 +1872,7 @@ function vSites(){
     const devs = D.sites.reduce((a, x) => a + x.devices.length, 0), q = D.sites.filter(quiet), carried = D.T.reduce((a, t) => a + t.bytes, 0);
     const kc = (ic, k, val, sub, warn) => `<section class="glass panel kcard s3" style="grid-template-columns:auto 1fr"><span class="ico">${icon(ICO[ic] || ic, 22)}</span><span class="k">${k}</span><span class="v"${warn ? ' style="color:#FFB84D"' : ''}>${val}</span><span class="nat" style="grid-column:2">${sub}</span></section>`;
     fill('stKpi', kc(SITE_ICON, T('Sites'), D.sites.length, Tn(devs, '{n} device in them', '{n} devices in them') + (D.P.length > 1 ? ' · ' + (D.main ? T('main: {s}', {s:esc(D.main)}) : T('a mesh: no main site')) : ''))
-      + kc('pulse', T('Sites on air'), `${anyOn ? D.sites.length - q.length : 0} / ${D.sites.length}`, !anyOn ? T('no device sends: see the note at the top') : q.length ? T('{s}: no flows since {t}', {s:esc(q.map(x => x.name).join(', ')), t:since(q[0])}) : T('every site sends'), q.length || !anyOn)
+      + kc('pulse', T('Sites on air'), `${anyOn ? D.sites.length - q.length : 0} / ${D.sites.length}`, !anyOn ? T('no device sends: see the note at the top') : q.length ? esc(q.map(x => x.name).join(', ')) + ': ' + noSince(q[0]) : T('every site sends'), q.length || !anyOn)
       + kc(ST_LINK, T('Between sites'), fmtB(D.P.reduce((a, p) => a + p.ab + p.ba, 0)), `${Tn(D.P.length, '{n} site pair', '{n} site pairs')} · ${rangeLabel()}`)
       + kc(ST_HUB, T('Carried for other sites'), fmtB(carried), D.T.length ? `${esc([...new Set(D.T.map(t => t.hub))].join(', '))} · ${Tn(D.T.length, '{n} route through it', '{n} routes through them')}` : T('no site carries traffic for others')));
       }
@@ -1956,7 +1957,7 @@ function vSites(){
       <span class="sc-name">${esc(x.name)}${vtag(x)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
       <span class="sc-v"><b class="d">↓ ${fmtB(x.down)}</b><b class="u">↑ ${fmtB(x.up)}</b></span>
       ${sparkSvg(x.series.map(r => r[1]), C.down)}
-      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${x.kind === 'nets' ? (quiet(x) ? '' : esc(lastTxt(x))) : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span><span class="mono">${rps(x)} ${T('records/s')}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
+      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${noSince(x)}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${x.kind === 'nets' ? (quiet(x) ? '' : esc(lastTxt(x))) : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span><span class="mono">${rps(x)} ${T('records/s')}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
     const un = D.s.unassigned;
     fill('stCards', D.sites.map(card).join('') + (un ? `<div class="glass sitecard rest"><span class="sc-name">${T('Not in a site')}</span><span class="nat">${Tn(un.devices.length, '{n} device', '{n} devices')}: ${esc(un.devices.map(devLabel).join(', '))}</span></div>` : ''));
     document.querySelectorAll('#stCards [data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
@@ -1988,7 +1989,7 @@ function vSites(){
       : `<span><i class="bar" style="background:${C.int}"></i>${T('between sites, both ways')}</span>${D.T.length ? `<span><i class="bar dash" style="color:${C.int}"></i>${T('through a hub')}</span>` : ''}<span><i class="bar dash" style="color:${AMBER}"></i>${T('silent')}</span>`;
     fill('stHint', pov ? T('click another site to look from it · click a line to see what goes over it') : T('click a site to look from it · click a line to see what goes over it'));
     const q = D.sites.filter(quiet);
-    fill('stStrip', q.length ? `<div class="st-strip"><span class="sev">!</span><span>${T('{s}: no flows since {t}', {s:`<b>${esc(q[0].name)}</b>`, t:since(q[0])})}${q.length > 1 ? ` · ${T('{n} more', {n:q.length - 1})}` : ''}</span><button type="button" class="btn tiny" data-attn>${T('Details')} ↓</button></div>` : '');
+    fill('stStrip', q.length ? `<div class="st-strip"><span class="sev">!</span><span>${`<b>${esc(q[0].name)}</b>`}: ${noSince(q[0])}${q.length > 1 ? ` · ${T('{n} more', {n:q.length - 1})}` : ''}</span><button type="button" class="btn tiny" data-attn>${T('Details')} ↓</button></div>` : '');
     const a = document.querySelector('[data-attn]'); if (a) a.onclick = () => document.getElementById('stAttn').scrollIntoView({behavior:'smooth'});
     fixedRects();
   }

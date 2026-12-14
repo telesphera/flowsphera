@@ -1395,7 +1395,6 @@
  "{n} more": "ще {n}",
  "{s} carries most of the traffic between sites: it is the main site.": "{s} несе більшість трафіку між сайтами: це головний сайт.",
  "{s} went silent": "{s} замовк",
- "{s}: no flows since {t}": "{s}: немає потоків з {t}",
  "{s}: {n} of {all} devices silent": "{s}: мовчать {n} з {all} пристроїв",
  "{n} items": {"one": "{n} пункт", "few": "{n} пункти", "many": "{n} пунктів", "other": "{n} пункту"},
  "{n} routes through them": {"one": "{n} маршрут через них", "few": "{n} маршрути через них", "many": "{n} маршрутів через них", "other": "{n} маршруту через них"},
