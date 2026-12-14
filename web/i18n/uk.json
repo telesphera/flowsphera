@@ -2617,7 +2617,6 @@
  "better {cores}": "краще {cores}",
  "board name: 1–{n} characters": "назва дошки: 1–{n} символів",
  "build it yourself from the library": "зібрати самому з бібліотеки",
- "busiest minute {n} rec/s": "найзавантаженіша хвилина {n} зап./с",
  "download and upload over time": "завантаження і вивантаження в часі",
  "drag": "перетягніть",
  "e.g. the wall in the Lviv office: the site's traffic and events": "напр. стіна в офісі Львова: трафік і події сайту",
@@ -2656,7 +2655,6 @@
  "{n} widgets": {"one": "{n} віджет", "few": "{n} віджети", "many": "{n} віджетів", "other": "{n} віджета"},
  "{p} of ≈{c} points": "{p} балів з ≈{c}",
  "{p} points on this server · {n} widgets. The widgets and their places are saved; passwords and keys are never in a board.": "{p} балів на цьому сервері · {n} віджетів. Зберігаються віджети та їхні місця; паролів і ключів у дошках немає.",
- "{w} warnings · {i} info": "{w} попереджень · {i} інфо",
  "«{name}» is now everyone's: New board → Your company.": "«{name}» тепер у всіх: Нова дошка → Вашої компанії.",
  "Previous page": "Попередня сторінка",
  "Next page": "Наступна сторінка",
@@ -2699,5 +2697,7 @@
  "— device —": "— пристрій —",
  "— interface —": "— інтерфейс —",
  "— none": "— жодного",
- "its networks are one filter, one card on the Sites page, one place on the map": "його мережі — один фільтр, одна картка на сторінці «Сайти», одне місце на карті"
+ "its networks are one filter, one card on the Sites page, one place on the map": "його мережі — один фільтр, одна картка на сторінці «Сайти», одне місце на карті",
+ "{w} warnings": "{w} попереджень",
+ "peak {n}": "пік {n}"
 }

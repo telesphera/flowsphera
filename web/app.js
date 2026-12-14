@@ -6301,13 +6301,16 @@ const bdId = () => Math.random().toString(36).slice(2, 10);
 const cores = n => Tn(n, '{n} core', '{n} cores');
 
 // ---- the widgets: each draws into its body from the same requests as its page (the browser shares equal requests)
-function bdTile(v, sub, spark, col){ return `<div class="bdv">${v}</div><div class="bds">${sub}</div>${spark ? sparkSvg(spark, col) : ''}`; }
-const bdTrend = (s, a, b) => !s.has_prev || !b ? '' : `<span class="tr ${a < b ? 'dn' : ''}">${a >= b ? '↑' : '↓'} ${Math.abs(100 * (a - b) / b).toFixed(1)}%</span>`;
+function bdTile(v, sub, spark, col){ return `<span class="v">${v}</span>${sub || '<span></span>'}${spark ? sparkSvg(spark, col) : ''}`; }
+// the trend as the Overview's card says it; a tile without one shows its short text in the same place, in the label's colour
+const bdSub = t => t ? `<span class="tr" style="color:var(--ink2)">${t}</span>` : '';
+const bdTrend = (s, a, b) => !s.has_prev || !b ? `<span class="tr nodata" style="color:var(--ink3)">${s.oldest ? T('data since ') + hhmm(s.oldest) : T('no data')}</span>`
+  : `<span class="tr ${a < b ? 'dn' : ''}" title="${T('compared to the previous equal period')}">${a >= b ? '↑' : '↓'} ${Math.abs(100 * (a - b) / b).toFixed(1)}%</span>`;
 const bdRows = el => Math.max(3, Math.floor((el.clientHeight - 34) / 34));
 document.addEventListener('click', e => { if (e.target.closest('[data-to-events]')) { state.view = 'threats'; render(); } });
 // rows that do not fit the widget's box are dropped after drawing: never a scroll bar, never a half row
 // a tile's number never loses its end (a long address or name): the font steps down until it fits the tile
-function bdShrink(el){ const v = el.querySelector('.bdv'); if (!v) return; let px = 28; v.style.fontSize = '';
+function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v'); if (!v) return; let px = 25; v.style.fontSize = '';
   while (v.scrollWidth > v.clientWidth + 1 && px > 14) { px -= 2; v.style.fontSize = px + 'px'; } }
 function bdTrim(el){ const rows = [...el.querySelectorAll('tbody tr, .brow, .alert, .bdev')];
   if (el.querySelector('.dl')) return;
@@ -6316,15 +6319,15 @@ const BD_DRAW = {
   traffic:async el => { const [s, ser] = await Promise.all([api('summary'), api('series')]); return bdTile(fmtB(s.bytes), bdTrend(s, s.bytes, s.p_bytes), ser.rows.map(r => r[1] + r[2] + r[3]), C.down); },
   flowsn:async el => { const [s, ser] = await Promise.all([api('summary'), api('series')]); return bdTile(fmtN(s.flows), bdTrend(s, s.flows, s.p_flows), ser.rows.map(r => r[4]), C.ext); },
   uniq:async el => { const [s, ser] = await Promise.all([api('summary'), api('series')]); return bdTile(fmtN(s.ips), bdTrend(s, s.ips, s.p_ips), ser.rows.map(r => Math.sqrt(r[4])), '#4C93FF'); },
-  topsvc1:async el => { const t = await api('top', {dim:'service', limit:5}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-f="service" data-v="${esc(r.k)}">${esc(dv(r.k))}</button>` : '—', r ? `${fmtB(tot(r))} · ${pct(tot(r), t.total)}` : ''); },
-  topsrc:async el => { const t = await api('top', {dim:'int_ip', limit:5}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-host="${esc(r.k)}">${esc(r.name || r.k)}</button>` : '—', r ? `${r.name ? esc(r.k) + ' · ' : ''}${fmtB(tot(r))}` : ''); },
-  topdst:async el => { const t = await api('top', {dim:'ext_ip', limit:1}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-f="dst" data-v="${esc(r.k)}">${esc(r.k)}</button>` : '—', r ? esc([r.service, r.city || ccName(r.country), fmtB(tot(r))].filter(Boolean).join(' · ')) : ''); },
+  topsvc1:async el => { const t = await api('top', {dim:'service', limit:5}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-f="service" data-v="${esc(r.k)}">${esc(dv(r.k))}</button>` : '—', bdSub(r ? pct(tot(r), t.total) : '')); },
+  topsrc:async el => { const t = await api('top', {dim:'int_ip', limit:5}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-host="${esc(r.k)}" title="${esc(r.name ? r.k : '')}">${esc(r.name || r.k)}</button>` : '—', bdSub(r ? fmtB(tot(r)) : '')); },
+  topdst:async el => { const t = await api('top', {dim:'ext_ip', limit:1}), r = t.rows[0]; return bdTile(r ? `<button class="link" data-f="dst" data-v="${esc(r.k)}" title="${esc([r.service, r.city || ccName(r.country)].filter(Boolean).join(' · '))}">${esc(r.k)}</button>` : '—', bdSub(r ? fmtB(tot(r)) : '')); },
   evtile:async el => { const d = await api('alerts', {limit:0}), sv = (d.stats && d.stats.sev) || {};
-    return bdTile(`<span style="color:${(sv.crit || 0) ? 'var(--crit)' : 'inherit'}">${fmtN(sv.crit || 0)}</span>`, T('{w} warnings · {i} info', {w:fmtN(sv.warn || 0), i:fmtN(sv.info || 0)})); },
+    return bdTile(`<span style="color:${(sv.crit || 0) ? 'var(--crit)' : 'inherit'}">${fmtN(sv.crit || 0)}</span>`, bdSub(T('{w} warnings', {w:fmtN(sv.warn || 0)}))); },
   ingest:async (el, form) => { const d = await api('ingest');
     if (form !== 'tile') { setTimeout(() => { const c = el.querySelector('.chart'); if (c) ingestChart(c, d); }); return '<div class="chart bdfill"></div>'; }
     const by = new Map(); for (const [t, , r] of d.rows) by.set(t, (by.get(t) || 0) + r); const ts = [...by.keys()].sort((a, b) => a - b), last = ts.length ? by.get(ts[ts.length - 1]) : 0;
-    return bdTile(T('{n} rec/s', {n:fmtN(Math.round(last))}), T('busiest minute {n} rec/s', {n:fmtN(Math.round(Math.max(0, ...d.peak.map(x => x[1]))))}), ts.map(t => by.get(t)), C.down); },
+    return bdTile(T('{n} rec/s', {n:fmtN(Math.round(last))}), bdSub(T('peak {n}', {n:fmtN(Math.round(Math.max(0, ...d.peak.map(x => x[1]))))})), ts.map(t => by.get(t)), C.down); },
   trend:async el => { const s = await api('series'); setTimeout(() => { const c = el.querySelector('.chart'); if (c) trendChart(c, s, true); }); return '<div class="chart bdfill"></div>'; },
   map:async el => { const geo = await api('geo'); setTimeout(() => { const c = el.querySelector('.chart'); if (c) flatMap(c, geo, null, false); }); return '<div class="chart bdfill"></div>'; },
   maplive:async (el, form, w) => { const load = () => api('geo', {live:1, win:120}); const geo = await load();
@@ -6369,15 +6372,21 @@ async function vBoards(){
   v.innerHTML = `<div class="bdpage${edit ? ' editing' : ''}">
     ${KIOSK.on ? '' : `<div class="bdtop"><div class="bdtabs" role="tablist">${bdList().map(x => `<button role="tab" aria-selected="${x.id === b.id}" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
         <button class="bdadd" id="bdNew">+ ${T('New board')}</button></div><span class="sp"></span>
-      <button class="bdpill" id="bdPill" title="${T('How the points are counted')}"><span class="sdot ${lv}"></span><b>${p}</b> ${T('of ≈{c} points', {c})}</button>
       ${edit ? `<button class="btn" id="bdRename">${T('Rename')}</button><button class="btn" id="bdDel">${T('Delete board')}</button>` : ''}
       <button class="btn${edit ? ' primary' : ''}" id="bdEdit">${edit ? T('Done') : T('Change board')}</button></div>`}
     ${edit ? bdMeter(b, p, c, lv) : ''}
     <div class="bdwork"><div class="bdboard" id="bdBoard"></div>${edit ? '<aside class="glass bdlib" id="bdLib"></aside>' : ''}</div></div>`;
   const own = bdOwn(b.items), board = document.getElementById('bdBoard'), titles = BD_W();
   board.innerHTML = b.items.map(([w, f, r, cc], i) => { const [cw, ch] = BD_SIZE[f], live = titles[w][0] === 'live';
+    const pts = !edit ? '' : `<span class="pts" title=""${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span>`;
+    const tools = edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : '';
+    // (2.14.0, Yegor 14.12) a tile reads as the Overview's KPI card: the same classes (.k .v .tr, the sparkline), so the same
+    // fonts, sizes and colours; laid out for 2 columns by named areas (label, value + trend, sparkline) — nothing over anything,
+    // no icon (on 2 of 12 columns it would take the label's room)
+    if (f === 'tile') return `<section class="glass panel bdw tile kcard" data-i="${i}" style="grid-row:${r + 1} / span ${ch};grid-column:${cc + 1} / span ${cw}">
+      <span class="k" title="${esc(titles[w][1])}">${esc(titles[w][1])}</span>${pts}${tools}<div class="bdbody" id="bdB${i}"></div></section>`;
     return `<section class="glass panel bdw ${f}" data-i="${i}" style="grid-row:${r + 1} / span ${ch};grid-column:${cc + 1} / span ${cw}">
-      <h4><span class="tt" title="${esc(titles[w][1])}">${esc(titles[w][1])}</span>${live ? `<span class="pill ok">${T('live')}</span>` : ''}<span class="pts" title="${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span></h4>
+      <h4><span class="tt" title="${esc(titles[w][1])}">${esc(titles[w][1])}</span>${live ? `<span class="pill ok">${T('live')}</span>` : ''}${pts}</h4>
       ${edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : ''}
       <div class="bdbody" id="bdB${i}"></div></section>`; }).join('')
     || `<section class="glass panel bdempty" style="grid-row:1 / span 6;grid-column:1 / span 12">${T('An empty board: add widgets from the library on the right.')}</section>`;
@@ -6388,7 +6397,6 @@ async function vBoards(){
   if (KIOSK.on) return;
   v.querySelectorAll('[data-bd]').forEach(x => x.onclick = () => { state.board = x.dataset.bd; render(); });
   document.getElementById('bdNew').onclick = () => bdNewBoard('std');
-  document.getElementById('bdPill').onclick = e => { e.stopPropagation(); bdHow(e.currentTarget); };
   document.getElementById('bdEdit').onclick = () => { state.boardEdit = !edit; render(); };
   if (!edit) return;
   document.getElementById('bdRename').onclick = async () => { const n = prompt(T('Board name'), b.name); if (n === null) return; const name = n.trim().replace(/\s+/g, ' ').slice(0, 40);
