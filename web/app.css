@@ -1317,3 +1317,6 @@ html.kiosk .bdpage{padding-top:0}
 .bdpage.editing .bdw.tile.kcard > .pts{grid-column:2;grid-row:1}
 .bdpage.editing .bdw.tile.kcard > .bdtools{grid-column:1/-1;grid-row:2;margin:0}
 .bdpage.editing .bdw.tile.kcard .v{grid-column:1/-1;grid-row:3;font-size:20px;align-self:start}
+/* (2.14.0) the Overview's row of boards: thin, above the page as it ever was */
+.ovtabs{margin-bottom:-2px}
+.ovtabs .bdtabs button,.ovtabs .bdadd{padding:5px 12px;font-size:13px}

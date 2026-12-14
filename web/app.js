@@ -742,11 +742,9 @@ const QOS_ICON = 'M3 14h12M3 10h9M3 6h6M13 4l2 2-2 2';
 const USAGE_ICON = 'M3 15V9M7 15V5M11 15V8M15 15V3M2 15.5h14';
 // (1.13.0) a gauge
 const CAP_ICON = 'M2.5 13.5a6.5 6.5 0 1 1 13 0M9 13.5l3.2-4.2M4.6 9.6l.9.6M13.4 9.6l-.9.6M9 7v1';
-// (2.14.0) the dashboards' menu icon (before NAV, which is built at load)
-const BOARD_ICON = 'M2.5 2.5h5.5v6H2.5zM10 2.5h5.5v4H10zM10 8.5h5.5v7H10zM2.5 10.5h5.5v5H2.5z';
 const SITE_ICON = 'M9 16s-5-4.6-5-8.5a5 5 0 0 1 10 0C14 11.4 9 16 9 16zM9 9.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4z';
 const NAV = [
-  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['boards',T('Dashboards'),BOARD_ICON], ['sites',T('Sites'),SITE_ICON,'sites'], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
+  ['overview',T('Overview'),'M3 9.5L9 4l6 5.5V15H3z'], ['sites',T('Sites'),SITE_ICON,'sites'], ['flows',T('Flows'),'M2 6c4 0 5 6 9 6h5M2 12c4 0 5-6 9-6h5'], ['conversations',T('Conversations'),'M3 5h8l-2-2M15 13H7l2 2'], ['paths',T('Through device'),'M2 4h4M2 9h4M2 14h4M12 4h4M12 9h4M12 14h4M6 4c3 0 3 10 6 10M6 14c3 0 3-10 6-10M6 9h6'], ['network',T('Path analysis'),'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14M7.2 14L10.8 14'], ['talkers',T('Top hosts'),'M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M11 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.6 11.2c.4-.1.9-.2 1.4-.2 1.9 0 3 1.5 3 4'],
   ['usage',T('Usage'),USAGE_ICON], ['apps',T('Services'),'M3 3h5v5H3zM10 3h5v5h-5zM3 10h5v5H3zM10 10h5v5h-5z'], ['applications',T('Applications'),'M4 2h10v14H4zM7 5h4M7 8h4M7 11h2','apps'], ['ports',T('Ports'),'M6 2v4M12 2v4M4 6h10v3a5 5 0 0 1-10 0zM9 14v3'], ['geo',T('Geolocation'),'M9 16.2s5.2-4.6 5.2-8.7A5.2 5.2 0 0 0 3.8 7.5c0 4.1 5.2 8.7 5.2 8.7zM7.2 7.4a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0'],
   ['capacity',T('page::Capacity'),CAP_ICON], ['qos',T('QoS'),QOS_ICON],
   ['threats',T('Events'),'M9 2l6 2.5V9c0 3.5-2.6 6-6 7-3.4-1-6-3.5-6-7V4.5z'],
@@ -1223,10 +1221,15 @@ function vOverview(){
   const pan = (k, i, cls = '') => { const d = K[k];
     const title = KIOSK.on ? d.t : `<button type="button" class="ovpick" data-ovslot="${i}" aria-haspopup="menu" title="${T('Choose what this panel shows')}">${d.t}${icon(CARET, 14)}</button>`;
     return `<section class="glass panel${cls}">${ph(d.ic, title, d.sub, d.right || '', false, maxBtn())}${d.chart ? `<div class="chart" id="${d.box}"></div>` : `<div id="${d.box}" class="loading"></div>`}</section>`; };
-  v.innerHTML = `<div class="grid"><div id="kpis" class="s12 grid" style="grid-column:span 12"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
+  // (2.14.0, Yegor 14.12) the Overview is the main board: the same page as ever, with a thin row of the boards above it
+  const tabs = KIOSK.on ? '' : `<div class="bdtop ovtabs" style="grid-column:span 12"><div class="bdtabs" role="tablist"><button role="tab" aria-selected="true">${T('Overview')}</button>${bdList().map(x => `<button role="tab" aria-selected="false" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
+      <button class="bdadd" id="bdNew">+ ${T('New board')}</button></div></div>`;
+  v.innerHTML = `<div class="grid">${tabs}<div id="kpis" class="s12 grid" style="grid-column:span 12"><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div><div class="glass kcard s3 loading"></div></div>
     <section class="glass panel s8 hero" id="heroSec"></section>
     <div class="col s4">${pan(sl[0], 0)}${pan(sl[1], 1)}</div>${pan(sl[2], 2, ' s4')}${pan(sl[3], 3, ' s4')}${pan(sl[4], 4, ' s4')}</div>`;
   const tf = document.getElementById('toFlows'); if (tf) tf.onclick = () => { state.view = 'flows'; render(); };
+  v.querySelectorAll('.ovtabs [data-bd]').forEach(x => x.onclick = () => { state.view = 'boards'; state.board = x.dataset.bd; state.boardEdit = false; render(); });
+  const nb = document.getElementById('bdNew'); if (nb) nb.onclick = async () => { if (await bdLoad()) bdNewBoard('std'); };
   section('kpis', kpiCards);
   mountHero();
   // (1.8.9) full screen: the lists show more rows (a panel's _reload loads it again when it opens or closes)
@@ -6360,17 +6363,19 @@ async function bdDraw(body, w, form, i, quiet){
 }
 
 // ---- the page
+async function bdLoad(){ if (BD && Date.now() - BD.at <= 60000) return true;
+  try { BD = {...await apiFetch('api/boards'), at:Date.now()}; return true; } catch (e) { bdNote(e.message, 'bad'); return false; } }
 async function vBoards(){
   const v = document.getElementById('view');
   // what the server carries is read again after a minute (its records/s move); the page in between reuses it
   if (!BD || Date.now() - BD.at > 60000) { if (!BD) v.innerHTML = `<div class="glass panel loading" style="min-height:300px"></div>`;
     try { BD = {...await apiFetch('api/boards'), at:Date.now()}; } catch (e) { v.innerHTML = errBox(e); return; } if (state.view !== 'boards') return; }
-  if (!bdList().length) {        // a first visit: the usual board to start from, saved as the user's own
-    const t = BOARD_TEMPLATES()[0]; await bdStore([{id:bdId(), name:T('My board'), items:t.items.map(x => x.slice())}]); }
+  // (2.14.0, Yegor 14.12) the Overview is the main board: no board of one's own (or it was deleted) = the Overview
+  if (!bdList().length || !bdCur()) { state.view = 'overview'; state.board = null; render(); return; }
   const b = bdCur(); state.board = b.id; saveUrl();
   const edit = !!state.boardEdit && !KIOSK.on, p = bdPts(b.items), c = bdCap(), lv = bdLevel(p, c);
   v.innerHTML = `<div class="bdpage${edit ? ' editing' : ''}">
-    ${KIOSK.on ? '' : `<div class="bdtop"><div class="bdtabs" role="tablist">${bdList().map(x => `<button role="tab" aria-selected="${x.id === b.id}" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
+    ${KIOSK.on ? '' : `<div class="bdtop"><div class="bdtabs" role="tablist"><button role="tab" aria-selected="false" data-bdov>${T('Overview')}</button>${bdList().map(x => `<button role="tab" aria-selected="${x.id === b.id}" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
         <button class="bdadd" id="bdNew">+ ${T('New board')}</button></div><span class="sp"></span>
       ${edit ? `<button class="btn" id="bdRename">${T('Rename')}</button><button class="btn" id="bdDel">${T('Delete board')}</button>` : ''}
       <button class="btn${edit ? ' primary' : ''}" id="bdEdit">${edit ? T('Done') : T('Change board')}</button></div>`}
@@ -6396,13 +6401,14 @@ async function vBoards(){
   if (!isCustom() && !edit) every(periodMs(), () => b.items.forEach(([w, f], i) => { if (BD_W()[w][0] !== 'live') { const el = document.getElementById('bdB' + i); if (el) bdDraw(el, w, f, i, true); } }));
   if (KIOSK.on) return;
   v.querySelectorAll('[data-bd]').forEach(x => x.onclick = () => { state.board = x.dataset.bd; render(); });
+  v.querySelectorAll('[data-bdov]').forEach(x => x.onclick = () => { state.view = 'overview'; render(); });
   document.getElementById('bdNew').onclick = () => bdNewBoard('std');
   document.getElementById('bdEdit').onclick = () => { state.boardEdit = !edit; render(); };
   if (!edit) return;
   document.getElementById('bdRename').onclick = async () => { const n = prompt(T('Board name'), b.name); if (n === null) return; const name = n.trim().replace(/\s+/g, ' ').slice(0, 40);
     if (!name) return; if (await bdStore(bdList().map(x => x.id === b.id ? {...x, name} : x))) render(); };
   document.getElementById('bdDel').onclick = async () => { if (!confirm(T('Delete the board «{name}»? Only yours: ready-made boards stay.', {name:b.name}))) return;
-    if (await bdStore(bdList().filter(x => x.id !== b.id))) { state.board = null; render(); } };
+    if (await bdStore(bdList().filter(x => x.id !== b.id))) { state.board = null; if (!bdList().length) state.view = 'overview'; render(); } };
   const st = document.getElementById('bdSaveTpl'); if (st) st.onclick = () => bdSaveTemplate(b);
   const hw = document.getElementById('bdHow'); if (hw) hw.onclick = e => { e.stopPropagation(); bdHow(e.currentTarget); };
   board.querySelectorAll('.bdw').forEach(sec => { const i = +sec.dataset.i;
@@ -6525,7 +6531,7 @@ function bdNewBoard(tab){
   const take = async id => { const t = [...BOARD_TEMPLATES(), ...own].find(x => x.id === id);
     if (bdList().length >= 20) { bdNote(T('At most 20 boards: delete one first.'), 'bad'); return; }
     const nb = {id:bdId(), name:(t ? t.name : T('Board {n}', {n:bdList().length + 1})).slice(0, 40), items:t ? t.items.map(x => x.slice()) : []};
-    if (await bdStore([...bdList(), nb])) { close(); state.board = nb.id; state.boardEdit = !t; render(); } };
+    if (await bdStore([...bdList(), nb])) { close(); state.view = 'boards'; state.board = nb.id; state.boardEdit = !t; render(); } };
   m.querySelectorAll('[data-tpl]').forEach(x => { x.onclick = () => take(x.dataset.tpl); x.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); take(x.dataset.tpl); } }; });
 }
 // ---- «Save as ready-made for everyone» (administrator, while changing a board)
@@ -6736,7 +6742,7 @@ function vConversations(){
 
 const VIEWS = {overview:vOverview, boards:vBoards, sites:vSites, flows:vFlows, conversations:vConversations, paths:vPaths, network:vNetwork, capacity:vCapacity, usage:vUsage, qos:vQos, talkers:vTalkers, apps:vApps, applications:vApplications, ports:vPorts, geo:vGeo, threats:vThreats, events:vEvents, settings:vSettings};
 function renderShell(){
-  document.getElementById('nav').innerHTML = NAV.filter(n => (n[3] !== 'admin' || isAdmin()) && (n[3] !== 'apps' || (META && META.apps)) && (n[3] !== 'sites' || (META && (META.sites || []).length))).map(([k, l, d]) => `<button data-view="${k}" ${state.view === k || (k === 'threats' && state.view === 'events') ? 'aria-current="page"' : ''}>${icon(d)}${l}</button>`).join('');
+  document.getElementById('nav').innerHTML = NAV.filter(n => (n[3] !== 'admin' || isAdmin()) && (n[3] !== 'apps' || (META && META.apps)) && (n[3] !== 'sites' || (META && (META.sites || []).length))).map(([k, l, d]) => `<button data-view="${k}" ${state.view === k || (k === 'threats' && state.view === 'events') || (k === 'overview' && state.view === 'boards') ? 'aria-current="page"' : ''}>${icon(d)}${l}</button>`).join('');
   document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { state.view = b.dataset.view; state.sel = null; state.openFlow = null; render(); });
   // on narrow screens the menu is a scrolling row: keep the current page in sight
   const cur = document.querySelector('#nav [aria-current="page"]'), navEl = document.getElementById('nav');
