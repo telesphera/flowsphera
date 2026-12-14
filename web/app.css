@@ -1166,3 +1166,12 @@ section.panel.is-max .st-mapbox{height:auto;flex:1 1 auto}
 .chmsize .warn{color:var(--warn)}
 .chmown summary{cursor:pointer;color:var(--ink2);font-size:14px;margin:4px 0}
 @media (max-width:900px){.chmsizes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* (2.14.0, GitHub #22) the host card names its host: button under the address, a small form in place */
+.drawer .hnbtn{display:inline-flex;align-items:center;gap:6px;margin-top:8px}
+.drawer .hnform{display:grid;gap:8px;margin-top:10px;max-width:420px}
+.drawer .hnform label{display:grid;gap:4px;font-size:13px;color:var(--ink2)}
+.drawer .hnform input{width:100%}
+.drawer .hnform .note{margin:0}
+.drawer .hnacts{display:flex;gap:6px;flex-wrap:wrap}
+table.talkers td.tacts{white-space:nowrap;text-align:right}
+table.talkers td.tacts .btn+.btn{margin-left:4px}

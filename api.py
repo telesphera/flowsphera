@@ -845,7 +845,9 @@ def q1(q, key, default, cast=str):
 
 
 def host_obj(ip):
-    return {'ip': ip, 'name': NAMES.get(ip), 'private': is_private(ip), 'net': common.network_of(ip), 'note': common.load_host_notes().get(ip, '')}
+    # (2.14.0, GitHub #22) own = the name set in Settings → Names (or on the host card), '' when DNS or a device names it
+    return {'ip': ip, 'name': NAMES.get(ip), 'own': NAMES.manual.get(ip, ''), 'private': is_private(ip), 'net': common.network_of(ip),
+            'note': common.load_host_notes().get(ip, '')}
 
 
 def exporters_cfg(raw=False):
@@ -1295,6 +1297,7 @@ def api_top(q):
                 r.update({c: main.get(r['k'], {}).get(c, d) for c, d in (('service', ''), ('l7', ''), ('proto', 0))})
         for r in rows:
             r['name'] = name_of(r['k'])
+            r['own'] = r['k'] in NAMES.manual                 # (2.14.0, #22) named by the people: «Edit name»
             r['proto'] = int(r['proto'])
     elif dim in ('net', 'net_svc') and q1(q, 't', 'internet') == 'internal':
         # (1.8.7) inside <-> inside: a network sends from its client hosts and from its servers
@@ -1329,6 +1332,7 @@ def api_top(q):
             GROUP BY k ORDER BY up + dn DESC LIMIT {{lim:UInt32}}""", p, fmt='JSON')
         for r in rows:
             r['name'] = name_of(r['k'])
+            r['own'] = r['k'] in NAMES.manual                 # (2.14.0, #22) named by the people: «Edit name»
     elif dim in DIMS:
         col = DIMS[dim]
         extra, cols = '', [col]
@@ -1384,6 +1388,7 @@ def api_top(q):
         if dim == 'int_ip':
             for r in rows:
                 r['name'] = name_of(r['k'])
+                r['own'] = r['k'] in NAMES.manual                 # (2.14.0, #22) named by the people: «Edit name»
     else:
         raise BadRequest('bad dim')
     if dim in ('int_ip', 'net', 'net_svc') and q1(q, 't', 'internet') == 'internal':     # there every record counts for two hosts

@@ -753,7 +753,7 @@ const NAV = [
 const DEV_ICON = 'M2 5h14v6H2zM5 8h.01M8 8h.01M6 14h6', USER_ICON = 'M4 6.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M2 15.5c0-2.8 2-4.5 4.5-4.5s4.5 1.7 4.5 4.5M12.5 5h4M14.5 3v4';
 const navIcon = k => (NAV.find(n => n[0] === k) || [])[2];
 const icon = (d, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const ICO = {pulse:'M2 9h3l2-5 3 10 2-5h4', nodes:'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14', ip:'M3 5h12v6H3zM6 14h6M7 8h.01M10 8h.01', grid:navIcon('apps'), flow:navIcon('flows'),
+const ICO = {edit:'M3 15l1-4 8-8 3 3-8 8-4 1zM11 4l3 3', pulse:'M2 9h3l2-5 3 10 2-5h4', nodes:'M6.9 4a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M1.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M11.9 14a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0M7.57 6.86L5.43 11.14M10.43 6.86L12.57 11.14', ip:'M3 5h12v6H3zM6 14h6M7 8h.01M10 8h.01', grid:navIcon('apps'), flow:navIcon('flows'),
   globe:'M9 2a7 7 0 1 0 0 14A7 7 0 0 0 9 2zM2 9h14M9 2c2.5 2.5 2.5 11.5 0 14M9 2c-2.5 2.5-2.5 11.5 0 14', chart:'M2 15l4-6 3 3 5-8 2 2', conv:'M3 5h8l-2-2M15 13H7l2 2', list:'M3 5h12M3 9h12M3 13h8',
   users:navIcon('talkers'), key:'M12 3a3 3 0 1 0 .01 0M9.9 8.1L3 15M5 13l2 2M7 11l2 2', shield:navIcon('threats'), dev:DEV_ICON, pie:'M9 2v7h7A7 7 0 1 1 9 2z', search:'M8 8m-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0M12 12l4 4'};
 // (2.12.1, forum #68) `mid` stands right after the title (a legend): when the controls on the right do not fit, they
@@ -3304,6 +3304,7 @@ function vTalkers(){
     const acts = !h ? [] : [
       ['flow', T('Flow details'), T('the Flows page with a filter'), withF('flows')],
       byNet ? ['users', T('Hosts of the network'), T('its top hosts'), withF('talkers', () => { state.talkersBy = null; })] : ['users', T('Host card'), T('services, protocols, destinations'), () => openHost(h.k)],
+      ...(!byNet && isAdmin() ? [['edit', h.own ? T('Edit name') : T('Name this host'), T('its own name and a comment'), () => openHost(h.k, true)]] : []),
       ['globe', T('Geolocation'), byNet ? T('connection map of this network') : T('connection map of this host'), withF('geo')],
       ['list', T('Export CSV'), byNet ? T('the top networks table') : T('the top hosts table'), () => downloadCsv(csvName, ...(byNet ? netsCsv : hostsCsv)(topRows, secs))]];
     const box = fill('qa', acts.map(([ic, t, sub], i) => `<button class="qa-btn" data-qa="${i}"><span class="ico">${icon(ICO[ic], 18)}</span><span><b>${t}</b><small>${sub}</small></span></button>`).join(''));
@@ -3337,12 +3338,13 @@ function vTalkers(){
         return `<tr class="${pick(r) ? 'click' : ''}${r.k === fip ? ' is-picked' : ''}"${pick(r)}><td class="mono">${i + 1}</td><td>${who(r, c)}</td>
           <td><b class="mono">${fmtB(tot(r))}</b><div class="vbar"><i style="width:${(100 * tot(r) / max).toFixed(1)}%;background:linear-gradient(90deg,${hexA(c, .55)},${c});box-shadow:0 0 8px ${hexA(c, .6)}"></i></div>${isInternal() ? `<span class="nat mono"><span class="u" title="${T('sent')}">↑ ${fmtB(r.up)}</span> <span class="d" title="${T('received')}">↓ ${fmtB(r.dn)}</span></span>` : ''}</td>
           ${conn ? `<td class="num mono"><span class="u" title="${T('inside hosts it connected to')}">→ ${fmtN(r.calls || 0)}</span> · <span class="d" title="${T('inside hosts that connected to it')}">← ${fmtN(r.callers || 0)}</span></td>` : byNet ? `<td class="num mono">${fmtN(r.hosts || 0)}</td>` : ''}<td class="num mono">${pct(tot(r), t.total)}</td><td class="num mono">${fmtN(r.fl)}</td><td class="num mono">${fmtR(tot(r) * 8 / secs)}</td>
-          <td style="width:120px">${sp.has(r.k) ? sparkSvg(ts.map(x => sp.get(r.k).get(x) || 0), c, 120, 26) : ''}</td><td>${!byNet ? `<button class="btn" data-open="${esc(r.k)}" title="${T('Host card')}">›</button>` : r.k ? `<button class="btn" data-open="${esc(r.k)}" title="${T('Hosts of the network')}">›</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${cols}"><div class="empty">${T('No data')}</div></td></tr>`}</tbody></table></div>${byNet && t.rows.some(r => r.auto) ? `<p class="note">${t.rows.some(r => r.auto === 'guess')
+          <td style="width:120px">${sp.has(r.k) ? sparkSvg(ts.map(x => sp.get(r.k).get(x) || 0), c, 120, 26) : ''}</td><td class="tacts">${!byNet ? `${isAdmin() ? `<button class="btn" data-hname="${esc(r.k)}" title="${r.own ? T('Edit name') : T('Name this host')}" aria-label="${r.own ? T('Edit name') : T('Name this host')}">${icon(ICO.edit, 14)}</button>` : ''}<button class="btn" data-open="${esc(r.k)}" title="${T('Host card')}">›</button>` : r.k ? `<button class="btn" data-open="${esc(r.k)}" title="${T('Hosts of the network')}">›</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${cols}"><div class="empty">${T('No data')}</div></td></tr>`}</tbody></table></div>${byNet && t.rows.some(r => r.auto) ? `<p class="note">${t.rows.some(r => r.auto === 'guess')
         ? T('Networks without a name are found from the addresses of the devices\' interfaces (SNMP or typed in Settings → Devices); a «/24 guessed» one means no interface holds it.')
         : T('Networks without a name are found from the addresses of the devices\' interfaces.')} <button class="lnk" id="toNets">${T('Name networks')}</button></p>` : ''}`);
     if (box) { box.classList.remove('loading');
       const tn = document.getElementById('toNets'); if (tn) tn.onclick = () => { state.view = 'settings'; state.setTab = 'flowcfg'; render(); };
       box.querySelectorAll('tr[data-pick]').forEach(tr => tr.onclick = () => addFilter(fk, tr.dataset.pick));
+      box.querySelectorAll('[data-hname]').forEach(b => b.onclick = e => { e.stopPropagation(); openHost(b.dataset.hname, true); });
       box.querySelectorAll('[data-open]').forEach(b => b.onclick = e => { e.stopPropagation();
         if (byNet) { putFilter({k:'net', v:b.dataset.open, neg:false}); state.talkersBy = null; state.sel = null; render(); } else openHost(b.dataset.open); }); }
     // donut: top 5 + rest, same colours as the table
@@ -6081,16 +6083,20 @@ function showLogin(msg){
     } catch (err) { formErr('lErr', err.message); document.getElementById('lPass').select(); } });
 }
 
-async function openHost(ip){
+// (2.14.0, GitHub #22) an administrator names the host right here (and its comment): the same rows as Settings → Names
+// → Host names; the page behind is drawn again when the card closes, so its lists show the new name
+async function openHost(ip, edit = false){
   maxLeave();
   const root = document.getElementById('drawerRoot');
   root.innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer glass" role="dialog" aria-modal="true" aria-label="${T('Host')} ${esc(ip)}"><div class="loading" style="min-height:200px"></div></aside>`;
-  const close = () => { if (hc) { hc.dispose(); const i = charts.indexOf(hc); if (i >= 0) charts.splice(i, 1); } root.innerHTML = ''; document.removeEventListener('keydown', onKey); };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  let named = false;
+  const close = () => { if (hc) { hc.dispose(); const i = charts.indexOf(hc); if (i >= 0) charts.splice(i, 1); } root.innerHTML = ''; document.removeEventListener('keydown', onKey);
+    if (named) { API_SHARED.clear(); render(); } };
+  const onKey = e => { if (e.key === 'Escape' && !e.target.closest('.hnform')) close(); };
   let hc = null; document.addEventListener('keydown', onKey); document.getElementById('scrim').onclick = close;
   let d; try { d = await api('host', {ip}); } catch (e) { root.querySelector('.drawer').innerHTML = errBox(e); return; }
   const s = d.summary;
-  root.querySelector('.drawer').innerHTML = `<header><div><h3>${esc(d.host.name || ip)}</h3><div class="ipl" style="color:var(--ink2)">${esc(ip)} · ${d.host.private ? T('inside address') : T('public address')}${d.host.net ? ` · ${T('network')} <b>${esc(d.host.net)}</b>` : ''}</div>${d.host.note ? `<div class="hostnote">${esc(d.host.note)}</div>` : ''}</div><button class="btn x" id="dx">${T('Close')}</button></header>
+  root.querySelector('.drawer').innerHTML = `<header><div><h3 id="dName">${esc(d.host.name || ip)}</h3><div class="ipl" style="color:var(--ink2)">${esc(ip)} · ${d.host.private ? T('inside address') : T('public address')}${d.host.net ? ` · ${T('network')} <b>${esc(d.host.net)}</b>` : ''}</div><div id="dNote">${d.host.note ? `<div class="hostnote">${esc(d.host.note)}</div>` : ''}</div>${isAdmin() ? '<div id="dNameEd"></div>' : ''}</div><button class="btn x" id="dx">${T('Close')}</button></header>
     <div class="dk"><div><span>↓ ${T('download')}</span><b class="d">${fmtB(s.down)}</b></div><div><span>↑ ${T('upload')}</span><b class="u">${fmtB(s.up)}</b></div><div><span>${T('flows')}</span><b>${fmtN(s.flows)}</b></div></div>
     <div><h4>${T('Traffic')} · ${rangeLabel()}</h4><div class="chart short" id="cHost"></div></div>
     <div><h4>${T('Services')}</h4><div class="tagrow">${d.services.rows.map(g => `<span class="tag">${esc(dv(g.k))} · ${fmtB(tot(g))}</span>`).join('') || '—'}</div></div>
@@ -6102,7 +6108,32 @@ async function openHost(ip){
   document.getElementById('dfilter').onclick = () => { close(); addFilter('ip', ip); };
   const dnn = document.getElementById('dnetn'); if (dnn) dnn.onclick = () => { close(); addFilter('net', d.host.net); };
   const dn = document.getElementById('dnet'); if (dn) dn.onclick = () => { close(); addFilter(d.host.private ? 'ip' : 'dst', netOf(ip)); };
-  document.getElementById('dx').focus();
+  const host = d.host;
+  // the name: a button «Name this host» / «Edit name» → a small form (name, comment, Save / Cancel / Remove my name)
+  const nameEd = open => { const box = document.getElementById('dNameEd'); if (!box) return;
+    if (!open) { box.innerHTML = `<button class="lnk hnbtn" id="dNameBtn">${icon(ICO.edit, 14)} ${host.own ? T('Edit name') : T('Name this host')}</button>`;
+      document.getElementById('dNameBtn').onclick = () => nameEd(true); return; }
+    box.innerHTML = `<div class="hnform form"><label>${T('Own name')}<input id="dNameIn" maxlength="64" value="${esc(host.own || host.name || '')}" placeholder="${T('e.g. Accounting printer')}"></label>
+      <label>${T('Comment (optional)')}<input id="dNoteIn" maxlength="200" value="${esc(host.note || '')}"></label>
+      <div class="hnacts"><button class="btn primary" id="dNameOk">${T('Save')}</button> <button class="btn" id="dNameNo">${T('Cancel')}</button>${host.own ? ` <button class="btn danger" id="dNameDel">${T('Remove my name')}</button>` : ''}</div>
+      <p class="note">${host.own ? '' : host.name ? T('Now it is named «{name}» by DNS or the device; your name replaces it everywhere.', {name:esc(host.name)}) + ' ' : ''}${T('All names are in Settings → Flow configuration → Host names.')}</p><div class="err" id="dNameErr" hidden></div></div>`;
+    const inp = document.getElementById('dNameIn'), note = document.getElementById('dNoteIn'), err = document.getElementById('dNameErr');
+    const done = (own, name, nt) => { host.own = own; host.name = name; host.note = nt; named = true;
+      fill('dName', esc(name || ip)); fill('dNote', nt ? `<div class="hostnote">${esc(nt)}</div>` : ''); nameEd(false); };
+    const run = async (fn, btn) => { btn.disabled = true; err.hidden = true;
+      try { await fn(); } catch (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; } };
+    const save = () => { const name = inp.value.trim().replace(/\s+/g, ' '), nt = note.value.trim().replace(/\s+/g, ' ');
+      if (!name) { err.textContent = T('Give a name.'); err.hidden = false; inp.focus(); return; }
+      run(async () => { await apiPost('hosts/names/add', {items:[{ip, name, note:nt}]}); done(name, name, nt); }, document.getElementById('dNameOk')); };
+    document.getElementById('dNameOk').onclick = save;
+    document.getElementById('dNameNo').onclick = () => nameEd(false);
+    const del = document.getElementById('dNameDel');
+    if (del) del.onclick = () => run(async () => { await apiPost('hosts/names/delete', {items:[ip]});
+      const h = await apiFetch(`api/host?${new URLSearchParams({...periodParams(), t:state.traffic, f:'[]', ip, n:Date.now()})}`); done('', h.host.name || '', ''); }, del);
+    [inp, note].forEach(x => x.addEventListener('keydown', e => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') { e.stopPropagation(); nameEd(false); } }));
+    inp.focus(); inp.select(); };
+  nameEd(edit && isAdmin());
+  if (!(edit && isAdmin())) document.getElementById('dx').focus();
 }
 
 // ===================== shell =====================
