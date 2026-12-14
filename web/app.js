@@ -5742,8 +5742,8 @@ function openSite(site, pre){
       <h4 style="margin:4px 0 0">${T('What belongs to the site')}</h4>
       <p class="note" style="margin:4px 0">${T('Its networks and/or the interface of your device it is reached through (a tunnel). Its traffic is counted from the devices of your sites that carry it: it sends no flows itself, so the map shows «traffic N min ago» instead of «on air».')}</p>
       <div class="stnets" id="stNets"></div>
-      <div class="two"><label>${T('Network')}<input id="stNetIn" class="mono" list="stNetList" placeholder="10.50.0.0/16" autocomplete="off"></label>
-        <label>${T('or an interface of a device')}<span style="display:flex;gap:6px"><select id="stIfDev"><option value="">${T('— device —')}</option>${META.devices.map(d => `<option value="${esc(d.ip)}">${esc(d.name)}</option>`).join('')}</select><select id="stIfIdx" disabled><option value="">${T('— interface —')}</option></select></span></label></div>
+      <div class="stnetadd"><label>${T('Network')}<input id="stNetIn" class="mono" list="stNetList" placeholder="10.50.0.0/16" autocomplete="off"></label>
+        <label>${T('or an interface of a device')}<span class="stifpick"><select id="stIfDev"><option value="">${T('— device —')}</option>${META.devices.map(d => `<option value="${esc(d.ip)}">${esc(d.name)}</option>`).join('')}</select><select id="stIfIdx" disabled><option value="">${T('— interface —')}</option></select></span></label></div>
       <datalist id="stNetList">${(META.networks || []).map(n => `<option value="${esc(n.net)}">${esc(n.name)}</option>`).join('')}</datalist>
       <button class="btn" type="button" id="stNetAdd">${T('Add')}</button>
       <p class="note warn" id="stOverlap" hidden></p>

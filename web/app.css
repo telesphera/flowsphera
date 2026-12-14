@@ -1303,3 +1303,6 @@ html.kiosk .bdpage{padding-top:0}
 .stnet:last-child{border-bottom:0}
 .stnets > .nat{margin:8px 12px}
 .note.warn{color:var(--warn)}
+.stnetadd{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.stifpick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.stifpick select{min-width:0;width:100%}
