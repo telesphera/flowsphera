@@ -3542,7 +3542,7 @@ const EV_KINDS = () => ({
   new_country:[T('New destination'), T('a host contacts a country for the first time this week'), {}],
   custom:[T('Your own rules'), T('the rules you write below («Your own rules»): this switch turns them all on or off, each has its own priority'), {}],
   site_silent:[T('Site went silent'), T('every device of a site you made has sent no flows for this long (a site link down, or the export of all its devices off); not while no device at all sends'), {silent_min:T('minutes')}],
-  site_quiet:[T('Site went quiet'), T('nothing reached a site by networks for the minutes set in its dialog (a tunnel or the link to it down); only the sites that asked for it')],
+  site_quiet:[T('Site went quiet'), T('nothing reached a site by networks for the minutes set in its dialog (a tunnel or the link to it down); only the sites that asked for it'), {}],      // (2.14.0) its minutes are set per site
 });
 const SEV = () => ({crit:T('critical'), warn:T('warning'), info:T('info')});
 // stored times are UTC 'YYYY-MM-DD hh:mm:ss': local time, with the day when not today

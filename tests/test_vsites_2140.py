@@ -109,3 +109,20 @@ class Quiet(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class EventKindsInTheBrowser(unittest.TestCase):
+    """(Lab #417) the Detections tab draws every kind from EV_KINDS = [title, text, {params}]: a kind without its params
+    object broke the whole tab («Cannot convert undefined or null to object»)"""
+    def test_every_kind_has_params(self):
+        import re
+        js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web', 'app.js')).read()
+        body = js[js.index('const EV_KINDS = () => ({'):]
+        body = body[:body.index('\n});')]
+        starts = [(m.group(1), m.start()) for m in re.finditer(r'^  (\w+):\[', body, re.M)]
+        for n, (k, at) in enumerate(starts):
+            part = body[at:starts[n + 1][1] if n + 1 < len(starts) else len(body)]
+            self.assertRegex(re.sub(r'//[^\n]*', '', part).rstrip().rstrip(','), r'\}\]$', f'{k}: [title, text, {{params}}]')
+        for k in detect.KINDS:
+            if k not in ('custom',):
+                self.assertIn(f'  {k}:[', body, f'{k} is drawn in the Detections tab')
