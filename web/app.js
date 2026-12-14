@@ -5731,7 +5731,7 @@ function openSite(site, pre){
   // (2.14.0, #23) a site by networks: a remote place that sends no flows of its own, known by its networks and/or the tunnel to it
   let kind = x.kind === 'nets' ? 'nets' : 'devices';
   const vnets = (x.nets || []).slice(), vifs = (x.ifaces || []).map(i => i.slice());
-  const m = openModal(editing ? T('Site {name}', {name:x.name}) : T('New site'), T('its devices are one filter, one card on the Sites page, one place on the map'), `<form class="form" id="stForm" novalidate>
+  const m = openModal(editing ? T('Site {name}', {name:x.name}) : T('New site'), kind === 'nets' && editing ? T('its networks are one filter, one card on the Sites page, one place on the map') : T('its devices are one filter, one card on the Sites page, one place on the map'), `<form class="form" id="stForm" novalidate>
     ${editing ? '' : `<div class="stkind" role="radiogroup"><button type="button" data-kind="devices" aria-pressed="${kind === 'devices'}"><b>${T('By devices')}</b>${T('the devices of one place send their own flows')}</button>
       <button type="button" data-kind="nets" aria-pressed="${kind === 'nets'}"><b>${T('By networks')}</b>${T('a remote place with no flows of its own: Azure, a partner\'s data centre, a branch behind a tunnel')}</button></div>`}
     <label>${T('Name')}<input id="stName" maxlength="40" value="${esc(x.name)}" placeholder="${T('Kyiv office')}" autocomplete="off"></label>
