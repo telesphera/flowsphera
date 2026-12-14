@@ -83,6 +83,8 @@ KINDS = {
     'custom':       {'on': True, 'sev': 'warn'},
     # (2.13.0) every device of a site made by hand has sent nothing for `silent_min` minutes (site_silent())
     'site_silent':  {'on': True, 'sev': 'crit', 'silent_min': 5},
+    # (2.14.0, GitHub #23) a site by networks asked for it (its own quiet_min): nothing reached it for that long (site_quiet())
+    'site_quiet':   {'on': True, 'sev': 'warn'},
 }
 NAMES = {'port_scan': N_('Port scan'), 'brute_force': N_('Password guessing'), 'probes': N_('Probes of management services'),
          'heavy_client': N_('Aggressive client'), 'ddos': N_('DDoS / flood'), 'inside_scan': N_('Inside host scans the internet'),
@@ -90,7 +92,7 @@ NAMES = {'port_scan': N_('Port scan'), 'brute_force': N_('Password guessing'), '
          'new_country': N_('New destination'), 'malware_contact': N_('Contact with malware infrastructure'),
          'listed_contact': N_('Contact with a listed address'), 'listed_inbound': N_('Listed addresses calling us'),
          'link_load': N_('Link near capacity'), 'db_recovered': N_('Database recovered after an unclean stop'),
-         'custom': N_('Your own rules'), 'site_silent': N_('Site went silent')}
+         'custom': N_('Your own rules'), 'site_silent': N_('Site went silent'), 'site_quiet': N_('Site went quiet')}
 LIMITS = {'ports': (2, 65535), 'services': (2, 100), 'hosts': (2, 100000), 'sessions': (2, 10 ** 7), 'factor': (2, 1000),
           'min_sessions': (1, 10 ** 8), 'min_mbps': (1, 10 ** 6), 'refl_mbps': (1, 10 ** 6), 'minutes': (1, 10), 'pct': (10, 100), 'span': (5, 60),
           'hosts_busy': (2, 100000), 'silent_min': (2, 240)}
@@ -964,6 +966,7 @@ class Detector:
         self.log, self.base, self.learned = log, {'svc': {}, 'wan': {}, 'refl': {}}, 0
         self.rep = reputation.Index()
         self.notifier = notify.Notifier(log)
+        self.vsite_seen = {}          # (2.14.0, #23) site id -> the newest record seen of each site by networks (site_quiet)
 
     def state(self):
         try:
@@ -1015,10 +1018,15 @@ class Detector:
         cfg = load_config()
         k = cfg['kinds'].get('site_silent') or {}
         hits = site_silent(int(now or time.time()), int(k.get('silent_min', 5)))
+        try:                       # (2.14.0, #23) the sites by networks that asked to be watched
+            hits += site_quiet(int(now or time.time()), self.vsite_seen)
+        except CHError as ex:
+            self.log(f'WARN site quiet: {str(ex)[:200]}')
         new = []
         for h in hits:
             store([h], h['info']['since'], int(now or time.time()), new)
-        if new and k.get('on', True):
+        new = [r for r in new if (cfg['kinds'].get(r['kind']) or {}).get('on', True)]
+        if new:
             self.notifier.push([{'kind': r['kind'], 'row': r} for r in new], cfg['kinds'], int(now or time.time()))
         return len(hits)
 
@@ -1157,6 +1165,50 @@ def site_silent(now, minutes=5):
     return out
 
 
+QUIET_LOOK = 150      # (2.14.0) seconds of records read each minute for the sites by networks (cheap: the newest only)
+
+
+def vsite_sql(x, aliases):
+    """(2.14.0, #23) Any record of a site by networks (an end in its networks, or on one of its interfaces) with its params."""
+    nets = list(x.get('nets') or [])
+    ifs = [f'{a}#{int(i)}' for d, i in x.get('ifaces') or [] for a in [d] + aliases.get(d, [])]
+    parts = (['arrayExists(r -> isIPAddressInRange(int_ip, r), {vn:Array(String)})', 'arrayExists(r -> isIPAddressInRange(ext_ip, r), {vn:Array(String)})'] if nets else []) \
+        + (["has({vi:Array(String)}, concat(toString(exporter), '#', toString(in_if)))", "has({vi:Array(String)}, concat(toString(exporter), '#', toString(out_if)))"] if ifs else [])
+    return '(' + (' OR '.join(parts) or '0') + ')', {'vn': nets, 'vi': ifs}
+
+
+def site_quiet(now, seen):
+    """(2.14.0, GitHub #23) The sites by networks with a quiet_min that nothing reached for that long. `seen` {site id:
+    unix} is kept by the caller between minutes: each minute reads only the newest QUIET_LOOK seconds of records; a site
+    not seen yet starts from the hourly rollup of the last day (its hour's end, so a quiet site is never told early).
+    None while nothing at all is received (the collector's matter, not the site's). -> hits for store()"""
+    import common
+    sites = [x for x in common.virtual_sites() if int(x.get('quiet_min') or 0) > 0]
+    if not sites:
+        return []
+    any_rec = ch("SELECT count() AS n FROM exporter_stats WHERE ts >= toDateTime({c:UInt32})", {'c': now - 300}, fmt='JSON')
+    if not any_rec or not int(any_rec[0]['n']):
+        return []
+    exp = common.load_exporters()
+    aliases = {d: [str(v) for v in (c.get('aliases') or [])] for d, c in exp.items()}
+    out = []
+    for x in sites:
+        sid = str(x.get('id') or x['name'])
+        cond, p = vsite_sql(x, aliases)
+        r = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - QUIET_LOOK}, fmt='JSON')
+        t = int(r[0]['t']) if r else 0
+        if t:
+            seen[sid] = max(seen.get(sid, 0), t)
+        elif sid not in seen:
+            h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 86400}, fmt='JSON')
+            seen[sid] = min(now, int(h[0]['t']) + 3600) if h and int(h[0]['t']) else now      # never seen: counted from now
+        quiet = int(x['quiet_min'])
+        if now - seen[sid] >= quiet * 60:
+            out.append({'kind': 'site_quiet', 'key': sid, 'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0,
+                        'value': float(quiet), 'info': {'site': x['name'], 'since': seen[sid], 'minutes': quiet}})
+    return out
+
+
 def describe(r):
     """Title and text of a stored event in the language of the request."""
     title, text = _describe(r)
@@ -1254,6 +1306,10 @@ def _describe(r):
         t = time.strftime('%Y-%m-%d %H:%M', time.gmtime(int(i.get('since', 0))))
         return (tr('Site went silent: {site}', site=i.get('site', '')),
                 trn(int(i.get('devices', 0)), 'Its device has sent no flows since {t} UTC.', 'None of its {n} devices has sent flows since {t} UTC.', n=i.get('devices', 0), t=t))
+    if kind == 'site_quiet':           # (2.14.0, #23)
+        t = time.strftime('%Y-%m-%d %H:%M', time.gmtime(int(i.get('since', 0))))
+        return (tr('Site went quiet: {site}', site=i.get('site', '')),
+                tr('No traffic to or from its networks since {t} UTC (you asked to be told after {m} min). Check the tunnel or the link to it.', t=t, m=i.get('minutes', 0)))
     if kind == 'db_recovered':
         return (tr('Database recovered after an unclean stop'), _recovered(i))
     if kind == 'link_load':

@@ -1288,3 +1288,18 @@ html.kiosk .bdpage{padding-top:0}
 .bdbody td.chev,.bdbody th:empty{width:18px}
 .bdv{max-width:100%}
 .bdlibpg{display:flex;gap:8px;align-items:center;justify-content:center;font-size:12.5px;color:var(--ink3)}
+/* (2.14.0, GitHub #23) sites by networks: dashed, violet, «by networks»; the dialog's kind switch and its networks */
+.st-tg.virt{color:#C3A8FF;border:1px solid rgba(139,92,255,.6);background:rgba(139,92,255,.12);border-radius:8px;padding:0 6px;font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;margin-left:6px;white-space:nowrap}
+.sitecard.virt,.st-dev.virt{border:1.5px dashed rgba(139,92,255,.8)!important}
+.st-dev.virt{background:rgba(30,18,60,.92)!important}
+.sdot.virt{background:transparent;border:1.5px solid #8B5CFF;box-shadow:none}
+.st-sd.virt{border:1.5px solid #8B5CFF}
+.stkind{display:flex;gap:10px;margin-bottom:6px}
+.stkind button{flex:1;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--panel-2);cursor:pointer;font:inherit;font-size:12.5px;color:var(--ink2)}
+.stkind button b{display:block;color:var(--ink);font-size:14px}
+.stkind button[aria-pressed="true"]{border-color:#8B5CFF;background:rgba(139,92,255,.16)}
+.stnets{border:1px solid var(--hair);border-radius:12px;margin:6px 0;padding:2px 0}
+.stnet{display:grid;grid-template-columns:minmax(0,220px) 1fr auto;gap:10px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--hair);font-size:13px}
+.stnet:last-child{border-bottom:0}
+.stnets > .nat{margin:8px 12px}
+.note.warn{color:var(--warn)}

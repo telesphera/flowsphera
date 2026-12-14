@@ -1210,9 +1210,12 @@ function recentTable(t){ return `<div class="tw"><table class="compact"><thead><
 function sitesList(d, n){
     const sites = d.sites.filter(x => !x.default || x.devices.length).sort((a, b) => (+!!(b.devices.length && !b.online) - +!!(a.devices.length && !a.online)) || (b.up + b.down - a.up - a.down));
     const anyOn = sites.some(x => x.online > 0);        // nothing sends at all: the collector's matter (the banner), no site is «silent»
-    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => x.kind === 'nets' ? (x.quiet ? 'warn' : 'virt') : !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    // (2.14.0, #23) a site by networks: its last traffic (it sends no flows, nothing is «on air»)
+    const state = x => x.kind === 'nets' ? (x.quiet ? `<span style="color:${AMBER}">${T('quiet')}</span>` : x.last ? T('traffic {t}', {t:agoAt(x.last)}) : T('no traffic'))
+      : anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length});
     return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
-      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>
+      <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${state(x)}</span>
       <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
 }
 function vOverview(){
@@ -1807,6 +1810,8 @@ let ST_GEO = null;
 // zoomed and at the page's own refresh (a line that changed shape read as «the traffic took another way»); a new visit
 // works them out again. ST_BEND: «a|b» → k; ST_BOX: site → its box's offset from its point
 let ST_BEND = new Map(), ST_BOX = new Map();
+// (2.14.0) how long ago, in words (the same texts as the page of DNS names)
+const agoAt = t => { const s = Math.floor(Date.now() / 1000) - t; return s < 3600 ? T('{n} min ago', {n:Math.max(1, Math.round(s / 60))}) : s < 86400 ? T('{n} h ago', {n:Math.round(s / 3600)}) : T('{n} d ago', {n:Math.round(s / 86400)}); };
 function vSites(){
   const v = document.getElementById('view');
   // (2.13.0, Yegor 30.11) «Default» always exists, so the page is always there (a server before it: the Overview)
@@ -1835,7 +1840,10 @@ function vSites(){
   // (03.12, a real 2.13 VM) a site is silent while others send: when no device at all sends, that is the collector or the
   // whole network (the banner at the top says so) — as the «Site went silent» event
   let anyOn = true;
-  const quiet = x => anyOn && x.devices.length && !x.online;
+  // (2.14.0, #23) a site by networks sends no NetFlow: quiet = nothing reached its networks for its own minutes (server side)
+  const quiet = x => x.kind === 'nets' ? !!x.quiet : anyOn && x.devices.length && !x.online;
+  const vtag = x => x.kind === 'nets' ? `<span class="st-tg virt" title="${T('A site by networks: it sends no flows of its own; its traffic is seen through the devices of your sites')}">${T('by networks')}</span>` : '';
+  const lastTxt = x => x.last ? T('traffic {t}', {t:agoAt(x.last)}) : T('no traffic in the period');
   const since = x => x.last ? evTime(new Date(x.last * 1000).toISOString().slice(0, 19).replace('T', ' ')) : T('over a day ago');
   // relative to the point of view: hops from it (Path analysis: hops from the internet); the nearer end sends «download»
   const hops = () => { const h = new Map(); if (!pov) return h; h.set(pov, 0); const q = [pov];
@@ -1892,7 +1900,7 @@ function vSites(){
         : `<i class="d" style="width:${(100 * p.ab / (t || 1)).toFixed(1)}%;background:${C.int}"></i><i class="u" style="flex:1;background:${hexA(C.int, .55)}"></i>`;
       return `<button type="button" class="brow ${i === sel ? 'on' : ''} ${pov && !mine ? 'far' : ''} ${p.silent ? 'silent' : ''}" data-i="${i}"><span class="n">${esc(a)}<span class="arr">⇄</span>${esc(b)}</span><span class="t">${fmtB(t)}</span><span class="p">${vals}</span>
         <span class="bar2" style="width:${(100 * t / mx).toFixed(1)}%">${p.silent ? `<i style="flex:1;background:${AMBER}"></i>` : bar}</span>
-        ${i === sel ? `<span class="st-det"><span>${p.links.map(l => `${esc(devLabel(l[0]))} <span class="mono">${esc(l[1])}</span> ⇄ ${esc(devLabel(l[3]))} <span class="mono">${esc(l[4])}</span>`).join(' · ')}</span><span>${esc(p.a)} → ${fmtB(p.ab)} · ${esc(p.b)} → ${fmtB(p.ba)} · ${T('average for the period')}</span>${p.services.length ? `<span>${p.services.map(([n]) => `<span class="tag">${esc(dv(n))}</span>`).join(' ')}</span>` : ''}</span>` : ''}</button>`; }).join('');
+        ${i === sel ? `<span class="st-det">${p.tunnels && p.tunnels.length ? `<span>${p.tunnels.map(([d, n]) => T('through interface #{i} of {dev}', {i:n, dev:esc(devLabel(d))})).join(' · ')}</span>` : ''}<span>${p.links.map(l => `${esc(devLabel(l[0]))} <span class="mono">${esc(l[1])}</span> ⇄ ${esc(devLabel(l[3]))} <span class="mono">${esc(l[4])}</span>`).join(' · ')}</span><span>${esc(p.a)} → ${fmtB(p.ab)} · ${esc(p.b)} → ${fmtB(p.ba)} · ${T('average for the period')}</span>${p.services.length ? `<span>${p.services.map(([n]) => `<span class="tag">${esc(dv(n))}</span>`).join(' ')}</span>` : ''}</span>` : ''}</button>`; }).join('');
     if (D.T.length) html += `<div class="st-sub nat">${icon(ST_HUB, 14)} ${T('carried through a hub')}</div>` + D.T.map((t, j) => `<button type="button" class="brow ${selT === j ? 'on' : ''}" data-t="${j}"><span class="n">${esc(t.a)}<span class="arr">⇄</span>${esc(t.b)} <span class="tag">${T('via {s}', {s:esc(t.hub)})}</span></span><span class="t">${fmtB(t.bytes)}</span><span class="p">${M(mbit(t.bytes))} ${T('Mbit/s')}</span>
       <span class="bar2" style="width:${(100 * t.bytes / mx).toFixed(1)}%"><i style="flex:1;background:repeating-linear-gradient(90deg,${C.int} 0 6px,transparent 6px 9px)"></i></span></button>`).join('');
     const el = fill('stPairs', html + (D.P.length ? '</div>' : '')); if (!el) return; el.classList.remove('loading'); requestAnimationFrame(fitSide);
@@ -1926,7 +1934,8 @@ function vSites(){
   function attention(){
     const q = D.sites.filter(quiet), part = D.sites.filter(x => anyOn && !quiet(x) && x.online < x.devices.length), ev = D.sites.filter(x => x.events_crit || x.events_warn);
     const row = (sev, title, text, when, acts = '') => `<div class="alert ${sev}"><span class="sev">${sev === 'info' ? 'i' : '!'}</span><div class="body"><b>${title}</b><p>${text}</p></div><div class="meta"><span>${when}</span><span class="acts">${acts}</span></div></div>`;
-    const items = q.map(x => row('crit', T('{s} went silent', {s:esc(x.name)}), Tn(x.devices.length, 'No flows from its device since {t}.', 'No flows from its {n} devices since {t}.', {t:since(x)}) + (D.P.some(p => touches(p, x.name) && ['gap', 'silent'].includes(p.state)) ? ' ' + T('The link to it is down too, not only the flow export.') : ''), since(x), `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`))
+    const items = q.filter(x => x.kind === 'nets').map(x => row('warn', T('{s} went quiet', {s:esc(x.name)}), T('No traffic to or from its networks since {t} — you asked to be told after {m} min. Check the tunnel or the link to it.', {t:since(x), m:x.quiet_min}), since(x), `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`))
+      .concat(q.filter(x => x.kind !== 'nets').map(x => row('crit', T('{s} went silent', {s:esc(x.name)}), Tn(x.devices.length, 'No flows from its device since {t}.', 'No flows from its {n} devices since {t}.', {t:since(x)}) + (D.P.some(p => touches(p, x.name) && ['gap', 'silent'].includes(p.state)) ? ' ' + T('The link to it is down too, not only the flow export.') : ''), since(x), `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`)))
       .concat(part.map(x => row('warn', T('{s}: {n} of {all} devices silent', {s:esc(x.name), n:x.devices.length - x.online, all:x.devices.length}), T('Its other devices send; check the export of the silent ones in Settings → Devices.'), '', `<button class="btn" data-open="${esc(x.name)}">${T('Open site')}</button>`)))
       .concat(ev.map(x => row(x.events_crit ? 'crit' : 'warn', `${esc(x.name)}: ${Tn(x.events, '{n} event', '{n} events')}`, T('Security events of its devices in the period.'), rangeLabel(), `<button class="btn" data-evsite="${esc(x.name)}">${T('Events')}</button>`)))
       .concat(D.s.overlap ? [row('warn', Tn(D.s.overlap.n, '{n} inside address is in more than one site', '{n} inside addresses are in more than one site') + (D.s.overlap.more ? '+' : ''),
@@ -1942,12 +1951,12 @@ function vSites(){
     el.querySelectorAll('[data-evsite]').forEach(b => b.onclick = () => { state.filters = state.filters.filter(f => f.k !== 'site'); putFilter({k:'site', v:b.dataset.evsite, neg:false}); state.view = 'threats'; render(); });
   }
   function cards(){
-    const dot = x => !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
-    const card = x => `<button type="button" class="glass sitecard" data-open="${esc(x.name)}"><span class="sdot ${dot(x)}"></span>
-      <span class="sc-name">${esc(x.name)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
+    const dot = x => x.kind === 'nets' ? (x.quiet ? 'warn' : 'virt') : !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
+    const card = x => `<button type="button" class="glass sitecard${x.kind === 'nets' ? ' virt' : ''}" data-open="${esc(x.name)}"><span class="sdot ${dot(x)}"></span>
+      <span class="sc-name">${esc(x.name)}${vtag(x)}</span><span class="nat sc-place">${place(x) || '&nbsp;'}</span>
       <span class="sc-v"><b class="d">↓ ${fmtB(x.down)}</b><b class="u">↑ ${fmtB(x.up)}</b></span>
       ${sparkSvg(x.series.map(r => r[1]), C.down)}
-      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span><span class="mono">${rps(x)} ${T('records/s')}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
+      <span class="sc-meta">${quiet(x) ? `<span style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</span>` : x.top_service ? `<span>${T('top')}: <b>${esc(dv(x.top_service))}</b></span>` : ''}<span>${x.kind === 'nets' ? (quiet(x) ? '' : esc(lastTxt(x))) : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span><span class="mono">${rps(x)} ${T('records/s')}</span>${x.events ? `<span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span></button>`;
     const un = D.s.unassigned;
     fill('stCards', D.sites.map(card).join('') + (un ? `<div class="glass sitecard rest"><span class="sc-name">${T('Not in a site')}</span><span class="nat">${Tn(un.devices.length, '{n} device', '{n} devices')}: ${esc(un.devices.map(devLabel).join(', '))}</span></div>` : ''));
     document.querySelectorAll('#stCards [data-open]').forEach(b => b.onclick = () => openSite(b.dataset.open));
@@ -1956,8 +1965,8 @@ function vSites(){
     fill('stSub', Tn(D.sites.length, '{n} site', '{n} sites'));
     const t = document.getElementById('stTable'); if (!t) return; t.classList.remove('loading');
     t.innerHTML = `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th class="num">${T('On air')}</th><th class="num">${T('Downloaded')}</th><th class="num">${T('Uploaded')}</th><th class="num">${T('Records/s')}</th><th>${T('Top service')}</th><th class="num">${T('Events')}</th></tr></thead><tbody>
-      ${D.sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
-        <td class="num">${x.online}/${x.devices.length}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td class="num mono">${rps(x)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
+      ${D.sites.map(x => `<tr class="click" style="cursor:pointer" data-open="${esc(x.name)}"><td><b>${esc(x.name)}</b></td><td>${place(x) || '—'}</td><td>${x.kind === 'nets' ? `<span class="mono">${esc([...x.nets, ...x.ifaces.map(([d, i]) => `${devLabel(d)} #${i}`)].join(', '))}</span>` : x.devices.map(ip => `${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}`).join(', ') || '—'}</td>
+        <td class="num">${x.kind === 'nets' ? esc(lastTxt(x)) : `${x.online}/${x.devices.length}`}</td><td class="num mono">${fmtB(x.down)}</td><td class="num mono">${fmtB(x.up)}</td><td class="num mono">${rps(x)}</td><td>${x.top_service ? esc(dv(x.top_service)) : '—'}</td><td class="num">${x.events || '—'}</td></tr>`).join('')}</tbody></table></div>`;
     t.querySelectorAll('[data-open]').forEach(r => r.onclick = () => openSite(r.dataset.open));
   }
   function povCard(){
@@ -2055,8 +2064,8 @@ function vSites(){
     const el = document.getElementById('stBoxes'); if (!el || !chart) return;
     const on = new Set(sel != null ? [D.P[sel].a, D.P[sel].b] : selT != null ? [D.T[selT].a, D.T[selT].b, D.T[selT].hub] : []);
     el.innerHTML = D.S.map(x => { const [cx, cy] = px(x.ll), c = compact(x), isPov = x.name === pov, q = quiet(x);
-      return `<span class="st-pin${q ? ' quiet' : ''}${isPov ? ' pov' : ''}" style="left:${cx}px;top:${cy}px"></span><button type="button" class="st-dev ${c ? 'mini' : ''} ${on.has(x.name) ? 'on' : ''} ${isPov ? 'pov' : ''}" data-s="${esc(x.name)}" title="${T('Click: look from this site')}" style="left:${measure || x.bx == null ? cx + 10 : x.bx}px;top:${measure || x.by == null ? cy - 10 : x.by}px">
-        <span class="st-dn">${icon(isPov ? ST_EYE : SITE_ICON, 13)}${esc(x.name)}${x.name === D.main ? `<span class="st-tg">${T('main')}</span>` : ''}${D.T.some(t => t.hub === x.name) && !c ? `<span class="st-tg hub">${T('hub')}</span>` : ''}</span>${c ? '' : `<span class="st-ds">${place(x) || '&nbsp;'}</span><span class="st-dm">${q ? `<b style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</b>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>`}<i class="st-sd" style="background:${!anyOn ? C.ink3 : q ? RED : x.online < x.devices.length ? AMBER : '#3DDC97'}"></i></button>`; }).join('');
+      return `<span class="st-pin${q ? ' quiet' : ''}${isPov ? ' pov' : ''}" style="left:${cx}px;top:${cy}px"></span><button type="button" class="st-dev ${c ? 'mini' : ''} ${on.has(x.name) ? 'on' : ''} ${isPov ? 'pov' : ''} ${x.kind === 'nets' ? 'virt' : ''}" data-s="${esc(x.name)}" title="${T('Click: look from this site')}" style="left:${measure || x.bx == null ? cx + 10 : x.bx}px;top:${measure || x.by == null ? cy - 10 : x.by}px">
+        <span class="st-dn">${icon(isPov ? ST_EYE : SITE_ICON, 13)}${esc(x.name)}${c ? '' : vtag(x)}${x.name === D.main ? `<span class="st-tg">${T('main')}</span>` : ''}${D.T.some(t => t.hub === x.name) && !c ? `<span class="st-tg hub">${T('hub')}</span>` : ''}</span>${c ? '' : `<span class="st-ds">${place(x) || '&nbsp;'}</span><span class="st-dm">${x.kind === 'nets' ? (q ? `<b style="color:${AMBER}">${T('no traffic since {t}', {t:since(x)})}</b>` : esc(lastTxt(x))) : q ? `<b style="color:${AMBER}">${T('no flows since {t}', {t:since(x)})}</b>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length})}</span>`}<i class="st-sd${x.kind === 'nets' ? ' virt' : ''}" style="background:${x.kind === 'nets' ? (q ? AMBER : 'transparent') : !anyOn ? C.ink3 : q ? RED : x.online < x.devices.length ? AMBER : '#3DDC97'}"></i></button>`; }).join('');
     el.querySelectorAll('.st-dev').forEach(b => b.onclick = () => setPov(b.dataset.s === pov ? null : b.dataset.s));
   }
   // Classic = the Overview map's lines (ECharts lines, one point each); the point runs at one of three speeds by Mbit/s
@@ -3532,6 +3541,7 @@ const EV_KINDS = () => ({
   new_country:[T('New destination'), T('a host contacts a country for the first time this week'), {}],
   custom:[T('Your own rules'), T('the rules you write below («Your own rules»): this switch turns them all on or off, each has its own priority'), {}],
   site_silent:[T('Site went silent'), T('every device of a site you made has sent no flows for this long (a site link down, or the export of all its devices off); not while no device at all sends'), {silent_min:T('minutes')}],
+  site_quiet:[T('Site went quiet'), T('nothing reached a site by networks for the minutes set in its dialog (a tunnel or the link to it down); only the sites that asked for it')],
 });
 const SEV = () => ({crit:T('critical'), warn:T('warning'), info:T('info')});
 // stored times are UTC 'YYYY-MM-DD hh:mm:ss': local time, with the day when not today
@@ -3560,7 +3570,7 @@ const evFilter = x => x.fk && x.fv ? [x.fk, x.fv] : x.ip ? ['ip', x.ip] : x.devi
 // health, the license and the reports share the grey
 const EV_COLOR = {port_scan:'#FF9F43', brute_force:'#FF5C7A', probes:'#6E9BFF', heavy_client:'#FFD166', ddos:'#E8384F', inside_scan:'#C77DFF',
   lateral_scan:'#8B5CFF', link_load:'#27D3F5', malware_contact:'#FF4FA0', listed_contact:'#F7A1C4', listed_inbound:'#2F7BFF',
-  sustained_upload:'#2EE59D', burst:'#3FC8B4', new_country:'#A3E635', custom:'#F5C451', site_silent:'#FF7A45'};
+  sustained_upload:'#2EE59D', burst:'#3FC8B4', new_country:'#A3E635', custom:'#F5C451', site_silent:'#FF7A45', site_quiet:'#B48CFF'};
 const evColor = k => EV_COLOR[k] || C.other;
 const cap1 = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 // one event as a card: what happened, priority, when, and its buttons (Filter / Exclude / Ignore)
@@ -5187,8 +5197,23 @@ function vFlowCfg(){
   let nn = null;
   api('networks').then(d => { if (!document.getElementById('nnBox')) return;
     let cur = d.items; const norm = v => { const c = addrCheck(v); return c.ok && c.net ? c.v : null; };
-    nn = rowTable(document.getElementById('nnBox'), {id:'nn', admin, items:d.items, cols:'minmax(0,220px) minmax(0,1fr) auto',
-      fields:[{k:'net', label:T('Network'), ph:'172.16.0.0/24', mono:true, max:49}, {k:'name', label:T('Name'), ph:T('Office'), max:40}],
+    // (2.14.0, GitHub #23) a named network can belong to a site by networks right here (the issue's own mockup): the column
+    // shows and sets it; the sites keep the networks typed in their own dialog too
+    const vsites = () => (META.sites || []).filter(x => x.kind === 'nets');
+    const siteOf = n => (vsites().find(x => x.nets.includes(n)) || {}).name || '';
+    const withSite = list => list.map(x => ({...x, site:siteOf(x.net)}));
+    const putSites = async list => {
+      const all = (META.sites || []).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {}),
+        ...(y.kind === 'nets' ? {kind:'nets', nets:y.nets, ifaces:y.ifaces, quiet_min:y.quiet_min} : {})}));
+      const named = new Set(list.map(x => norm(x.net) || x.net)); let changed = false;
+      for (const y of all.filter(y => y.kind === 'nets')) {
+        const keep = y.nets.filter(n => !named.has(n)), mine = list.filter(x => x.site === y.name).map(x => norm(x.net) || x.net), next = [...keep, ...mine.filter(n => !keep.includes(n))];
+        if (next.join() !== y.nets.join()) { y.nets = next; changed = true; } }
+      if (changed && all.some(y => y.kind === 'nets' && !y.nets.length && !y.ifaces.length)) throw new Error(T('A site by networks would be left with nothing: keep one network or an interface in it.'));
+      if (changed) { await apiPost('sites/save', {sites:all}); await metaReload(); } };
+    nn = rowTable(document.getElementById('nnBox'), {id:'nn', admin, items:withSite(d.items), cols:'minmax(0,220px) minmax(0,1fr) minmax(0,240px) auto',
+      fields:[{k:'net', label:T('Network'), ph:'172.16.0.0/24', mono:true, max:49}, {k:'name', label:T('Name'), ph:T('Office'), max:40},
+        {k:'site', label:T('Site by networks'), opts:[['', T('— none')], ...vsites().map(x => [x.name, x.name]), ['__new', T('+ New site by networks…')]]}],
       hint:T('Type a network of yours with its mask and the name to show for it. Give several networks one name to count them together.'),
       check:(r, at) => { const bad = [], n = r.net ? norm(r.net) : null, dup = n ? cur.findIndex((x, i) => i !== at && norm(x.net) === n) : -1;
         if (r.net && !n) return {bad:['net'], err:addrCheck(r.net).ok ? T('Write the network with its mask: {v}/24', {v:r.net}) : addrCheck(r.net).msg};
@@ -5197,8 +5222,13 @@ function vFlowCfg(){
         const same = r.name ? cur.filter((x, i) => i !== at && i !== dup && x.name.toLowerCase() === r.name.toLowerCase()).map(x => x.net) : [];
         return {bad, replace:dup >= 0 ? dup : null, warn:dup >= 0, hint:dup >= 0 ? T('{net} is already named «{name}» — adding replaces it.', {net:esc(n), name:esc(cur[dup].name)})
           : same.length ? T('«{name}» also takes in {nets}: their traffic counts together.', {name:esc(r.name), nets:esc(same.join(', '))}) : n && n !== r.net ? T('Saved as {net}', {net:`<b>${esc(n)}</b>`}) : ''}; },
-      show:(it, k) => k === 'net' ? `<span class="mono">${esc(it.net)}</span>` : `<b>${esc(it.name)}</b>`,
-      save:async list => { const r = await apiPost('networks', {items:list}); cur = r.items; META.networks = r.items; return r.items; },
+      show:(it, k) => k === 'net' ? `<span class="mono">${esc(it.net)}</span>` : k === 'site' ? (it.site ? `<span class="st-tg virt">${esc(it.site)}</span>` : '<span class="nat">—</span>') : `<b>${esc(it.name)}</b>`,
+      save:async list => { const fresh = list.find(x => x.site === '__new');
+        const clean = list.map(x => x.site === '__new' ? {...x, site:''} : x);
+        const r = await apiPost('networks', {items:clean.map(({net, name}) => ({net, name}))}); cur = r.items; META.networks = r.items;
+        await putSites(clean);
+        if (fresh) setTimeout(() => openSite(null, {kind:'nets', name:fresh.name, city:'', country:'', devices:[], edge:[], nets:[norm(fresh.net) || fresh.net]}));
+        return withSite(r.items); },
       delAsk:it => T('Delete the name «{name}» of {net}?', {name:it.name, net:it.net}),
       empty:T('No named networks yet.') + (admin ? ' ' + T('Example: 172.16.0.0/24 → Office.') : '')});
     csvTools({id:'nn', file:'network-names', header:['network', 'name'], items:() => cur, key:x => norm(x.net) || x.net, toRow:x => [x.net, x.name], del:'networks/delete', cleared:() => { META.networks = []; },
@@ -5677,39 +5707,93 @@ function sitesPanel(){
   const place = x => x.city ? `${esc(x.city)}${x.country ? ', ' + esc(ccName(x.country)) : ''}` : x.lat != null ? `${(+x.lat).toFixed(2)}, ${(+x.lon).toFixed(2)}` : `<span class="nat">${T('not on the map')}</span>`;
   box.innerHTML = (offers.length && isAdmin() ? offers.map(([k, ds], i) => `<div class="siteoffer"><span>${T('{names} stand in {city}: one site for them?', {names:esc(ds.map(d => d.name).join(', ')), city:esc(ds[0].city)})}</span><button class="btn tiny" data-offer="${i}">${T('Make a site')}</button></div>`).join('') : '')
     + (sites.length ? `<div class="tw"><table><thead><tr><th>${T('Name')}</th><th>${T('Place')}</th><th>${T('Devices')}</th><th></th></tr></thead><tbody>${sites.map((x, i) => `<tr><td><b>${esc(x.name)}</b>${x.default ? ` <span class="pill" title="${T('every device in no other site belongs here — a new one too')}">${T('for new devices')}</span>` : ''}</td><td>${place(x)}</td>
-        <td>${x.devices.map(ip => `<span class="tag${x.edge.includes(ip) ? ' edge' : ''}" title="${x.edge.includes(ip) ? T('edge device: its records make the site\'s totals') : ''}">${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}</span>`).join(' ') || '—'}</td>
+        <td>${x.kind === 'nets' ? `<span class="st-tg virt">${T('by networks')}</span> ${[...x.nets, ...x.ifaces.map(([d, n]) => `${devLabel(d)} #${n}`)].map(v => `<span class="tag mono">${esc(v)}</span>`).join(' ')}`
+          : x.devices.map(ip => `<span class="tag${x.edge.includes(ip) ? ' edge' : ''}" title="${x.edge.includes(ip) ? T('edge device: its records make the site\'s totals') : ''}">${x.edge.includes(ip) ? '★ ' : ''}${esc(devLabel(ip))}</span>`).join(' ') || '—'}</td>
         <td>${isAdmin() ? `<button class="btn tiny" data-site="${i}">${T('Edit')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="empty">${T('No sites yet.')} ${T('A site puts the devices of one place together — a branch, a data center, a client: pick it at the top like a device.')}</div>`);
   box.querySelectorAll('[data-site]').forEach(b => b.onclick = () => openSite(sites[+b.dataset.site]));
   box.querySelectorAll('[data-offer]').forEach(b => b.onclick = () => { const ds = offers[+b.dataset.offer][1]; openSite(null, {name:ds[0].city, city:ds[0].city, country:ds[0].country, devices:ds.map(d => d.ip), edge:[]}); });
   const add = document.getElementById('addSite'); if (add) add.onclick = () => openSite(null);
 }
+// (2.14.0) do two networks (CIDR) share addresses? IPv4 and IPv6; a different family never does
+function cidrOverlap(a, b){
+  const parse = c => { const [ip, len] = c.split('/'); if (ip.includes(':')) { const full = ip.includes('::') ? (() => { const [h, t] = ip.split('::'), hs = h ? h.split(':') : [], ts = t ? t.split(':') : [];
+        return [...hs, ...Array(8 - hs.length - ts.length).fill('0'), ...ts]; })() : ip.split(':');
+      return {v:6, bits:full.map(x => parseInt(x || '0', 16).toString(2).padStart(16, '0')).join(''), len:+len}; }
+    return {v:4, bits:ip.split('.').map(x => (+x).toString(2).padStart(8, '0')).join(''), len:+len}; };
+  try { const x = parse(a), y = parse(b); if (x.v !== y.v) return false; const n = Math.min(x.len, y.len); return x.bits.slice(0, n) === y.bits.slice(0, n); } catch (e) { return false; }
+}
 function openSite(site, pre){
   const x = site || pre || {name:'', city:'', country:'', devices:[], edge:[]}, editing = !!site, dflt = !!(site && site.default);
   // (2.13.0) a device of «Default» is free to be picked; «Default» itself holds every device no other site has
   const others = new Map((META.sites || []).filter(y => y !== site && !y.default).flatMap(y => y.devices.map(ip => [ip, y.name])));
+  // (2.14.0, #23) a site by networks: a remote place that sends no flows of its own, known by its networks and/or the tunnel to it
+  let kind = x.kind === 'nets' ? 'nets' : 'devices';
+  const vnets = (x.nets || []).slice(), vifs = (x.ifaces || []).map(i => i.slice());
   const m = openModal(editing ? T('Site {name}', {name:x.name}) : T('New site'), T('its devices are one filter, one card on the Sites page, one place on the map'), `<form class="form" id="stForm" novalidate>
+    ${editing ? '' : `<div class="stkind" role="radiogroup"><button type="button" data-kind="devices" aria-pressed="${kind === 'devices'}"><b>${T('By devices')}</b>${T('the devices of one place send their own flows')}</button>
+      <button type="button" data-kind="nets" aria-pressed="${kind === 'nets'}"><b>${T('By networks')}</b>${T('a remote place with no flows of its own: Azure, a partner\'s data centre, a branch behind a tunnel')}</button></div>`}
     <label>${T('Name')}<input id="stName" maxlength="40" value="${esc(x.name)}" placeholder="${T('Kyiv office')}" autocomplete="off"></label>
     <div class="two"><label>${T('City')}<input id="fCity" value="${esc(x.city || '')}" placeholder="Kyiv"></label><label>${T('Country code')}<input id="fCc" value="${esc(x.country || '')}" maxlength="2" placeholder="UA"></label></div>
     <div class="two"><label>${T('Latitude')}<input id="fLat" value="${site && site.geo_src === 'manual' ? x.lat : ''}" placeholder="50.45"></label><label>${T('Longitude')}<input id="fLon" value="${site && site.geo_src === 'manual' ? x.lon : ''}" placeholder="30.52"></label></div>
     <p class="nat" id="fSite" role="status"></p>
+    <div id="stNetSec"${kind === 'nets' ? '' : ' hidden'}>
+      <h4 style="margin:4px 0 0">${T('What belongs to the site')}</h4>
+      <p class="note" style="margin:4px 0">${T('Its networks and/or the interface of your device it is reached through (a tunnel). Its traffic is counted from the devices of your sites that carry it: it sends no flows itself, so the map shows «traffic N min ago» instead of «on air».')}</p>
+      <div class="stnets" id="stNets"></div>
+      <div class="two"><label>${T('Network')}<input id="stNetIn" class="mono" list="stNetList" placeholder="10.50.0.0/16" autocomplete="off"></label>
+        <label>${T('or an interface of a device')}<span style="display:flex;gap:6px"><select id="stIfDev"><option value="">${T('— device —')}</option>${META.devices.map(d => `<option value="${esc(d.ip)}">${esc(d.name)}</option>`).join('')}</select><select id="stIfIdx" disabled><option value="">${T('— interface —')}</option></select></span></label></div>
+      <datalist id="stNetList">${(META.networks || []).map(n => `<option value="${esc(n.net)}">${esc(n.name)}</option>`).join('')}</datalist>
+      <button class="btn" type="button" id="stNetAdd">${T('Add')}</button>
+      <p class="note warn" id="stOverlap" hidden></p>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="stQuiet"${x.quiet_min ? ' checked' : ''}> ${T('Tell me when nothing reaches it for')} <input id="stQuietMin" inputmode="numeric" style="width:70px;display:inline-block" value="${x.quiet_min || 15}"> ${T('min (event «Site went quiet»)')}</label>
+    </div>
+    <div id="stDevSec"${kind === 'nets' ? ' hidden' : ''}>
     <h4 style="margin:4px 0 0">${T('Devices')}</h4>
     <p class="note" style="margin:0">${T('★ Edge: the device whose records make the site\'s totals — the firewall that sees all of its traffic. A router behind it would count the same traffic again. None marked: every device of the site counts.')}</p>
     ${dflt ? `<p class="note" style="margin:0">${T('Every device in no other site is here, a new device too. To move one, add it to another site or choose the site in the device\'s own settings.')}</p>` : ''}
     <div class="stdevs">${META.devices.map(d => { const o = others.get(d.ip), on = x.devices.includes(d.ip);
       return `<div class="stdev${o ? ' off' : ''}"><label class="chk"><input type="checkbox" data-stdev="${esc(d.ip)}"${on ? ' checked' : ''}${o || dflt ? ' disabled' : ''}>${esc(d.name)} <span class="nat mono">${esc(d.ip)}</span></label>
         ${o ? `<span class="nat">${T('in {site}', {site:esc(o)})}</span>` : `<label class="chk edgechk"><input type="checkbox" data-stedge="${esc(d.ip)}"${x.edge.includes(d.ip) ? ' checked' : ''}${on ? '' : ' disabled'}>★ ${T('edge')}</label>`}</div>`; }).join('') || `<p class="nat">${T('No devices yet.')}</p>`}</div>
+    </div>
     <p class="err" id="stErr" hidden></p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">${editing ? T('Save') : T('Create')}</button>${editing && !dflt ? `<button class="btn" type="button" id="stDel">${T('Delete site')}</button><span class="nat" id="stDelAsk" hidden>${T('Sure? Its devices stay, only the site goes.')} <button class="btn" type="button" id="stDelYes">${T('Yes, delete')}</button></span>` : ''}</div></form>`);
   wirePlace(m.root);
+  // (2.14.0, #23) the networks section: rows, adding a network (a named one offered) or a device's interface, the overlaps
+  const netName = n => ((META.networks || []).find(y => y.net === n) || {}).name || '';
+  const drawNets = () => { fill('stNets', [...vnets.map((n, i) => `<div class="stnet"><span class="mono">${esc(n)}</span><span>${esc(netName(n)) || `<span class="nat">${T('typed here')}</span>`}</span><button class="lnk" type="button" data-rmn="${i}" aria-label="${T('Remove')}">✕</button></div>`),
+      ...vifs.map(([d, i], j) => `<div class="stnet"><span class="mono">${esc(devLabel(d))} #${i}</span><span class="nat">${T('interface of a device')}${IFN[d] && IFN[d][i] ? ' · ' + esc(IFN[d][i]) : ''}</span><button class="lnk" type="button" data-rmi="${j}" aria-label="${T('Remove')}">✕</button></div>`)].join('')
+      || `<p class="nat">${T('Nothing yet: add a network or an interface.')}</p>`);
+    m.root.querySelectorAll('[data-rmn]').forEach(b => b.onclick = () => { vnets.splice(+b.dataset.rmn, 1); drawNets(); });
+    m.root.querySelectorAll('[data-rmi]').forEach(b => b.onclick = () => { vifs.splice(+b.dataset.rmi, 1); drawNets(); });
+    const hits = vnets.flatMap(n => (META.sites || []).filter(y => y !== site && y.kind === 'nets').flatMap(y => y.nets.filter(o => cidrOverlap(n, o)).map(o => [n, y.name, o])));
+    const ov = document.getElementById('stOverlap'); ov.hidden = !hits.length;
+    ov.innerHTML = hits.map(([n, sn, o]) => T('{net} overlaps {other} of the site {site}: the traffic of the common part counts in both sites.', {net:`<b>${esc(n)}</b>`, other:esc(o), site:`<b>${esc(sn)}</b>`})).join('<br>'); };
+  const IFN = {};
+  drawNets();
+  m.root.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; m.root.querySelectorAll('[data-kind]').forEach(y => y.setAttribute('aria-pressed', y === b));
+    document.getElementById('stNetSec').hidden = kind !== 'nets'; document.getElementById('stDevSec').hidden = kind === 'nets'; });
+  const ifDev = document.getElementById('stIfDev'), ifIdx = document.getElementById('stIfIdx');
+  ifDev.onchange = async () => { ifIdx.disabled = true; ifIdx.innerHTML = `<option value="">${T('— interface —')}</option>`; if (!ifDev.value) return;
+    try { const d = await api('devices'), dv_ = d.devices.find(y => y.ip === ifDev.value) || {};
+      IFN[ifDev.value] = Object.fromEntries((dv_.interfaces || []).map(i => [i.index, i.name || '']));
+      ifIdx.innerHTML += (dv_.interfaces || []).map(i => `<option value="${i.index}">#${i.index}${i.name ? ' · ' + esc(i.name) : ''}</option>`).join(''); ifIdx.disabled = false; } catch (e) { formErr('stErr', e.message); } };
+  document.getElementById('stNetAdd').onclick = () => { formErr('stErr'); const inp = document.getElementById('stNetIn'), v = inp.value.trim();
+    if (v) { const c = addrCheck(v); if (!c.ok || !c.net) { formErr('stErr', c.ok ? T('Write the network with its mask: {v}/24', {v}) : c.msg); return; }
+      if (!vnets.includes(c.v)) vnets.push(c.v); inp.value = ''; }
+    if (ifDev.value && ifIdx.value !== '') { const pair = [ifDev.value, +ifIdx.value]; if (!vifs.some(([d, i]) => d === pair[0] && i === pair[1])) vifs.push(pair); ifIdx.value = ''; }
+    drawNets(); };
   m.root.querySelectorAll('[data-stdev]').forEach(c => c.onchange = () => { const e = m.root.querySelector(`[data-stedge="${CSS.escape(c.dataset.stdev)}"]`); if (e) { e.disabled = !c.checked; if (!c.checked) e.checked = false; } });
   const save = async list => { try { await apiPost('sites/save', {sites:list}); await metaReload(); m.close(); render(); } catch (err) { formErr('stErr', err.message); } };
-  const rest = () => (META.sites || []).filter(y => y !== site).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {})}));
+  const rest = () => (META.sites || []).filter(y => y !== site).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {}),
+    ...(y.kind === 'nets' ? {kind:'nets', nets:y.nets, ifaces:y.ifaces, quiet_min:y.quiet_min} : {})}));      // (2.14.0) a site by networks stays whole
   document.getElementById('stForm').addEventListener('submit', e => { e.preventDefault(); formErr('stErr');
-    const devs = dflt ? x.devices : [...m.root.querySelectorAll('[data-stdev]:checked')].map(c => c.dataset.stdev), edge = [...m.root.querySelectorAll('[data-stedge]:checked')].map(c => c.dataset.stedge).filter(ip => devs.includes(ip));
+    const devs = kind === 'nets' ? [] : dflt ? x.devices : [...m.root.querySelectorAll('[data-stdev]:checked')].map(c => c.dataset.stdev), edge = kind === 'nets' ? [] : [...m.root.querySelectorAll('[data-stedge]:checked')].map(c => c.dataset.stedge).filter(ip => devs.includes(ip));
     const me = {...(site ? {id:site.id} : {}), name:document.getElementById('stName').value.trim(), city:document.getElementById('fCity').value.trim(), country:document.getElementById('fCc').value.trim(),
-      lat:document.getElementById('fLat').value.trim(), lon:document.getElementById('fLon').value.trim(), devices:devs, edge};
+      lat:document.getElementById('fLat').value.trim(), lon:document.getElementById('fLon').value.trim(), devices:devs, edge,
+      ...(kind === 'nets' ? {kind:'nets', nets:vnets, ifaces:vifs, quiet_min:document.getElementById('stQuiet').checked ? +document.getElementById('stQuietMin').value || 15 : 0} : {})};
     if (!me.name) { formErr('stErr', T('Give the site a name.')); return; }
+    if (kind === 'nets' && !vnets.length && !vifs.length) { formErr('stErr', T('Add a network or an interface: that is what the site is.')); return; }
     const list = rest(); if (editing) list.splice((META.sites || []).indexOf(site), 0, me); else list.push(me);
     save(list); });
   const del = document.getElementById('stDel');

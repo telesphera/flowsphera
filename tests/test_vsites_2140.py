@@ -1,0 +1,111 @@
+"""2.14.0 (GitHub #23): sites by networks (virtual sites) — stored with networks / device interfaces / quiet minutes,
+refused when wrong, the site: filter's condition (its networks or interfaces, read only from the real sites' counted
+devices, any kind of traffic), the «Site went quiet» event. Run: python -m unittest discover -s tests"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+TMP = tempfile.mkdtemp()
+os.makedirs(TMP + '/cfg', exist_ok=True), os.makedirs(TMP + '/state', exist_ok=True)
+open(TMP + '/cfg/exporters.json', 'w').write('{}')
+os.environ.update(FT_CONFIG_DIR=TMP + '/cfg', FT_STATE_DIR=TMP + '/state')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import api  # noqa: E402
+import common  # noqa: E402
+import detect  # noqa: E402
+
+AZ = {'name': 'Azure', 'kind': 'nets', 'nets': ['10.50.1.7/16', '10.51.0.0/16'], 'ifaces': [['192.0.2.1', 24]], 'quiet_min': 15, 'city': 'Amsterdam', 'country': 'nl'}
+
+
+class Store(unittest.TestCase):
+    def setUp(self):
+        api.known_devices = lambda: ['192.0.2.1', '192.0.2.2']
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, dict(AZ)]})
+
+    def test_saved_normalised(self):
+        az = next(x for x in common.load_sites() if x['name'] == 'Azure')
+        self.assertEqual((az['kind'], az['nets'], az['ifaces'], az['quiet_min'], az['devices'], az['country']),
+                         ('nets', ['10.50.0.0/16', '10.51.0.0/16'], [['192.0.2.1', 24]], 15, [], 'NL'))
+        self.assertTrue(common.site_virtual(az))
+        pub = next(x for x in api.sites_public() if x['name'] == 'Azure')
+        self.assertEqual((pub['kind'], pub['quiet_min']), ('nets', 15))
+
+    def test_refusals(self):
+        for bad in ({**AZ, 'nets': ['nope']}, {**AZ, 'nets': [], 'ifaces': []}, {**AZ, 'ifaces': [['x', 1]]},
+                    {**AZ, 'ifaces': [['192.0.2.1', -1]]}, {**AZ, 'quiet_min': 2}, {**AZ, 'devices': ['192.0.2.2']},
+                    {**AZ, 'nets': [f'10.{i}.0.0/16' for i in range(65)]}):
+            with self.assertRaises(api.BadRequest, msg=str(bad)[:80]):
+                api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, bad]})
+
+
+class Filter(unittest.TestCase):
+    def setUp(self):
+        api.known_devices = lambda: ['192.0.2.1', '192.0.2.2']
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1'], 'edge': ['192.0.2.1']}, dict(AZ)]})
+
+    def test_condition(self):
+        st = common.site_named('azure', ())
+        p = {}
+        cond, cols = api.vsite_cond(st, p, 'v')
+        self.assertEqual(p['vn'], ['10.50.0.0/16', '10.51.0.0/16'])
+        self.assertEqual(p['vi'], ['192.0.2.1#24'])
+        self.assertIn('192.0.2.1', p['vc'])                  # Kyiv's edge device counts …
+        self.assertIn('192.0.2.2', p['vc'])                  # … and Default's (its devices, none chosen as edge)
+        for part in ('isIPAddressInRange(int_ip, r)', 'isIPAddressInRange(ext_ip, r)', "toString(in_if)", "toString(out_if)", 'exporter IN {vc:Array(String)}'):
+            self.assertIn(part, cond)
+        self.assertEqual(cols, {'exporter', 'int_ip', 'ext_ip', 'in_if', 'out_if'})
+        self.assertIn("if(dir IN ('up', 'internal'), int_ip, ext_ip)", api.vsite_from(st, p, 'v'))
+
+    def test_scope_any_traffic(self):
+        where, p, _, _ = api.scope({'range': ['24h'], 't': ['internet'], 'f': [json.dumps([{'k': 'site', 'v': 'Azure'}])]})
+        sql = where
+        self.assertNotIn("dir IN ('up', 'down')", sql, 'a site by networks is any kind of traffic')
+        self.assertIn('isIPAddressInRange', sql)
+        where, p, _, _ = api.scope({'range': ['24h'], 't': ['internet'], 'f': [json.dumps([{'k': 'site', 'v': 'Kyiv'}])]})
+        self.assertIn("dir IN ('up', 'down')", where, 'a site of devices keeps the traffic chosen')
+
+
+class Quiet(unittest.TestCase):
+    def setUp(self):
+        api.known_devices = lambda: ['192.0.2.1']
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, dict(AZ)]})
+
+    def run_q(self, now, seen, newest, hourly=0, anything=1):
+        def ch(sql, params=None, fmt=None, **kw):
+            if 'exporter_stats' in sql:
+                return [{'n': anything}]
+            if 'agg_conv' in sql:
+                return [{'t': hourly}]
+            return [{'t': newest}]
+        with mock.patch.object(detect, 'ch', ch):
+            return detect.site_quiet(now, seen)
+
+    def test_quiet_after_its_minutes(self):
+        now, seen = 1_800_000_000, {}
+        self.assertEqual(self.run_q(now, seen, newest=now - 30), [])                    # traffic now
+        hits = self.run_q(now + 16 * 60, seen, newest=0)                                 # nothing for 16 min (> 15)
+        self.assertEqual(len(hits), 1)
+        h = hits[0]
+        self.assertEqual((h['kind'], h['info']['site'], h['info']['minutes'], h['info']['since']), ('site_quiet', 'Azure', 15, now - 30))
+        self.assertEqual(self.run_q(now + 10 * 60, {k: now - 30 for k in seen}, newest=0), [], 'not before its minutes')
+
+    def test_first_look_from_the_hour_never_early(self):
+        now, seen = 1_800_000_000, {}
+        self.assertEqual(self.run_q(now, seen, newest=0, hourly=now - 3000), [])          # the hour still running: its END counts, not its start
+        self.assertEqual(len(self.run_q(now, {}, newest=0, hourly=now - 3 * 3600)), 1)
+        self.assertEqual(self.run_q(now, {}, newest=0, hourly=0), [], 'never seen: counted from now')
+
+    def test_nothing_received_at_all(self):
+        self.assertEqual(self.run_q(1_800_000_000, {}, newest=0, hourly=0, anything=0), [])
+
+    def test_described(self):
+        t, x = detect.describe({'kind': 'site_quiet', 'info': {'site': 'Azure', 'since': 1_800_000_000, 'minutes': 15}, 'exporter': '', 'hits': 1, 'port': 0, 'proto': 0, 'src': '', 'dst': ''})
+        self.assertIn('Azure', t)
+        self.assertIn('15', x)
+
+
+if __name__ == '__main__':
+    unittest.main()

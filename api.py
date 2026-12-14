@@ -520,6 +520,11 @@ def scope(q):
     hnets = [h for h in host if '/' in h]
     host = [h for h in host if '/' not in h]
     traffic = q.get('t', ['internet'])[0]
+    # (2.14.0, #23) a site by networks is any kind of traffic: mostly inside ↔ inside through a tunnel (private on both
+    # ends), which «internet» would leave out — its pages would look empty
+    if any(isinstance(f, dict) and f.get('k') == 'site' and not f.get('neg') and common.site_virtual(common.site_named(f.get('v'), ()))
+           for f in flt):
+        traffic = 'all'
     # (1.8.7) net:NAME — the addresses whose narrowest named network is NAME; inside <-> inside its hosts are read
     # from their point of view like ip: (between inside and outside the inside side is int_ip already: the rollups do)
     nets = common.load_networks()
@@ -605,9 +610,13 @@ def scope(q):
             st = common.site_named(v, known_devices())
             if not st:
                 raise BadRequest(tr('no site named {name}', name=v[:50]))
-            params[f'f{i}s'] = [a for d in common.site_counted(st) for a in device_ips(d)] or ['']
-            cond = f'exporter IN {{f{i}s:Array(String)}}'
-            fcols.add('exporter')
+            if common.site_virtual(st):        # (2.14.0, #23) a site by networks: its networks and interfaces
+                cond, cols = vsite_cond(st, params, f'f{i}v')
+                fcols |= cols
+            else:
+                params[f'f{i}s'] = [a for d in common.site_counted(st) for a in device_ips(d)] or ['']
+                cond = f'exporter IN {{f{i}s:Array(String)}}'
+                fcols.add('exporter')
         elif k == 'country' and v.lower() in ('unknown', '--'):
             # (2.12.5, forum #98) «Local / unknown» in a countries list is a filter too: the records with no country
             cond = "country = ''"
@@ -2970,6 +2979,8 @@ def _event_match(a, f):
         return v == (a.get('exporter') or a.get('device'))
     if k == 'site':           # (2.13.0) an event of any device of the site (not only its edge devices: an event is per device)
         st = common.site_named(v, known_devices())
+        if st and a.get('kind') == 'site_quiet':      # (2.14.0, #23) a site by networks has its own event, named by the site
+            return ((a.get('info') or {}).get('site') or a.get('site')) == st['name']
         return bool(st) and (a.get('exporter') or a.get('device')) in [x for d in st.get('devices') or [] for x in device_ips(d)]
     if k == 'country':          # (2.12.6) «Local / unknown» (unknown or --) = no country, as scope() reads it
         return not a.get('country') if v.lower() in ('unknown', '--') else v == a.get('country')
@@ -3298,6 +3309,39 @@ def api_networks(q):
     return {'items': [{'net': str(x.get('net', '')), 'name': str(x.get('name', ''))} for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []}
 
 
+
+def vsite_cond(st, params, key):
+    """(2.14.0, #23) The records of a site by networks: an end of the record in one of its networks, or the record passing
+    one of its interfaces — read only from the devices whose records make the real sites' totals (their edge devices,
+    all of a site's devices when none is chosen), so a flow seen by two routers of one site counts once.
+    -> (SQL condition, columns it reads)."""
+    params[f'{key}n'] = list(st.get('nets') or [])
+    params[f'{key}i'] = [f'{a}#{int(i)}' for d, i in st.get('ifaces') or [] for a in device_ips(d)]
+    params[f'{key}c'] = [a for x in common.sites_all(known_devices()) if not common.site_virtual(x) for d in common.site_counted(x)
+                         for a in device_ips(d)] or ['']
+    parts = []
+    if params[f'{key}n']:
+        parts += [f'arrayExists(r -> isIPAddressInRange(int_ip, r), {{{key}n:Array(String)}})',
+                  f'arrayExists(r -> isIPAddressInRange(ext_ip, r), {{{key}n:Array(String)}})']
+    if params[f'{key}i']:
+        parts += [f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(in_if)))",
+                  f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(out_if)))"]
+    cond = f"(exporter IN {{{key}c:Array(String)}} AND ({' OR '.join(parts) or '0'}))"
+    return cond, {'exporter', 'int_ip', 'ext_ip', 'in_if', 'out_if'}
+
+
+def vsite_from(st, params, key):
+    """(2.14.0, #23) Whether a record of a site by networks came FROM it (else it went to it): its sender is in the site's
+    networks, or it arrived on one of the site's interfaces."""
+    src_ip = "if(dir IN ('up', 'internal'), int_ip, ext_ip)"
+    parts = []
+    if params.get(f'{key}n'):
+        parts.append(f'arrayExists(r -> isIPAddressInRange({src_ip}, r), {{{key}n:Array(String)}})')
+    if params.get(f'{key}i'):
+        parts.append(f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(in_if)))")
+    return '(' + (' OR '.join(parts) or '0') + ')'
+
+
 def sites_public():
     """(2.13.0) The sites as the pages use them: name, place (coordinates from City + Country when none are set), devices, edge."""
     out = []
@@ -3305,7 +3349,9 @@ def sites_public():
         lat, lon, src = common.device_site({'city': x.get('city', ''), 'country': x.get('country', ''), 'lat': x.get('lat'), 'lon': x.get('lon')})
         out.append({'id': x.get('id', ''), 'name': x['name'], 'city': x.get('city', ''), 'country': x.get('country', ''), 'lat': lat, 'lon': lon,
                     'geo_src': src, 'devices': list(x.get('devices') or []), 'edge': list(x.get('edge') or []),
-                    'default': x.get('id') == common.DEFAULT_SITE})
+                    'default': x.get('id') == common.DEFAULT_SITE,
+                    **({'kind': 'nets', 'nets': list(x.get('nets') or []), 'ifaces': [list(i) for i in x.get('ifaces') or []],
+                        'quiet_min': int(x.get('quiet_min') or 0)} if common.site_virtual(x) else {})})
     return out
 
 
@@ -3357,7 +3403,7 @@ def api_sites_summary(q):
 
     out = []
     for x in sites_public():
-        out.append({**x, **part(x['devices'], common.site_counted(x))})
+        out.append({**x, **(vsite_part(x, q, step, evs) if x.get('kind') == 'nets' else part(x['devices'], common.site_counted(x)))})
     inside = {d for x in out for d in x['devices']}       # (2.13.0) «Default» holds the rest: nothing is left over
     known = meta_devices()
     rest = [d['ip'] for d in known if d['ip'] not in inside]
@@ -3379,6 +3425,34 @@ def api_sites_summary(q):
             overlap = None
     return {'sites': out, 'unassigned': {'devices': rest, **part(rest, rest)} if rest else None, 'step': step,
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}, 'overlap': overlap}
+
+
+def vsite_part(x, q, step, evs):
+    """(2.14.0, #23) A site by networks on the Sites page: what went to it (up) and came from it (down), its top service, a
+    series, its last traffic (the newest records of 2 hours exactly, else the hour of the rollups) and its quiet events.
+    Any kind of traffic (scope() makes a site by networks «all»); the page's other filters apply."""
+    where, p, rng, _ = scope({**q, 't': ['all']})
+    cond, cols = vsite_cond(x, p, 'vs')
+    fr, c = vsite_from(x, p, 'vs'), sorted(cols)
+    t = ch(f"SELECT sumIf(bytes, {fr}) AS down, sumIf(bytes, NOT {fr}) AS up, sum(flows) AS flows FROM {src(p, c)} AND {cond}", p, fmt='JSON')
+    svc = ch(f"SELECT service, sum(bytes) AS b FROM {src(p, c + ['service'])} AND {cond} GROUP BY service ORDER BY b DESC LIMIT 1", p, fmt='JSON')
+    p['step'] = step
+    ser = ch(f"SELECT toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({{step:UInt32}}))) AS t, sum(bytes) AS b "
+             f"FROM {src(p, c, bucketed=True)} AND {cond} GROUP BY t ORDER BY t", p, fmt='JSON')
+    vp = {k: v for k, v in p.items() if k.startswith('vs')}
+    raw = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= now() - INTERVAL 2 HOUR AND {cond}", vp, fmt='JSON')
+    last, exact = (int(raw[0]['t']) if raw else 0), True
+    if not last:
+        hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM {src(p, c)} AND {cond}", p, fmt='JSON')
+        last, exact = (int(hr[0]['t']) if hr else 0), False
+    quiet = int(x.get('quiet_min') or 0)
+    ev = [e for e in evs if e.get('kind') == 'site_quiet' and ((e.get('info') or {}).get('site') == x['name'] or e.get('site') == x['name'])]
+    r = t[0] if t else {}
+    return {'up': int(r.get('up') or 0), 'down': int(r.get('down') or 0), 'flows': int(r.get('flows') or 0),
+            'top_service': svc[0]['service'] if svc else '', 'top_bytes': int(svc[0]['b']) if svc else 0,
+            'series': [[int(z['t']), int(z['b'])] for z in ser], 'online': None, 'last': last or None, 'last_exact': exact,
+            'quiet': bool(quiet and (not last or time.time() - last >= quiet * 60)),
+            'events': len(ev), 'events_crit': 0, 'events_warn': len(ev)}
 
 
 SAME_POINT = 0.02        # (2.13.0) degrees (~2 km): places closer than this are one point on the map
@@ -3504,6 +3578,31 @@ def api_sites_graph(q):
                 continue
             k = (hub,) + tuple(sorted((x, y)))
             transit[k] = transit.get(k, 0) + int(r['b'])
+    # (2.14.0, #23) a site by networks: a line to every real site whose devices carry its traffic (the records they made)
+    alias = {a: d for d in site_of for a in device_ips(d)}
+    for x in sites:
+        if x.get('kind') != 'nets':
+            continue
+        cond, cols = vsite_cond(x, p, 'vg')
+        fr = vsite_from(x, p, 'vg')
+        rows = ch(f"SELECT exporter, service, sumIf(bytes, {fr}) AS frm, sumIf(bytes, NOT {fr}) AS tov FROM {src(p, sorted(cols) + ['service'])} AND {cond} "
+                  "GROUP BY exporter, service", p, fmt='JSON')
+        for r in rows:
+            dev = alias.get(r['exporter'], r['exporter'])
+            real = site_of.get(dev) or (dflt if dev not in named else None)
+            if not real or real == x['name']:
+                continue
+            key = tuple(sorted((real, x['name'])))
+            e = pairs.setdefault(key, {'a': key[0], 'b': key[1], 'ab': 0, 'ba': 0, 'state': 'observed', 'links': [], 'services': [], 'virtual': x['name']})
+            to_v, from_v = int(r['tov']), int(r['frm'])
+            e['ab' if key[0] == real else 'ba'] += to_v
+            e['ba' if key[0] == real else 'ab'] += from_v
+            svc_of.setdefault(key, {}).setdefault(r['service'] or '', 0)
+            svc_of[key][r['service'] or ''] += to_v + from_v
+        for d, i in x.get('ifaces') or []:          # the tunnel it is reached through, named on the line
+            for key, e in pairs.items():
+                if e.get('virtual') == x['name'] and (site_of.get(d) or dflt) in key and [d, i] not in e.setdefault('tunnels', []):
+                    e['tunnels'].append([d, i])
     out = []
     for k, e in pairs.items():
         e['services'] = [[n, b] for n, b in sorted(svc_of.get(k, {}).items(), key=lambda x: -x[1]) if n][:3]
@@ -3594,10 +3693,44 @@ def post_sites(body):
             owner[d] = name
             if d not in devs:
                 devs.append(d)
+        # (2.14.0, #23) a site by networks: networks and/or device interfaces instead of devices
+        virt = not dflt and it.get('kind') == 'nets'
+        nets_, ifs_ = [], []
+        if virt:
+            if devs:
+                raise BadRequest(tr('a site by networks holds no devices: {name}', name=name))
+            for n in it.get('nets') or []:
+                try:
+                    n = str(ipaddress.ip_network(str(n).strip(), strict=False))
+                except ValueError:
+                    raise BadRequest(tr('not a network: {value}', value=str(n)[:60])) from None
+                if n not in nets_:
+                    nets_.append(n)
+            for x in it.get('ifaces') or []:
+                try:
+                    d, idx = str(ipaddress.ip_address(str(x[0]).strip())), int(x[1])
+                except (ValueError, TypeError, IndexError):
+                    raise BadRequest(tr('not an interface: {value}', value=str(x)[:60])) from None
+                if idx < 0 or isinstance(x[1], bool):
+                    raise BadRequest(tr('not an interface: {value}', value=str(x)[:60]))
+                if [d, idx] not in ifs_:
+                    ifs_.append([d, idx])
+            if not nets_ and not ifs_:
+                raise BadRequest(tr('a site by networks needs a network or an interface: {name}', name=name))
+            if len(nets_) > common.VSITE_NETS_MAX or len(ifs_) > common.VSITE_IFACES_MAX:
+                raise BadRequest(tr('a site by networks: at most {n} networks and {m} interfaces', n=common.VSITE_NETS_MAX, m=common.VSITE_IFACES_MAX))
+            try:
+                quiet = int(it.get('quiet_min') or 0)
+            except (TypeError, ValueError):
+                raise BadRequest(tr('minutes: a number')) from None
+            if quiet and not 5 <= quiet <= 1440:
+                raise BadRequest(tr('«went quiet» after 5 to 1440 minutes'))
         edge = [str(e) for e in (it.get('edge') or []) if dflt or str(e) in devs]
         site = {'id': common.DEFAULT_SITE if dflt else it['id'] if isinstance(it.get('id'), str) and re.fullmatch(r'[0-9a-f]{8}', it['id']) else os.urandom(4).hex(),
                 'name': name, 'city': ' '.join(str(it.get('city') or '').split())[:80], 'country': str(it.get('country') or '').strip().upper()[:2],
                 'devices': devs, 'edge': edge}
+        if virt:
+            site.update(kind='nets', nets=nets_, ifaces=ifs_, quiet_min=quiet, devices=[], edge=[])
         for k in ('lat', 'lon'):
             if it.get(k) not in (None, ''):
                 try:

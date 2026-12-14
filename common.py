@@ -213,6 +213,20 @@ def sites_all(devices):
     return [dflt] + named
 
 
+# (2.14.0, GitHub #23) a site «by networks» (kind 'nets'): a remote place that sends no NetFlow of its own — Azure, a
+# partner's data centre, a branch behind a tunnel. Its members are networks (`nets`: CIDRs) and/or interfaces of your
+# devices (`ifaces`: [[device, ifIndex]]); it holds no devices; `quiet_min` > 0: an event when nothing reached it that long.
+VSITE_NETS_MAX, VSITE_IFACES_MAX = 64, 16
+
+
+def site_virtual(x):
+    return bool(x) and x.get('kind') == 'nets'
+
+
+def virtual_sites():
+    return [x for x in named_sites() if site_virtual(x)]
+
+
 def site_named(name, devices=()):
     """The site of this name (any case, spaces trimmed) or None; `devices`: every known device, for «Default»."""
     v = ' '.join(str(name or '').split()).lower()
