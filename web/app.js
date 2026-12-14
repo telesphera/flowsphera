@@ -6387,7 +6387,17 @@ function bdLibrary(b){
       return `<div class="bdit${on.has(w) ? ' on' : ''}"><b>${esc(W[w][1])}</b><span class="tag">${on.has(w) ? T('on the board') : add ? T('+{n} pt', {n:add}) : T('free beside')}</span><small>${esc(W[w][2])}</small>
         <div class="forms">${BD_FORMS.filter(f => BD.widgets[w].forms.includes(f)).map(f => `<button type="button" data-add="${w}" data-f="${f}" ${on.has(w) || !room(w, f) ? 'disabled' : ''} title="${on.has(w) ? T('on the board') : room(w, f) ? T('Add') : T('No room on the screen for this size')}">+ ${BD_SIZE[f].join('×')}</button>`).join('')}</div></div>`; }).join('')}</div>
     <p class="hint">${T('{n} of 72 cells of the screen · {w} of 12 widgets · a size with no room is not offered.', {n:b.items.reduce((a, [, f]) => a + BD_SIZE[f][0] * BD_SIZE[f][1], 0), w:b.items.length})}</p>`;
-  lib.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { state.boardTab = x.dataset.g; bdLibrary(b); });
+  lib.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { state.boardTab = x.dataset.g; state.boardLibPage = 0; bdLibrary(b); });
+  // what does not fit the library's height goes to the next page (never a scroll bar, never a cut item)
+  const box = lib.querySelector('.bditems'), its = [...box.children], over = () => its.length && its[its.length - 1].getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1;
+  if (over()) {        // the pager first (it takes its own height), then as many whole items per page as fit above it
+    box.insertAdjacentHTML('afterend', `<div class="bdlibpg"><button type="button" class="btn" id="bdLibPrev" aria-label="${T('Previous page')}">‹</button><span id="bdLibN"></span><button type="button" class="btn" id="bdLibNext" aria-label="${T('Next page')}">›</button></div>`);
+    const bottom = box.getBoundingClientRect().bottom + 1, per = Math.max(1, its.findIndex(x => x.getBoundingClientRect().bottom > bottom));
+    const pages = Math.ceil(its.length / per), pg = Math.min(state.boardLibPage || 0, pages - 1);
+    its.forEach((x, i) => { x.hidden = Math.floor(i / per) !== pg; });
+    lib.querySelector('#bdLibN').textContent = `${pg + 1} / ${pages}`;
+    const pv = lib.querySelector('#bdLibPrev'), nx = lib.querySelector('#bdLibNext'); pv.disabled = !pg; nx.disabled = pg + 1 >= pages;
+    pv.onclick = () => { state.boardLibPage = pg - 1; bdLibrary(b); }; nx.onclick = () => { state.boardLibPage = pg + 1; bdLibrary(b); }; }
   lib.querySelectorAll('[data-add]').forEach(x => x.addEventListener('pointerdown', ev => { if (x.disabled || ev.button !== 0) return; ev.preventDefault(); bdDrag(ev, -1, x.dataset.add, x.dataset.f, [0, 0]); }));
 }
 // ---- a new board: empty, a standard ready-made one, or one of the company's

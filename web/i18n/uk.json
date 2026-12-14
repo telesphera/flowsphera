@@ -2658,5 +2658,7 @@
  "{p} of ≈{c} points": "{p} балів з ≈{c}",
  "{p} points on this server · {n} widgets. The widgets and their places are saved; passwords and keys are never in a board.": "{p} балів на цьому сервері · {n} віджетів. Зберігаються віджети та їхні місця; паролів і ключів у дошках немає.",
  "{w} warnings · {i} info": "{w} попереджень · {i} інфо",
- "«{name}» is now everyone's: New board → Your company.": "«{name}» тепер у всіх: Нова дошка → Вашої компанії."
+ "«{name}» is now everyone's: New board → Your company.": "«{name}» тепер у всіх: Нова дошка → Вашої компанії.",
+ "Previous page": "Попередня сторінка",
+ "Next page": "Наступна сторінка"
 }

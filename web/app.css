@@ -1283,6 +1283,8 @@ html.kiosk .bdpage{padding-top:0}
 .bdbody th:last-child.num,.bdbody td:last-child.num{width:58px}
 .bdbody td .two-line{min-width:0}
 .bdbody td .two-line > *{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.bdbody th:first-child:not(.num),.bdbody td.mono:first-child{width:30px}
+/* only a «#» column (Top hosts) is narrow; the first column of other tables is the name and takes the rest */
+.bdbody table:has(> tbody > tr > td.mono:first-child) th:first-child,.bdbody td.mono:first-child{width:30px}
 .bdbody td.chev,.bdbody th:empty{width:18px}
 .bdv{max-width:100%}
+.bdlibpg{display:flex;gap:8px;align-items:center;justify-content:center;font-size:12.5px;color:var(--ink3)}
