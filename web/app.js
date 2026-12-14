@@ -6423,12 +6423,13 @@ async function vBoards(){
       ${edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : ''}
       <div class="bdbody" id="bdB${i}"></div></section>`; }).join('')
     || `<section class="glass panel bdempty" style="grid-row:1 / span 6;grid-column:1 / span 12">${T('An empty board: add widgets from the library on the right.')}</section>`;
+  // the footer close under the board BEFORE the board takes the height that is left (Lab 14.12: added after, 87 px stayed)
+  document.body.classList.add('bdmode'); onCleanup(() => document.body.classList.remove('bdmode'));
   bdFit();
   b.items.forEach(([w, f], i) => { const el = document.getElementById('bdB' + i); if (el) bdDraw(el, w, f, i); });
   if (!edit && b.items.some(([w]) => w === 'net')) mountHero();          // the Overview's own panel, its own switches and pace
   // the data moves on with the time as on the Overview (live widgets have their own pace)
   if (!isCustom() && !edit) every(periodMs(), () => b.items.forEach(([w, f], i) => { if (BD_W()[w][0] !== 'live') { const el = document.getElementById('bdB' + i); if (el) bdDraw(el, w, f, i, true); } }));
-  document.body.classList.add('bdmode'); onCleanup(() => document.body.classList.remove('bdmode'));
   if (KIOSK.on) return;
   const ks = document.getElementById('bdKiosk');     // (Yegor 14.12) a board on a wall screen: this page + kiosk=1 in a new tab
   if (ks) ks.onclick = () => { const q = new URLSearchParams(location.hash.slice(1)); ['kiosk', 'max', 'spin'].forEach(k => q.delete(k)); q.set('kiosk', '1');

@@ -1351,7 +1351,7 @@ html.kiosk .bdpage{padding-top:0}
 .bdw.kcard .v .link{text-decoration:none;border:0}
 /* (2.14.0, Yegor 14.12) a board reaches down to the window's bottom: the footer line close under it, little padding */
 body.bdmode main{padding-bottom:8px}
-body.bdmode .foot-note{margin-top:6px}
+body.bdmode .foot-note{margin:4px 0 0}
 /* a table's numbers never cut («2.33 MB»): they keep one line, the addresses wrap instead */
 .bdbody td.num{white-space:nowrap}
 .bdbody td .two-line > *{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
