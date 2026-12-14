@@ -6221,6 +6221,9 @@ const bdTrend = (s, a, b) => !s.has_prev || !b ? '' : `<span class="tr ${a < b ?
 const bdRows = el => Math.max(3, Math.floor((el.clientHeight - 34) / 34));
 document.addEventListener('click', e => { if (e.target.closest('[data-to-events]')) { state.view = 'threats'; render(); } });
 // rows that do not fit the widget's box are dropped after drawing: never a scroll bar, never a half row
+// a tile's number never loses its end (a long address or name): the font steps down until it fits the tile
+function bdShrink(el){ const v = el.querySelector('.bdv'); if (!v) return; let px = 28; v.style.fontSize = '';
+  while (v.scrollWidth > v.clientWidth + 1 && px > 14) { px -= 2; v.style.fontSize = px + 'px'; } }
 function bdTrim(el){ const rows = [...el.querySelectorAll('tbody tr, .brow, .alert, .bdev')];
   if (el.querySelector('.dl')) return;
   while (rows.length > 1 && el.scrollHeight > el.clientHeight + 1) rows.pop().remove(); }
@@ -6264,7 +6267,7 @@ const BD_DRAW = {
 };
 async function bdDraw(body, w, form, i, quiet){
   if (!quiet) body.classList.add('loading');
-  try { const html = await BD_DRAW[w](body, form, i); if (!body.isConnected) return; body.classList.remove('loading'); body.innerHTML = html; wireFilters(body); wireEvActs && body.querySelector('.alert') && wireEvActs(body, () => bdDraw(body, w, form, i, true)); bdTrim(body); }
+  try { const html = await BD_DRAW[w](body, form, i); if (!body.isConnected) return; body.classList.remove('loading'); body.innerHTML = html; bdShrink(body); wireFilters(body); wireEvActs && body.querySelector('.alert') && wireEvActs(body, () => bdDraw(body, w, form, i, true)); bdTrim(body); }
   catch (e) { if (body.isConnected) { body.classList.remove('loading'); body.innerHTML = errBox(e); } }
 }
 

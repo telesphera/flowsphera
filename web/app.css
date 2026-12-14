@@ -1276,3 +1276,13 @@ html.kiosk .bdpage{padding-top:0}
 .bdev b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bdev .site{font-size:12px;color:var(--ink3);white-space:nowrap}
 .bdev .mono{font-size:12px;color:var(--ink2);white-space:nowrap}
+/* (2.14.0) tables in a widget take exactly its width: names shorten with «…», the number columns stay whole */
+.bdbody .tw{overflow:hidden}
+.bdbody table{width:100%;table-layout:fixed}
+.bdbody th.num,.bdbody td.num{width:84px;white-space:nowrap}
+.bdbody th:last-child.num,.bdbody td:last-child.num{width:58px}
+.bdbody td .two-line{min-width:0}
+.bdbody td .two-line > *{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.bdbody th:first-child:not(.num),.bdbody td.mono:first-child{width:30px}
+.bdbody td.chev,.bdbody th:empty{width:18px}
+.bdv{max-width:100%}
