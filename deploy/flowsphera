@@ -5,6 +5,7 @@
 #   flowsphera status                                    version, services, edition
 #   flowsphera license status|request|activate FILE|renew|deactivate
 #   flowsphera reconfigure                               the installer's questions again (ports, device, password …)
+#   flowsphera reset-password [USER] [--random]          a forgotten password: a new one for a local user
 #   flowsphera uninstall                                 remove FlowSphera (asks whether to keep the data)
 #   flowsphera backup [now|list|verify|prune|copy] …     backups (backup.py); flowsphera restore [ID] [--from …] …
 # FT_INSTALL_URL overrides where the installer comes from (testing).
@@ -22,6 +23,7 @@ FlowSphera на цьому сервері:
   flowsphera status                                       версія, сервіси, редакція
   sudo flowsphera license status|request|activate ФАЙЛ|renew|deactivate
   sudo flowsphera reconfigure                             питання інсталятора ще раз (порти, пристрій, пароль …)
+  sudo flowsphera reset-password [КОРИСТУВАЧ] [--random]  забули пароль: новий для локального користувача
   sudo flowsphera uninstall                               видалити FlowSphera (спитає, чи зберегти дані)
   sudo flowsphera backup [--full]                         бекап зараз (даних і налаштувань; копії — як у «Налаштування → Бекапи»)
   sudo flowsphera backup list [--from s3|sftp|ftp|ТЕКА]   бекапи тут або на іншому місці
@@ -34,6 +36,7 @@ FlowSphera on this server:
   flowsphera status                                       version, services, edition
   sudo flowsphera license status|request|activate FILE|renew|deactivate
   sudo flowsphera reconfigure                             the installer's questions again (ports, device, password …)
+  sudo flowsphera reset-password [USER] [--random]        a forgotten password: a new one for a local user
   sudo flowsphera uninstall                               remove FlowSphera (asks whether to keep the data)
   sudo flowsphera backup [--full]                         a backup now (data and settings; copies as in Settings → Backups)
   sudo flowsphera backup list [--from s3|sftp|ftp|DIR]    backups here or on another place
@@ -118,6 +121,51 @@ case "${1:-}" in
     echo "$(date '+%F %T') database memory $want from the web interface: $out (rc=$rc)"
     if [ "$rc" = 0 ]; then st done "$(date +%s)" 0; else st failed "$(date +%s)" "$rc" "$(printf '%s' "$out" | tr -d '"\\' | tail -c 200)"; fi
     exit "$rc" ;;
+  reset-password)
+    # (2.14.0) a forgotten password: a new one for a local user (the only local administrator when no name is given), typed
+    # twice or made with --random; every session of that user ends. The web service is stopped for the few seconds of the
+    # change (it keeps the users in memory) — the collector goes on receiving; the restart also lifts a sign-in lockout
+    root "$@"; shift
+    S=$(sed -n 's/^FT_STATE_DIR=//p' "$ETC/env" 2>/dev/null | tr -d '"'); S=${S:-/var/lib/flowsphera}
+    au() { runuser -u flowsphera -- env FT_STATE_DIR="$S" "$PREFIX/venv/bin/python" "$PREFIX/app/auth.py" "$@"; }
+    who=""; rnd=0
+    for a in "$@"; do case $a in --random) rnd=1 ;; -*) echo "$(t 'Unknown option:' 'Невідомий параметр:') $a" >&2; exit 2 ;; *) who=$a ;; esac; done
+    list=$(au users) || { echo "$(t 'Could not read the users' 'Не вдалося прочитати користувачів')" >&2; exit 1; }
+    if [ -z "$who" ]; then
+      admins=$(printf '%s\n' "$list" | awk -F'\t' '$2 == "admin" {print $1}')
+      if [ "$(printf '%s\n' "$admins" | grep -c .)" = 1 ]; then who=$admins
+      else echo "$(t 'Name the user: sudo flowsphera reset-password USER. Local users:' 'Назвіть користувача: sudo flowsphera reset-password КОРИСТУВАЧ. Локальні користувачі:')" >&2
+           printf '%s\n' "$list" | sed 's/\t/  /; s/^/  /' >&2; exit 2; fi
+    fi
+    if ! printf '%s\n' "$list" | cut -f1 | grep -qxF -- "$who"; then
+      case $who in ldap:*) echo "$(t 'A directory user changes the password in the directory (e.g. Active Directory), not here.' 'Користувач каталогу змінює пароль у каталозі (напр. Active Directory), а не тут.')" >&2; exit 3 ;; esac
+      echo "$(t 'No local user' 'Немає локального користувача') «$who». $(t 'Local users:' 'Локальні користувачі:')" >&2
+      printf '%s\n' "$list" | sed 's/\t/  /; s/^/  /' >&2; exit 2
+    fi
+    if [ "$rnd" = 1 ]; then pw=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-16)
+    else
+      trap 'stty echo 2>/dev/null' EXIT INT TERM        # Ctrl+C at the prompt leaves the terminal as it was
+      [ -t 0 ] || { echo "$(t 'Type the password at a terminal, or use --random.' 'Введіть пароль у терміналі або використайте --random.')" >&2; exit 2; }
+      while :; do
+        printf '%s' "$(t 'New password for' 'Новий пароль для') $who ($(t 'min. 8 characters' 'щонайменше 8 символів')): "; stty -echo; IFS= read -r pw; stty echo; echo
+        printf '%s' "$(t 'Once more' 'Ще раз'): "; stty -echo; IFS= read -r pw2; stty echo; echo
+        if [ "$pw" != "$pw2" ]; then echo "$(t 'The two do not match, again.' 'Паролі не збігаються, ще раз.')"; continue; fi
+        if [ ${#pw} -lt 8 ]; then echo "$(t 'At least 8 characters, again.' 'Щонайменше 8 символів, ще раз.')"; continue; fi
+        break
+      done
+    fi
+    web=$(systemctl is-active flowsphera-web 2>/dev/null)
+    [ "$web" = active ] && systemctl stop flowsphera-web
+    printf '%s' "$pw" | au reset "$who"; rc=$?
+    [ "$web" = active ] && systemctl start flowsphera-web
+    case $rc in
+      0) logger -t flowsphera "password of user «$who» reset on the server by ${SUDO_USER:-root}" 2>/dev/null
+         echo "$(t 'The password of' 'Пароль користувача') «$who» $(t 'is changed; their sessions are ended.' 'змінено; усі його сесії завершено.')"
+         [ "$rnd" = 1 ] && echo "$(t 'New password:' 'Новий пароль:') $pw"
+         exit 0 ;;
+      4) echo "$(t 'The password is refused: 8 to 256 characters.' 'Пароль не прийнято: від 8 до 256 символів.')" >&2; exit 4 ;;
+      *) echo "$(t 'The password was not changed' 'Пароль не змінено') (rc=$rc)" >&2; exit 1 ;;
+    esac ;;
   reconfigure) root "$@"; installer ;;
   uninstall) root "$@"; installer --uninstall ;;
   license) shift; exec /usr/local/bin/flowsphera-license "$@" ;;

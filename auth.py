@@ -429,3 +429,39 @@ class Auth:
             del self.users[name]
             self._save_users()
             self._drop_sessions(name)
+
+
+# (2.14.0) `sudo flowsphera reset-password [USER]` runs this as the service user while the web service is stopped (it keeps
+# the users in memory and would write its own copy back): «users» lists the local users (name, role) for the command to
+# choose from; «reset NAME» reads the new password from stdin, sets it and ends every session of that user.
+# Exit codes the command turns into texts: 2 no such user, 3 a directory user, 4 the password is refused.
+def _cli(argv):
+    import sys
+    if argv[:1] == ['users']:
+        for n, u in sorted(_read_json(USERS_FILE, {}).items()):
+            if u.get('source') != 'ldap':
+                print(f"{n}\t{u.get('role', '')}")
+        return 0
+    if len(argv) == 2 and argv[0] == 'reset':
+        name, users = argv[1], _read_json(USERS_FILE, {})
+        if name not in users:
+            return 2
+        if users[name].get('source') == 'ldap' or name.startswith(LDAP_PREFIX):
+            return 3
+        password = sys.stdin.read().rstrip('\n')
+        try:
+            Auth._check_new_password(password)
+        except AuthError:
+            return 4
+        a = Auth()
+        with a.lock:
+            a._set_password(name, password)
+            a._drop_sessions(name)
+        return 0
+    print('usage: auth.py users | reset NAME  (password on stdin)', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(_cli(sys.argv[1:]))
