@@ -1269,3 +1269,10 @@ body.bddragging,body.bddragging *{cursor:grabbing!important;user-select:none}
   .bdmeter{grid-template-columns:1fr}
 }
 html.kiosk .bdpage{padding-top:0}
+/* (2.14.0) the events widget: one line per event */
+.bdevs{display:flex;flex-direction:column;gap:4px}
+.bdev{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding:5px 6px;border-radius:9px;font-size:13px;min-height:30px}
+.bdev:hover,.bdev:focus-visible{background:rgba(47,123,255,.12)}
+.bdev b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdev .site{font-size:12px;color:var(--ink3);white-space:nowrap}
+.bdev .mono{font-size:12px;color:var(--ink2);white-space:nowrap}

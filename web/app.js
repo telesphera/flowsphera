@@ -6219,8 +6219,9 @@ const cores = n => Tn(n, '{n} core', '{n} cores');
 function bdTile(v, sub, spark, col){ return `<div class="bdv">${v}</div><div class="bds">${sub}</div>${spark ? sparkSvg(spark, col) : ''}`; }
 const bdTrend = (s, a, b) => !s.has_prev || !b ? '' : `<span class="tr ${a < b ? 'dn' : ''}">${a >= b ? '↑' : '↓'} ${Math.abs(100 * (a - b) / b).toFixed(1)}%</span>`;
 const bdRows = el => Math.max(3, Math.floor((el.clientHeight - 34) / 34));
+document.addEventListener('click', e => { if (e.target.closest('[data-to-events]')) { state.view = 'threats'; render(); } });
 // rows that do not fit the widget's box are dropped after drawing: never a scroll bar, never a half row
-function bdTrim(el){ const rows = [...el.querySelectorAll('tbody tr, .brow, .alert, .dl > *')];
+function bdTrim(el){ const rows = [...el.querySelectorAll('tbody tr, .brow, .alert, .bdev')];
   if (el.querySelector('.dl')) return;
   while (rows.length > 1 && el.scrollHeight > el.clientHeight + 1) rows.pop().remove(); }
 const BD_DRAW = {
@@ -6253,8 +6254,11 @@ const BD_DRAW = {
   asn:async el => asTable(await api('top', {dim:'asn', limit:bdRows(el)})),
   conv:async el => { const t = await api('top', {dim:'conv', limit:bdRows(el)}); return convRows(t.rows, t.total); },
   recent:async el => recentTable(await api('flows', {limit:bdRows(el)})),
-  events:async el => { const d = await api('alerts', {limit:Math.max(3, Math.floor(el.clientHeight / 58))}), sevs = SEV();
-    return d.alerts && d.alerts.length ? '<div class="alerts dense">' + d.alerts.map(e => evRow(e, sevs)).join('') + '</div>' : `<div class="empty">${T('No events over this period')}</div>`; },
+  // a widget-sized row of its own (the Events page's row with its buttons does not fit 4 columns): priority, title, site,
+  // time; a click opens the Events page with the same period and filters
+  events:async el => { const d = await api('alerts', {limit:bdRows(el)}), sevs = SEV();
+    return d.alerts && d.alerts.length ? '<div class="bdevs">' + d.alerts.map(x => `<button type="button" class="bdev" data-to-events title="${esc(x.title)}"><span class="pill ${x.sev}">${sevs[x.sev] || x.sev}</span><b>${esc(x.title)}</b>${x.site ? `<span class="site">${esc(x.site)}</span>` : '<span></span>'}<span class="mono">${esc(evTime(x.when))}</span></button>`).join('') + '</div>'
+      : `<div class="empty">${T('No events over this period')}</div>`; },
   sites:async el => { const d = await apiFetch(`api/sites/summary?${new URLSearchParams({...periodParams(), t:state.traffic, f:JSON.stringify(state.filters)})}`);
     return d.sites.some(x => !x.default) ? sitesList(d, bdRows(el)) : `<div class="empty">${T('No sites yet: make them in Settings → Devices → Sites.')}</div>`; },
 };
@@ -6334,7 +6338,10 @@ function bdHow(anchor){
   const out = e => { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('pointerdown', out, true); } }; document.addEventListener('pointerdown', out, true);
 }
 // the board fills the window to its bottom: 6 rows that never scroll (a phone: one column, rows as tall as they need)
-function bdFit(){ const w = document.querySelector('.bdwork'); if (!w) return; const fit = () => { if (!w.isConnected) return; w.style.height = Math.max(480, innerHeight - w.getBoundingClientRect().top - 16) + 'px'; };
+function bdFit(){ const w = document.querySelector('.bdwork'); if (!w) return;
+  const fit = () => { if (!w.isConnected || innerWidth <= 900) return; w.style.height = Math.max(480, innerHeight - w.getBoundingClientRect().top - 16) + 'px';
+    const over = document.scrollingElement.scrollHeight - innerHeight;      // whatever the page keeps below it (its padding)
+    if (over > 0) w.style.height = Math.max(480, w.offsetHeight - over) + 'px'; };
   fit(); addEventListener('resize', fit); onCleanup(() => removeEventListener('resize', fit)); }
 // ---- drag with the mouse (edit mode): a widget on the board, or a form from the library
 function bdCell(ev){ const b = document.getElementById('bdBoard').getBoundingClientRect(), gap = 12, cw = (b.width - 11 * gap) / 12, rh = (b.height - 5 * gap) / 6;
