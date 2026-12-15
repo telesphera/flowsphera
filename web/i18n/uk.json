@@ -2679,7 +2679,6 @@
  "interface of a device": "інтерфейс пристрою",
  "min (event «Site went quiet»)": "хв (подія «Сайт мовчить»)",
  "minutes: a number": "хвилини: число",
- "no traffic in the period": "трафіку за період немає",
  "no traffic since {t}": "трафіку немає з {t}",
  "not an interface: {value}": "це не інтерфейс: {value}",
  "nothing reached a site by networks for the minutes set in its dialog (a tunnel or the link to it down); only the sites that asked for it": "до сайту за мережами нічого не йшло стільки хвилин, скільки задано в його діалозі (тунель або канал до нього впав); лише для сайтів, які цього попросили",
@@ -2731,5 +2730,7 @@
  "estimate": "приблизно",
  "Sampled export ({names}: 1 of up to {n} packets): volumes are scaled up and close for busy hosts and links, but short sessions and quiet hosts may be missing or rough. For exact per-host figures export every flow (1:1).": "Експорт із семплінгом ({names}: 1 з до {n} пакетів): обсяги перераховано, і для завантажених хостів і каналів вони близькі до справжніх, але короткі сесії та тихі хости можуть бути пропущені або неточні. Для точних цифр по кожному хосту експортуйте всі потоки (1:1).",
  "Every flow means more records per second: above {n} records/s that needs a Pro license.": "Усі потоки — це більше записів за секунду: понад {n} записів/с потрібна ліцензія Pro.",
- "traffic in the hour to {t}": "трафік у годину до {t}"
+ "traffic in the hour to {t}": "трафік у годину до {t}",
+ "last traffic unknown: detection is off": "останній трафік невідомий: виявлення вимкнено",
+ "no traffic in a day": "немає трафіку за добу"
 }

@@ -123,75 +123,97 @@ class Quiet(unittest.TestCase):
         self.assertEqual(len(self.run_q(now, {}, newest=0, hourly=now - 3 * 3600)), 1)
         self.assertEqual(self.run_q(now, {}, newest=0, hourly=0), [], 'never seen: counted from now')
 
-    def test_every_site_followed_and_the_page_reads_it(self):
-        """(review 15.12) the page's «last traffic» is the detector's own record (no hours of records scanned on every
-        load, and no page / detection disagreement): a site without quiet minutes is followed too, nothing raised for it"""
-        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, {**AZ, 'quiet_min': 0}]})
-        now = int(api.time.time())
-        self.assertEqual(self.run_q(now, {}, newest=now - 40), [])
+    def seen_file(self):
         with open(os.path.join(common.STATE_DIR, 'vsite_seen.json')) as f:
-            kept = json.load(f)
+            return json.load(f)
+
+    def sid(self):
         az = common.site_named('azure', ())
-        sid = str(az.get('id') or az['name'])
-        self.assertEqual((kept[sid], kept['_at']), (now - 40, now))
-        with mock.patch.object(api, 'ch', side_effect=AssertionError('no query while the record is fresh')):
-            self.assertEqual(api.vsite_last(az, '1', {}), (now - 40, True))
-        os.utime(os.path.join(common.STATE_DIR, 'vsite_seen.json'))
-        with open(os.path.join(common.STATE_DIR, 'vsite_seen.json'), 'w') as f:
-            json.dump({sid: now - 40, '_at': now - 600}, f)              # stale (the detection is off): ask, 10 min then a day
+        return az, str(az.get('id') or az['name'])
+
+    def run_how(self, now, seen, how, newest=0, last_hour=0, hourly=0, fail=False):
+        """the detector's minute with fake answers: newest = the last QUIET_LOOK, last_hour = the first look's hour of
+        records, hourly = the hourly totals' newest bucket"""
         asked = []
         def ch(sql, params=None, fmt=None, **kw):
-            asked.append(sql)
-            return [{'t': 0}] if 'INTERVAL 1 HOUR' in sql else [{'t': now - 3 * 3600}]
-        with mock.patch.object(api, 'ch', ch):
-            self.assertEqual(api.vsite_last(az, '1', {}), (now - 2 * 3600, False))      # the hour's END, as the detection; not exact
-        self.assertTrue('INTERVAL 1 HOUR' in asked[0] and 'agg_conv' in asked[1] and 'toStartOfHour(now())' in asked[1])
+            asked.append((sql, params))
+            if 'exporter_stats' in sql:
+                return [{'n': 1}]
+            if fail:
+                raise detect.CHError('Timeout exceeded')
+            if 'agg_conv' in sql:
+                return [{'t': hourly}]
+            return [{'t': last_hour if params.get('c') == now - 3600 else newest}]
+        with mock.patch.object(detect, 'ch', ch):
+            return detect.site_quiet(now, seen, how), asked
 
-    def test_the_first_look_guess_never_reaches_the_page(self):
-        """(review round 3) a site not seen yet starts from a guess (now, or the hour's end); the page's file gets only real
-        record times, and the first real record replaces the guess even when it is older (export lag)"""
-        now, seen, real = int(api.time.time()), {}, set()
-        az = common.site_named('azure', ())
-        sid = str(az.get('id') or az['name'])
-        def run(newest, hourly=0):
-            def ch(sql, params=None, fmt=None, **kw):
-                return [{'n': 1}] if 'exporter_stats' in sql else [{'t': hourly}] if 'agg_conv' in sql else [{'t': newest}]
-            with mock.patch.object(detect, 'ch', ch):
-                detect.site_quiet(now, seen, real)
-            with open(os.path.join(common.STATE_DIR, 'vsite_seen.json')) as f:
-                return json.load(f)
-        self.assertNotIn(sid, run(newest=0))                          # the guess (now) is not written
-        self.assertEqual(seen[sid], now)
-        self.assertEqual(run(newest=now - 30)[sid], now - 30)         # a real record 30 s old replaces it, not max(guess, real)
+    def test_every_site_followed_and_the_page_reads_only_the_file(self):
+        """(review 15.12) the detection is the one place that knows a site's last traffic; the page reads its file and
+        runs NO query; a site without quiet minutes is followed too (nothing raised for it)"""
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, {**AZ, 'quiet_min': 0}]})
+        az, sid = self.sid()
+        now = int(api.time.time())
+        hits, _ = self.run_how(now, {}, {}, newest=now - 40)
+        self.assertEqual(hits, [])
+        self.assertEqual((self.seen_file()[sid], self.seen_file()['_at']), ([now - 40, 'record'], now))
+        with mock.patch.object(api, 'ch', side_effect=AssertionError('the page scans nothing')):
+            self.assertEqual(api.vsite_last(az), (now - 40, 'record'))
+        with open(os.path.join(common.STATE_DIR, 'vsite_seen.json'), 'w') as f:
+            json.dump({sid: [now - 40, 'record'], '_at': now - 600}, f)       # the detection stopped 10 min ago
+        with mock.patch.object(api, 'ch', side_effect=AssertionError('the page scans nothing')):
+            self.assertEqual(api.vsite_last(az), (None, 'unknown'))
+
+    def test_first_look_kinds(self):
+        """(review) the first look: a record of the last hour is real; else the end of the last COMPLETE hour (whole UTC
+        hours, as the totals' buckets; never later than the current hour's start + nothing); else none (from now)"""
+        az, sid = self.sid()
+        now = 1_800_000_000 + 1234                                            # 20 min 34 s into an hour
+        seen, how = {}, {}
+        self.run_how(now, seen, how, last_hour=now - 20 * 60)
+        self.assertEqual((seen[sid], how[sid]), (now - 20 * 60, 'record'))
+        seen, how = {}, {}
+        _, asked = self.run_how(now, seen, how, hourly=now - now % 3600 - 3600)
+        self.assertEqual((seen[sid], how[sid]), (now - now % 3600, 'hour'))   # the end of the previous hour
+        agg = [p for sql, p in asked if 'agg_conv' in sql][0]
+        self.assertEqual(agg['h'], now - now % 3600)                          # only complete hours, in UTC
+        seen, how = {}, {}
+        self.run_how(now, seen, how)
+        self.assertEqual((seen[sid], how[sid]), (now, 'none'))
+        self.assertEqual(self.seen_file()[sid], [now, 'none'])
+
+    def test_a_real_record_replaces_a_guess(self):
+        az, sid = self.sid()
+        now = 1_800_000_000
+        seen, how = {sid: now}, {sid: 'none'}
+        self.run_how(now + 60, seen, how, newest=now - 30)                    # older than the guess (export lag)
+        self.assertEqual((seen[sid], how[sid]), (now - 30, 'record'))
+        self.run_how(now + 120, seen, how, newest=now - 90)                   # an older real record never goes back
+        self.assertEqual(seen[sid], now - 30)
+
+    def test_a_failed_query_skips_the_site_only(self):
+        az, sid = self.sid()
+        hits, _ = self.run_how(1_800_000_000, {}, {}, fail=True)
+        self.assertEqual(hits, [])
+        self.assertIn('_at', self.seen_file())                                # the file is still written
+
+    def test_the_page_says_quiet_exactly_when_the_detection_does(self):
+        az, sid = self.sid()
+        now = int(api.time.time())
+        for t, how, quiet in ((now - 16 * 60, 'record', True), (now - 10 * 60, 'record', False), (now - 20 * 60, 'none', True)):
+            with open(os.path.join(common.STATE_DIR, 'vsite_seen.json'), 'w') as f:
+                json.dump({sid: [t, how], '_at': now}, f)
+            hits, _ = self.run_how(now, {sid: t}, {sid: how})
+            self.assertEqual(bool(hits), quiet, (t, how))
+            last, h = api.vsite_last(az)
+            page_quiet = bool(15 and last and now - last >= 15 * 60)
+            self.assertEqual(page_quiet, quiet, (t, how))
 
     def test_the_detection_reads_a_tunnel_site_on_its_devices(self):
-        """(review round 3) as the page: a site with interfaces only on their devices"""
         cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': [['192.0.2.2', 12]]}, {'192.0.2.2': ['192.0.2.9']})
         self.assertEqual(p['vd'], ['192.0.2.2', '192.0.2.9'])
         self.assertTrue(cond.startswith('(exporter IN {vd:Array(String)} AND ('))
-        # (round 4) networks alone: on the devices that count the real sites (Kyiv's 192.0.2.1), as the page
         cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': []}, {'192.0.2.1': []})
-        self.assertEqual(p['vd'], ['192.0.2.1'])
-        self.assertTrue(cond.startswith('(exporter IN {vd:Array(String)} AND ('))
-
-    def test_first_look_reads_the_last_hour_like_the_page(self):
-        """(round 4) the detector's first look and the page agree: a record of the last hour is a real time; only a
-        complete earlier hour's end otherwise (never «now» for traffic earlier in this hour)"""
-        now, seen, real = 1_800_000_000, {}, set()
-        az = common.site_named('azure', ())
-        sid = str(az.get('id') or az['name'])
-        asked = []
-        def ch(sql, params=None, fmt=None, **kw):
-            asked.append(sql)
-            if 'exporter_stats' in sql:
-                return [{'n': 1}]
-            if params and params.get('c') == now - 3600:
-                return [{'t': now - 20 * 60}]                    # 20 min ago, in the last hour
-            return [{'t': 0}]
-        with mock.patch.object(detect, 'ch', ch):
-            hits = detect.site_quiet(now, seen, real)
-        self.assertEqual((seen[sid], sid in real), (now - 20 * 60, True))
-        self.assertEqual(len(hits), 1)                           # quiet_min 15 < 20: told at once, as the page says
+        self.assertNotIn('exporter IN', cond)                                 # networks alone: any device that saw it
 
     def test_nothing_received_at_all(self):
         self.assertEqual(self.run_q(1_800_000_000, {}, newest=0, hourly=0, anything=0), [])

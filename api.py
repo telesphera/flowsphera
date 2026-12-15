@@ -3464,29 +3464,25 @@ def api_sites_summary(q):
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}, 'overlap': overlap}
 
 
-def vsite_last(x, cond, vp):
-    """(review 15.12, round 4) The newest record of a site by networks -> (unix or 0, exact?), independent of the page's
-    period and found the same way as the «site went quiet» detection (detect.vsite_first_look): the detector's own record
-    (STATE_DIR/vsite_seen.json, fresh within 5 minutes), else the records of the last hour (exact), else the last
-    COMPLETE hour of a day's hourly totals — its end, never later than the current hour's start, so never «just now»."""
-    sid, now = str(x.get('id') or x['name']), time.time()
+def vsite_last(x):
+    """(review 15.12) When a site by networks last had traffic -> (unix or None, how): read from the «site went quiet»
+    detection's own record (STATE_DIR/vsite_seen.json, written every minute by the collector), so the page and the
+    events always agree and the page scans no records. how: 'record' | 'hour' (the end of the hour with its traffic) |
+    'none' (nothing in a day; counted from when the detection first looked) | 'unknown' (the detection is not running)."""
+    sid = str(x.get('id') or x['name'])
     try:
         with open(os.path.join(STATE_DIR, 'vsite_seen.json')) as f:
             seen = json.load(f)
-        if now - float(seen.get('_at') or 0) < 300 and int(seen.get(sid) or 0):
-            return int(seen[sid]), True
-    except (OSError, ValueError, TypeError, AttributeError):
+        if time.time() - float(seen.get('_at') or 0) < 300 and isinstance(seen.get(sid), list):
+            return int(seen[sid][0]), str(seen[sid][1])
+    except (OSError, ValueError, TypeError, AttributeError, IndexError):
         pass
-    raw = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= now() - INTERVAL 1 HOUR AND {cond}", vp, fmt='JSON')
-    if raw and int(raw[0]['t']):
-        return int(raw[0]['t']), True
-    hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= now() - INTERVAL 1 DAY AND ts < toStartOfHour(now()) AND {cond}", vp, fmt='JSON')
-    return (int(hr[0]['t']) + 3600 if hr and int(hr[0]['t']) else 0), False
+    return None, 'unknown'
 
 
 def vsite_part(x, q, step, evs):
     """(2.14.0, #23) A site by networks on the Sites page: what went to it (up) and came from it (down), its top service, a
-    series, its last traffic (the newest records of 2 hours exactly, else the hour of the rollups) and its quiet events.
+    series, its last traffic (vsite_last: the quiet detection's own record) and its quiet events.
     Any kind of traffic (scope() makes a site by networks «all»); the page's other filters apply."""
     where, p, rng, _ = scope({**q, 't': ['all']})
     cond, cols = vsite_cond(x, p, 'vs')
@@ -3496,14 +3492,15 @@ def vsite_part(x, q, step, evs):
     p['step'] = step
     ser = ch(f"SELECT toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({{step:UInt32}}))) AS t, sum(bytes) AS b "
              f"FROM {src(p, c, bucketed=True)} AND {cond} GROUP BY t ORDER BY t", p, fmt='JSON')
-    last, exact = vsite_last(x, cond, {k: v for k, v in p.items() if k.startswith('vs')})
+    last, how = vsite_last(x)
     quiet = int(x.get('quiet_min') or 0)
     ev = [e for e in evs if e.get('kind') == 'site_quiet' and ((e.get('info') or {}).get('site') == x['name'] or e.get('site') == x['name'])]
     r = t[0] if t else {}
     return {'up': int(r.get('up') or 0), 'down': int(r.get('down') or 0), 'flows': int(r.get('flows') or 0),
             'top_service': svc[0]['service'] if svc else '', 'top_bytes': int(svc[0]['b']) if svc else 0,
-            'series': [[int(z['t']), int(z['b'])] for z in ser], 'online': None, 'last': last or None, 'last_exact': exact,
-            'quiet': bool(quiet and (not last or time.time() - last >= quiet * 60)),
+            'series': [[int(z['t']), int(z['b'])] for z in ser], 'online': None, 'last': last if how in ('record', 'hour') else None, 'last_how': how,
+            # the same test as the detection's, on the same time: quiet exactly when its event is raised
+            'quiet': bool(quiet and last and time.time() - last >= quiet * 60),
             'events': len(ev), 'events_crit': 0, 'events_warn': len(ev)}
 
 

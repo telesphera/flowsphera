@@ -1212,7 +1212,7 @@ function sitesList(d, n){
     const anyOn = sites.some(x => x.online > 0);        // nothing sends at all: the collector's matter (the banner), no site is «silent»
     const big = Math.max(1, ...sites.map(x => x.up + x.down)), dot = x => x.kind === 'nets' ? (x.quiet ? 'warn' : 'virt') : !x.devices.length || !anyOn ? 'off' : x.online === x.devices.length ? 'ok' : x.online ? 'warn' : 'crit';
     // (2.14.0, #23) a site by networks: its last traffic (it sends no flows, nothing is «on air»)
-    const state = x => x.kind === 'nets' ? (x.quiet ? `<span style="color:${AMBER}">${T('quiet')}</span>` : x.last ? (x.last_exact === false ? T('traffic in the hour to {t}', {t:agoAt(x.last)}) : T('traffic {t}', {t:agoAt(x.last)})) : T('no traffic'))
+    const state = x => x.kind === 'nets' ? (x.quiet ? `<span style="color:${AMBER}">${T('quiet')}</span>` : x.last_how === 'unknown' ? T('last traffic unknown: detection is off') : x.last ? (x.last_how === 'hour' ? T('traffic in the hour to {t}', {t:agoAt(x.last)}) : T('traffic {t}', {t:agoAt(x.last)})) : T('no traffic in a day'))
       : anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length});
     return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
       <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${state(x)}</span>
@@ -1855,7 +1855,8 @@ function vSites(){
   const quiet = x => x.kind === 'nets' ? !!x.quiet : anyOn && x.devices.length && !x.online;
   const vtag = x => x.kind === 'nets' ? `<span class="st-tg virt" title="${T('A site by networks: it sends no flows of its own; its traffic is seen through the devices of your sites')}">${T('by networks')}</span>` : '';
   // (review round 3) a time known only from an hour's totals is said as such, never as an exact moment
-  const lastTxt = x => !x.last ? T('no traffic in the period') : x.last_exact === false ? T('traffic in the hour to {t}', {t:agoAt(x.last)}) : T('traffic {t}', {t:agoAt(x.last)});
+  const lastTxt = x => x.last_how === 'unknown' ? T('last traffic unknown: detection is off') : !x.last ? T('no traffic in a day')
+    : x.last_how === 'hour' ? T('traffic in the hour to {t}', {t:agoAt(x.last)}) : T('traffic {t}', {t:agoAt(x.last)});
   const noSince = x => x.kind === 'nets' ? T('no traffic since {t}', {t:since(x)}) : T('no flows since {t}', {t:since(x)});
   const since = x => x.last ? evTime(new Date(x.last * 1000).toISOString().slice(0, 19).replace('T', ' ')) : T('over a day ago');
   // relative to the point of view: hops from it (Path analysis: hops from the internet); the nearer end sends «download»

@@ -155,8 +155,8 @@ case "${1:-}" in
         break
       done
     fi
-    # (review round 3) from stopping the web to starting it again nothing may end this script: Ctrl+C, a closed SSH session
-    # TERM or Ctrl+\\ are IGNORED for these seconds (the commands started here inherit it), so the web is always started again
+    # (review) from stopping the web to starting it again nothing may end this script: the signals INT (Ctrl+C), QUIT,
+    # HUP (a closed SSH session) and TERM are IGNORED for these seconds (inherited by the commands), so the web always starts again
     trap '' INT TERM HUP QUIT
     web=$(systemctl is-active flowsphera-web 2>/dev/null)
     [ "$web" = active ] && systemctl stop flowsphera-web
