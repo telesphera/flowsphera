@@ -5800,7 +5800,7 @@ function openSite(site, pre){
     <p class="nat" id="fSite" role="status"></p>
     <div id="stNetSec"${kind === 'nets' ? '' : ' hidden'}>
       <h4 style="margin:4px 0 0">${T('What belongs to the site')}</h4>
-      <p class="note" style="margin:4px 0">${T('Its networks and/or the interface of your device it is reached through (a tunnel). Its traffic is counted from the devices of your sites that carry it: it sends no flows itself, so the map shows «traffic N min ago» instead of «on air».')}</p>
+      <p class="note" style="margin:4px 0">${T('Its networks and/or the interface of your device it is reached through (a tunnel). It sends no flows itself, so the map shows «traffic N min ago» instead of «on air». Its traffic is counted on the edge devices of your sites — or, when an interface is listed, only on that interface’s device: then traffic of its networks that bypasses the tunnel is not in its totals (so no flow is ever counted twice).')}</p>
       <div class="stnets" id="stNets"></div>
       <div class="stnetadd"><label>${T('Network')}<input id="stNetIn" class="mono" list="stNetList" placeholder="10.50.0.0/16" autocomplete="off"></label>
         <label>${T('or an interface of a device')}<span class="stifpick"><select id="stIfDev"><option value="">${T('— device —')}</option>${META.devices.map(d => `<option value="${esc(d.ip)}">${esc(d.name)}</option>`).join('')}</select><select id="stIfIdx" disabled><option value="">${T('— interface —')}</option></select></span></label></div>
