@@ -1174,6 +1174,10 @@ def vsite_sql(x, aliases):
     nets = list(x.get('nets') or [])
     ifs = [f'{a}#{int(i)}' for d, i in x.get('ifaces') or [] for a in [d] + aliases.get(d, [])]
     devs = sorted({a.rsplit('#', 1)[0] for a in ifs})     # (review round 3) as the page: a site with interfaces only on their devices
+    if not devs and nets:                                  # (round 4) networks alone: on the devices that count the real sites
+        import common
+        devs = sorted({a for s in common.sites_all(list(aliases)) if not common.site_virtual(s) for d in common.site_counted(s)
+                       for a in [d] + aliases.get(d, [])})
     parts = ([f"arrayExists(r -> isIPAddressInRange(if({c} = '', '0.0.0.0', {c}), r), {{vn:Array(String)}})" for c in ('int_ip', 'ext_ip')] if nets else []) \
         + (["has({vi:Array(String)}, concat(toString(exporter), '#', toString(in_if)))", "has({vi:Array(String)}, concat(toString(exporter), '#', toString(out_if)))"] if ifs else [])
     cond = '(' + (' OR '.join(parts) or '0') + ')'
@@ -1209,8 +1213,16 @@ def site_quiet(now, seen, real=None):
             seen[sid] = max(seen[sid], t) if sid in real else t    # the first real record replaces the first look's guess
             real.add(sid)
         elif sid not in seen:
-            h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 86400}, fmt='JSON')
-            seen[sid] = min(now, int(h[0]['t']) + 3600) if h and int(h[0]['t']) else now      # never seen: counted from now
+            # (review round 4) the first look as the Sites page: the records of the last hour (a real time), else the end
+            # of the last COMPLETE hour of a day's totals, else counted from now (never seen: no alarm at once)
+            r1 = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 3600}, fmt='JSON')
+            if r1 and int(r1[0]['t']):
+                seen[sid] = int(r1[0]['t'])
+                real.add(sid)
+            else:
+                h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND ts < toStartOfHour(now()) AND {cond}",
+                       {**p, 'c': now - 86400}, fmt='JSON')
+                seen[sid] = int(h[0]['t']) + 3600 if h and int(h[0]['t']) else now
         quiet = int(x.get('quiet_min') or 0)
         if quiet and now - seen[sid] >= quiet * 60:
             out.append({'kind': 'site_quiet', 'key': sid, 'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0,

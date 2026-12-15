@@ -3465,11 +3465,10 @@ def api_sites_summary(q):
 
 
 def vsite_last(x, cond, vp):
-    """(review 15.12) The newest record of a site by networks -> (unix or 0, exact?), independent of the page's period
-    and the same as the «site went quiet» detection sees: the detector's own minute-by-minute record (STATE_DIR/
-    vsite_seen.json, fresh within 5 minutes), else the last 10 minutes of records, else the hourly totals of a day (the
-    hour's end, as the detector starts). Before, every load scanned 2 hours of records per site, and with a 1-hour period
-    a site last heard 3 hours ago looked quiet to the page while the detection (a day back) raised nothing."""
+    """(review 15.12, round 4) The newest record of a site by networks -> (unix or 0, exact?), independent of the page's
+    period and found the same way as the «site went quiet» detection (detect.vsite_first_look): the detector's own record
+    (STATE_DIR/vsite_seen.json, fresh within 5 minutes), else the records of the last hour (exact), else the last
+    COMPLETE hour of a day's hourly totals — its end, never later than the current hour's start, so never «just now»."""
     sid, now = str(x.get('id') or x['name']), time.time()
     try:
         with open(os.path.join(STATE_DIR, 'vsite_seen.json')) as f:
@@ -3478,13 +3477,11 @@ def vsite_last(x, cond, vp):
             return int(seen[sid]), True
     except (OSError, ValueError, TypeError, AttributeError):
         pass
-    raw = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= now() - INTERVAL 10 MINUTE AND {cond}", vp, fmt='JSON')
+    raw = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= now() - INTERVAL 1 HOUR AND {cond}", vp, fmt='JSON')
     if raw and int(raw[0]['t']):
         return int(raw[0]['t']), True
-    hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= now() - INTERVAL 1 DAY AND {cond}", vp, fmt='JSON')
-    # (review round 3) the hour's END, as the detection starts (quiet never sooner than it says); not exact: the page says
-    # «traffic in the hour to …» for it, never «just now»
-    return (min(int(now), int(hr[0]['t']) + 3600) if hr and int(hr[0]['t']) else 0), False
+    hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= now() - INTERVAL 1 DAY AND ts < toStartOfHour(now()) AND {cond}", vp, fmt='JSON')
+    return (int(hr[0]['t']) + 3600 if hr and int(hr[0]['t']) else 0), False
 
 
 def vsite_part(x, q, step, evs):

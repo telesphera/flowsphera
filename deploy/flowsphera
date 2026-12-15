@@ -156,13 +156,13 @@ case "${1:-}" in
       done
     fi
     # (review round 3) from stopping the web to starting it again nothing may end this script: Ctrl+C, a closed SSH session
-    # or TERM are IGNORED for these seconds (the commands started here inherit it), so the web is always started again
-    trap '' INT TERM HUP
+    # TERM or Ctrl+\\ are IGNORED for these seconds (the commands started here inherit it), so the web is always started again
+    trap '' INT TERM HUP QUIT
     web=$(systemctl is-active flowsphera-web 2>/dev/null)
     [ "$web" = active ] && systemctl stop flowsphera-web
     printf '%s' "$pw" | au reset "$who"; rc=$?
     [ "$web" = active ] && systemctl start flowsphera-web
-    trap - INT TERM HUP
+    trap - INT TERM HUP QUIT
     case $rc in
       0) logger -t flowsphera "password of user «$who» reset on the server by ${SUDO_USER:-root}" 2>/dev/null
          echo "$(t 'The password of' 'Пароль користувача') «$who» $(t 'is changed; their sessions are ended.' 'змінено; усі його сесії завершено.')"

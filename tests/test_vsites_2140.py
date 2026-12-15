@@ -142,10 +142,10 @@ class Quiet(unittest.TestCase):
         asked = []
         def ch(sql, params=None, fmt=None, **kw):
             asked.append(sql)
-            return [{'t': 0}] if 'INTERVAL 10 MINUTE' in sql else [{'t': now - 3 * 3600}]
+            return [{'t': 0}] if 'INTERVAL 1 HOUR' in sql else [{'t': now - 3 * 3600}]
         with mock.patch.object(api, 'ch', ch):
             self.assertEqual(api.vsite_last(az, '1', {}), (now - 2 * 3600, False))      # the hour's END, as the detection; not exact
-        self.assertTrue('INTERVAL 10 MINUTE' in asked[0] and 'agg_conv' in asked[1] and 'INTERVAL 1 DAY' in asked[1])
+        self.assertTrue('INTERVAL 1 HOUR' in asked[0] and 'agg_conv' in asked[1] and 'toStartOfHour(now())' in asked[1])
 
     def test_the_first_look_guess_never_reaches_the_page(self):
         """(review round 3) a site not seen yet starts from a guess (now, or the hour's end); the page's file gets only real
@@ -169,8 +169,29 @@ class Quiet(unittest.TestCase):
         cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': [['192.0.2.2', 12]]}, {'192.0.2.2': ['192.0.2.9']})
         self.assertEqual(p['vd'], ['192.0.2.2', '192.0.2.9'])
         self.assertTrue(cond.startswith('(exporter IN {vd:Array(String)} AND ('))
-        cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': []}, {})
-        self.assertNotIn('exporter IN', cond)
+        # (round 4) networks alone: on the devices that count the real sites (Kyiv's 192.0.2.1), as the page
+        cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': []}, {'192.0.2.1': []})
+        self.assertEqual(p['vd'], ['192.0.2.1'])
+        self.assertTrue(cond.startswith('(exporter IN {vd:Array(String)} AND ('))
+
+    def test_first_look_reads_the_last_hour_like_the_page(self):
+        """(round 4) the detector's first look and the page agree: a record of the last hour is a real time; only a
+        complete earlier hour's end otherwise (never «now» for traffic earlier in this hour)"""
+        now, seen, real = 1_800_000_000, {}, set()
+        az = common.site_named('azure', ())
+        sid = str(az.get('id') or az['name'])
+        asked = []
+        def ch(sql, params=None, fmt=None, **kw):
+            asked.append(sql)
+            if 'exporter_stats' in sql:
+                return [{'n': 1}]
+            if params and params.get('c') == now - 3600:
+                return [{'t': now - 20 * 60}]                    # 20 min ago, in the last hour
+            return [{'t': 0}]
+        with mock.patch.object(detect, 'ch', ch):
+            hits = detect.site_quiet(now, seen, real)
+        self.assertEqual((seen[sid], sid in real), (now - 20 * 60, True))
+        self.assertEqual(len(hits), 1)                           # quiet_min 15 < 20: told at once, as the page says
 
     def test_nothing_received_at_all(self):
         self.assertEqual(self.run_q(1_800_000_000, {}, newest=0, hourly=0, anything=0), [])
