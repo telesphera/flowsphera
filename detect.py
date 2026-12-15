@@ -1191,7 +1191,7 @@ def load_vsite_seen():
     try:
         with open(os.path.join(STATE_DIR, VSITE_FILE)) as f:
             d = json.load(f)
-        items = {k: v for k, v in d.items() if isinstance(v, list) and len(v) >= 2}
+        items = {k: v for k, v in d.items() if isinstance(v, list) and len(v) >= 2 and v[1] != 'error' and int(v[0] or 0)}
         seen = {k: int(v[0]) for k, v in items.items()}
         how = {k: str(v[1]) for k, v in items.items()}
         how.update({k + '\0sig': str(v[2]) for k, v in items.items() if len(v) > 2})
@@ -1214,9 +1214,9 @@ def site_quiet(now, seen, how=None):
     sites = list(common.virtual_sites())
     how = {k: 'record' for k in seen} if how is None else how
     sids = {str(x.get('id') or x['name']) for x in sites}
-    for k in [k for k in seen if k not in sids]:                       # a site deleted meanwhile
-        seen.pop(k, None), how.pop(k, None), how.pop(k + '\0sig', None)
-    out = []
+    for k in [k for k in list(seen) + [k.split('\0')[0] for k in how] if k not in sids]:     # a site deleted meanwhile
+        seen.pop(k, None), how.pop(k, None), how.pop(k + '\0sig', None), how.pop(k + '\0err', None)
+    out, receiving = [], True
     if sites:
         any_rec = ch("SELECT count() AS n FROM exporter_stats WHERE ts >= toDateTime({c:UInt32})", {'c': now - 300}, fmt='JSON')
         receiving = bool(any_rec and int(any_rec[0]['n']))
@@ -1251,7 +1251,10 @@ def site_quiet(now, seen, how=None):
                             seen[sid], how[sid] = now, 'none'
             except (CHError, OSError) as ex:
                 print(f'[flowsphera] WARN site {x["name"]}: its traffic could not be read this minute: {str(ex)[:160]}', flush=True)
+                if sid not in seen:
+                    how[sid + '\0err'] = '1'                     # (round 7) the page says so instead of «looking…» for ever
                 continue
+            how.pop(sid + '\0err', None)
             quiet = int(x.get('quiet_min') or 0)
             if quiet and now - seen[sid] >= quiet * 60:
                 out.append({'kind': 'site_quiet', 'key': sid, 'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0,
@@ -1259,7 +1262,10 @@ def site_quiet(now, seen, how=None):
     path = os.path.join(common.STATE_DIR, VSITE_FILE)
     try:
         with open(path + '.tmp', 'w') as f:
-            json.dump({**{k: [v, how.get(k, 'record'), how.get(k + '\0sig', '')] for k, v in seen.items()}, '_at': now}, f)
+            # (round 7) '_rx': whether anything at all arrives — while nothing does, the detection raises no event and the
+            # page shows no site quiet either (the collector's matter, not the sites')
+            errs = {k.split('\0')[0]: [0, 'error', how.get(k.split('\0')[0] + '\0sig', '')] for k in how if k.endswith('\0err')}
+            json.dump({**errs, **{k: [v, how.get(k, 'record'), how.get(k + '\0sig', '')] for k, v in seen.items()}, '_at': now, '_rx': receiving}, f)
         os.replace(path + '.tmp', path)
     except OSError:
         pass

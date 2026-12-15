@@ -233,6 +233,17 @@ class Quiet(unittest.TestCase):
         self.run_how(now + 120, seen, how, newest=now + 100)
         self.assertNotIn('gone', seen)
         self.assertNotIn('gone', self.seen_file())
+        # (round 7) nothing arrives: the page judges no site quiet (no event either); a failing first look says «error»
+        with mock.patch.object(detect, 'ch', ch_none):
+            detect.site_quiet(now + 3 * 3600, seen, how)
+        self.assertIs(self.seen_file()['_rx'], False)
+        self.assertIsNone(api.vsite_last(common.site_named('azure', ()))[2])
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, {**AZ, 'id': az.get('id'), 'nets': ['10.70.0.0/16']}]})
+        self.run_how(now + 4 * 3600, seen, how, fail=True)
+        self.assertEqual(self.seen_file()[sid][:2], [0, 'error'])
+        self.assertEqual(api.vsite_last(common.site_named('azure', ()))[:2], (None, 'error'))
+        self.assertNotIn(sid, detect.load_vsite_seen()[0])                          # an error is never loaded as a time
+        self.run_how(now + 4 * 3600 + 60, seen, how, newest=now + 4 * 3600)
         s2, h2 = detect.load_vsite_seen()                                           # a restart
         self.assertEqual((s2[sid], h2[sid], h2[sid + '\0sig']), (seen[sid], 'record', how[sid + '\0sig']))
 

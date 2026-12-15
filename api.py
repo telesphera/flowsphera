@@ -3472,7 +3472,8 @@ def vsite_last(x):
     read from the «site went quiet» detection's own record (STATE_DIR/vsite_seen.json, written every minute by the
     collector), so the page and the events always agree and the page scans no records. how: 'record' | 'hour' (the end
     of the hour with its traffic) | 'none' (nothing in a day) | 'pending' (a site the detection has not looked at yet)
-    | 'unknown' (the detection is not running: no file, or none written for VSITE_STALE)."""
+    | 'error' (its records could not be read) | 'unknown' (the detection is not running: no file, or none written for
+    VSITE_STALE). The minute is None while nothing at all arrives (then no site is quiet, as no event is raised)."""
     sid = str(x.get('id') or x['name'])
     try:
         with open(os.path.join(STATE_DIR, 'vsite_seen.json')) as f:
@@ -3480,7 +3481,11 @@ def vsite_last(x):
         at = float(seen.get('_at') or 0)
         if time.time() - at < VSITE_STALE:
             v = seen.get(sid)
-            return (int(v[0]), str(v[1]), at) if isinstance(v, list) and len(v) >= 2 else (None, 'pending', at)
+            if seen.get('_rx') is False:
+                at = None                         # (round 7) nothing arrives at all: no site is judged quiet, as the detection
+            if isinstance(v, list) and len(v) >= 2:
+                return (int(v[0]) or None, str(v[1]), at)
+            return None, 'pending', at
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return None, 'unknown', None

@@ -2733,5 +2733,6 @@
  "traffic in the hour to {t}": "трафік у годину до {t}",
  "last traffic unknown: detection is off": "останній трафік невідомий: виявлення вимкнено",
  "no traffic in a day": "немає трафіку за добу",
- "looking for its traffic…": "шукаємо його трафік…"
+ "looking for its traffic…": "шукаємо його трафік…",
+ "its traffic could not be read — see the collector log": "його трафік не вдалося прочитати — див. журнал колектора"
 }
