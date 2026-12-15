@@ -63,16 +63,26 @@ class Filter(unittest.TestCase):
         self.assertIn("if(dir IN ('up', 'internal'), int_ip, ext_ip)", api.vsite_from(st, p, 'v'))
 
     def test_a_tunnel_on_a_device_that_counts_no_site(self):
-        """(review 15.12) the networks are read on the counting devices, an interface on its own device whatever it is:
-        a tunnel on a core router (not an edge) matched nothing before"""
+        """(review 15.12) a tunnel on a core router (not an edge) matched nothing before; (re-review) a site with interfaces is
+        read only on their devices, so one flow is never summed from two routers"""
         api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1', '192.0.2.2'], 'edge': ['192.0.2.1']},
                                   {**AZ, 'nets': [], 'ifaces': [['192.0.2.2', 12]]}]})
         st = common.site_named('azure', ())
         p = {}
         cond, _ = api.vsite_cond(st, p, 'v')
         self.assertEqual(p['vi'], ['192.0.2.2#12'])
-        self.assertNotIn('exporter IN', cond)                 # … but its tunnel is read on it
+        self.assertEqual(p['vc'], ['192.0.2.2'])              # (re-review) its tunnel is read on its own device, and only there
         self.assertNotIn('isIPAddressInRange', cond)
+
+    def test_networks_and_a_tunnel_never_summed_twice(self):
+        """(re-review 15.12) networks on the edge router + a tunnel on the core router: one flow is recorded by both; the site
+        is read only on the tunnel's device, so it counts once"""
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1', '192.0.2.2'], 'edge': ['192.0.2.1']},
+                                  {**AZ, 'ifaces': [['192.0.2.2', 12]]}]})
+        p = {}
+        cond, _ = api.vsite_cond(common.site_named('azure', ()), p, 'v')
+        self.assertEqual(p['vc'], ['192.0.2.2'])
+        self.assertTrue(cond.startswith('(exporter IN {vc:Array(String)} AND ('))
 
     def test_scope_any_traffic(self):
         where, p, _, _ = api.scope({'range': ['24h'], 't': ['internet'], 'f': [json.dumps([{'k': 'site', 'v': 'Azure'}])]})
