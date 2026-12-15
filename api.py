@@ -1063,6 +1063,15 @@ _SERVER_MSGS = {
     'unreachable': N_('the license server is unreachable — check the internet connection (or enter an FTL-… license from the vendor)'),
     'busy': N_('too many requests to the license server — try again in a minute'),
     'error': N_('license server error — try again later'),
+    # (2.14.0) «Try Pro for 30 days»
+    'had_trial': N_('this server or e-mail address has already had its trial — write to flowsphera@telesphera.net'),
+    'wrong_code': N_('the code is wrong — check the e-mail'),
+    'code_expired': N_('the code has expired — ask for a new one'),
+    'no_mail': N_('the code cannot be sent just now — try again in a few minutes or write to flowsphera@telesphera.net'),
+    'wait': N_('a code was sent less than a minute ago — check the mailbox (and the spam folder)'),
+    'network_limit': N_('too many trials from this network — write to flowsphera@telesphera.net'),
+    'too_many_tries': N_('too many wrong codes — ask for a new one'),
+    'codes_today': N_('too many codes today — try again tomorrow'),
 }
 
 
@@ -1105,6 +1114,29 @@ def post_license(body, user=''):
     except ValueError as ex:
         raise BadRequest(license_message(getattr(ex, 'code', 'invalid'), str(ex), getattr(ex, 'license', None))) from None
     return edition_info(admin=True)
+
+
+def post_license_trial(body, user=''):
+    """(2.14.0) «Try Pro for 30 days»: {email, org} -> the code goes to the e-mail; {code, accept_eula} -> the trial
+    license is activated. Nothing is sent before the administrator asks (Community sends nothing by itself)."""
+    import licensing
+    if edition()['status'] != 'community':
+        raise BadRequest(tr('A trial is for an installation without a license'))
+    try:
+        if body.get('code') is not None:
+            code = re.sub(r'\D', '', str(body['code']))
+            if len(code) != 6:
+                raise BadRequest(tr('Enter the 6 digits from the e-mail'))
+            if body.get('accept_eula') is not True:
+                raise BadRequest(tr('Accept the FlowSphera License Agreement to activate a license'))
+            save_license('', accept=(user or 'admin', 'web'), trial_code=code)
+            return edition_info(admin=True)
+        email = ' '.join(str(body.get('email') or '').split())
+        if not re.fullmatch(r'[^@\s<>"]{1,64}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,24}', email):
+            raise BadRequest(tr('Enter a valid e-mail address'))
+        return licensing.trial_request(email, ' '.join(str(body.get('org') or '').split())[:160], get_lang())
+    except ValueError as ex:
+        raise BadRequest(license_message(getattr(ex, 'code', 'error'), str(ex))) from None
 
 
 def post_license_deactivate():
@@ -4457,7 +4489,7 @@ ADMIN_GET = {'/api/devices/export', '/api/retention', '/api/dns', '/api/update',
 # (1.11.0) what an API token can never do, whatever its scope: people's accounts, the tokens themselves, the license,
 # deleting backups, and what only a browser session has
 TOKEN_DENY = {'/api/devices/import', '/api/retention', '/api/users', '/api/users/update', '/api/users/delete', '/api/tokens', '/api/tokens/delete', '/api/ldap', '/api/ldap/test', '/api/mail/delete', '/api/license',
-              '/api/license/deactivate', '/api/license/checkin', '/api/backups/delete', '/api/me/password', '/api/me/prefs',
+              '/api/license/deactivate', '/api/license/checkin', '/api/license/trial', '/api/backups/delete', '/api/me/password', '/api/me/prefs',
               '/api/logout', '/api/cancel'}
 COOKIE = 'ft_session'
 
@@ -4730,6 +4762,7 @@ class H(BaseHTTPRequestHandler):
                 '/api/license': lambda: post_license(body, user),
                 '/api/license/deactivate': post_license_deactivate,
                 '/api/license/checkin': post_license_checkin,
+                '/api/license/trial': lambda: post_license_trial(body, user),      # (2.14.0)
                 '/api/events/config': lambda: post_events_config(body),
                 '/api/events/ignore': lambda: post_events_ignore(body),
                 '/api/events/exclude': lambda: post_events_exclude(body),

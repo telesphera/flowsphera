@@ -221,6 +221,34 @@ def activate_key(key, eula=None):
     return r['license']
 
 
+def hardware_hash(hw=None):
+    """(2.14.0) An UNSALTED hash of the board's UUID and the network cards' addresses, sent only with a trial request: the
+    license binding is salted by the Instance ID, so a rewritten machine-id would look like a new server to it."""
+    hw = hw or hardware()
+    board, macs = str(hw.get('board') or ''), sorted(str(m) for m in (hw.get('macs') or []))
+    if not board and not macs:
+        return ''
+    return hashlib.sha256((board + '|' + ','.join(macs)).encode()).hexdigest()
+
+
+def trial_request(email, org='', lang='en'):
+    """(2.14.0) «Try Pro for 30 days»: the license server e-mails a code -> {'sent', 'to'}. What goes: the e-mail, the
+    organisation, the activation request (Instance ID + binding), the hardware hash, FlowSphera's version."""
+    return _post('/v1/trial/request', {'email': email, 'org': org, 'lang': lang, 'request': request_code(), 'hw': hardware_hash()})
+
+
+def trial_confirm(code, eula=None):
+    """The code from the e-mail -> the online license (FTL-…) of the 30-day trial; its lease is stored."""
+    body = {'code': code, 'request': request_code(), 'chain': _chain()}
+    if eula:
+        body['eula'] = {k: eula.get(k) for k in ('version', 'ts', 'by', 'how')}
+    r = _post('/v1/trial/confirm', body)
+    ftcore.save_lease(r['lease'], STATE_DIR)
+    _keep_chain(r)
+    _record(True)
+    return r['license']
+
+
 def checkin(text):
     """Renew the lease of the online license `text` -> a renewed license code when the vendor extended it, else
     None. ServerError(code 'revoked' | 'returned') means the license must be dropped here."""

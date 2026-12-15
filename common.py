@@ -808,15 +808,18 @@ def accept_eula(by, how):
     return rec
 
 
-def save_license(text, accept=None):
+def save_license(text, accept=None, trial_code=None):
     """Activate a license code (it must be valid for this installation now), or a license key (FTK-…) through the
     license server; '' removes the license. accept = (who, how) records the EULA acceptance first (the callers that
-    enter a license — web, CLI, installer — require it). -> edition()."""
+    enter a license — web, CLI, installer — require it). trial_code (2.14.0): the code from the trial e-mail — the
+    license server gives the 30-day trial license for it. -> edition()."""
     import licensing
     text = (text or '').strip()
-    if text and accept:
+    if (text or trial_code) and accept:
         accept_eula(*accept)
-    if ''.join(text.split()).upper().startswith('FTK'):
+    if trial_code:
+        text = licensing.trial_confirm(trial_code, eula_record())
+    elif ''.join(text.split()).upper().startswith('FTK'):
         text = licensing.activate_key(text, eula_record())   # raises licensing.ServerError with the server's reason
     if text:
         text = _check_new_license(text)      # raises LicenseError (a ValueError) with the reason

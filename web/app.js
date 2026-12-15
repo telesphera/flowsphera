@@ -4296,7 +4296,7 @@ async function editionPanel(returned){
     META = await fetch('api/meta').then(r => r.json()); editionBadge(); editionPanel(); };
   const act = document.getElementById('actBox'); if (!act || !isAdmin()) return;
   // activation: this server's identity and request on the left, the license from the vendor on the right
-  act.innerHTML = `<div class="lic-grid">
+  act.innerHTML = `${ed.status === 'community' ? trialBox(ed) : ''}<div class="lic-grid">
     <div class="lic-col">
       <div class="lic-step"><span class="lic-n">1</span><div><b>${T('Send the activation request')}</b>
         <p class="note">${T('Not needed with a license key. Without internet access, send it to your FlowSphera vendor — by e-mail, or read it out by phone from a closed network. The license will work on this server only.')}</p></div></div>
@@ -4324,6 +4324,7 @@ async function editionPanel(returned){
     <button class="btn danger" id="licOff">${ed.status === 'active' ? T('Deactivate…') : T('Remove…')}</button></div>` : ''}`;
   const say = (t, c) => { const m = document.getElementById('edMsg'); m.textContent = t; m.style.color = c || ''; };
   const refresh = async ret => { META = await fetch('api/meta').then(r => r.json()); editionBadge(); editionPanel(ret); };
+  if (ed.status === 'community') bindTrial(refresh);
   document.getElementById('reqCopy').onclick = e => copyText(ed.request, e.currentTarget);
   document.getElementById('reqSave').onclick = () => saveText(`flowsphera-request-${(ed.instance || '').replace(/-/g, '')}.txt`,
     `# FlowSphera activation request\n# Instance ID: ${ed.instance}\n# FlowSphera ${verText(META.version, META.build)}, ${new Date().toISOString().slice(0, 10)}\n${ed.request}\n`);
@@ -4346,6 +4347,43 @@ async function editionPanel(returned){
     try { const r = await apiPost('license/deactivate', {}); await refresh(r.released ? 'released' : r.return_code); } catch (e) { alert(e.message); } };
 }
 // (2.12.2) the License Agreement next to the license field: a checkbox (activation needs it) + the last acceptance here
+// (2.14.0) «Try Pro for 30 days»: e-mail -> a code from the license server -> the trial license. Only on an installation
+// without a license; the box says exactly what is sent (Community sends nothing by itself).
+function trialBox(ed){
+  return `<section class="trial" id="trialBox" aria-labelledby="trialH">
+    <div class="trial-head"><div><h3 id="trialH">${T('Try FlowSphera Pro free for 30 days')}</h3>
+      <p class="note">${T('No records/s limit and 90 days of flow details while it runs. One trial per server and e-mail address; afterwards the Community limits apply again and the records already stored are kept.')}</p></div>
+      <button class="btn primary" id="trialGo" aria-expanded="false" aria-controls="trialForm">${T('Try Pro for 30 days')}</button></div>
+    <form id="trialForm" class="form" hidden novalidate>
+      <div class="trial-step" id="trialS1"><label>${T('Your e-mail')}<input id="trialMail" type="email" autocomplete="email" required maxlength="160"></label>
+        <label>${T('Organisation (optional)')}<input id="trialOrg" maxlength="160" autocomplete="organization"></label>
+        <button class="btn primary" id="trialSend" type="button">${T('Send the code')}</button></div>
+      <div class="trial-step" id="trialS2" hidden><label>${T('Code from the e-mail')}<input id="trialCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]{6,7}"></label>
+        <label class="lic-eula"><input type="checkbox" id="trialEula"><span>${T('I accept the')} <a href="${esc(((ed.eula || {}).url || {})[LANG === 'uk' ? 'uk' : 'en'] || 'https://telesphera.net/legal/eula/')}" target="_blank" rel="noopener">${T('FlowSphera License Agreement')}</a></span></label>
+        <button class="btn primary" id="trialStart" type="button">${T('Start the trial')}</button><button class="btn" id="trialAgain" type="button">${T('Send a new code')}</button></div>
+      <p class="note trial-sent">${T('Sent to the TELESPHERA license server only when you press the button: the e-mail and organisation, this server’s Instance ID and activation request, a hash of the board ID and network card addresses (so a reinstall is the same server), the FlowSphera version. Nothing else, and nothing afterwards except the daily license check of the trial.')}</p>
+      <p class="nat" id="trialMsg" role="status"></p>
+    </form></section>`;
+}
+function bindTrial(refresh){
+  const $ = id => document.getElementById(id), msg = (t, c) => { $('trialMsg').textContent = t; $('trialMsg').style.color = c || ''; };
+  // opened, the form has its own buttons: the «Try Pro» button goes (no second way to the same thing)
+  $('trialGo').onclick = () => { $('trialForm').hidden = false; $('trialGo').setAttribute('aria-expanded', 'true'); $('trialGo').hidden = true; $('trialMail').focus(); };
+  const send = async () => { const email = $('trialMail').value.trim();
+    if (!$('trialMail').checkValidity() || !email) return msg(T('Enter a valid e-mail address'), 'var(--crit)');
+    $('trialSend').disabled = $('trialAgain').disabled = true; msg(T('Sending the code…'));
+    try { const r = await apiPost('license/trial', {email, org: $('trialOrg').value.trim()});
+      $('trialS1').hidden = true; $('trialS2').hidden = false; $('trialCode').focus();
+      msg(T('The code went to {to}. It is valid for one hour — check the spam folder too.', {to: r.to || email}), 'var(--ok)');
+    } catch (e) { msg(e.message, 'var(--crit)'); }
+    $('trialSend').disabled = $('trialAgain').disabled = false; };
+  $('trialSend').onclick = send; $('trialAgain').onclick = send;
+  $('trialStart').onclick = async () => { const code = $('trialCode').value.replace(/\D/g, '');
+    if (code.length !== 6) return msg(T('Enter the 6 digits from the e-mail'), 'var(--crit)');
+    if (!$('trialEula').checked) return msg(T('Accept the License Agreement first'), 'var(--crit)');
+    $('trialStart').disabled = true; msg(T('Starting the trial…'));
+    try { await apiPost('license/trial', {code, accept_eula: true}); await refresh(); } catch (e) { msg(e.message, 'var(--crit)'); $('trialStart').disabled = false; } };
+}
 function eulaBox(eu){
   if (!eu) return '';
   const url = (eu.url || {})[LANG === 'uk' ? 'uk' : 'en'] || (eu.url || {}).en || '', a = eu.accepted;

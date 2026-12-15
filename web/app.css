@@ -505,6 +505,23 @@ tr.unseen td{opacity:.75}
 .lic-return{margin-top:18px;display:grid;gap:8px;padding:14px;border-radius:12px;border:1px solid rgba(255,195,77,.45);background:rgba(255,195,77,.07)}
 .lic-move{margin-top:18px;padding-top:16px;border-top:1px solid var(--edge);display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap}
 .lic-move>div{flex:1 1 320px}
+/* (2.14.0) «Try Pro for 30 days» on an installation without a license */
+.trial{margin-bottom:20px;padding:16px 18px;border-radius:14px;border:1px solid rgba(46,229,157,.35);background:linear-gradient(135deg,rgba(46,229,157,.08),rgba(47,123,255,.08))}
+.trial-head{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.trial-head>div{flex:1 1 360px;min-width:0}
+.trial h3{margin:0;font-size:16px}
+.trial-head .note{margin:4px 0 0}
+.trial form{margin-top:14px;display:grid;gap:10px}
+.trial-step{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.trial-step[hidden]{display:none}
+.trial-step>label:not(.lic-eula){display:grid;gap:4px;font-size:13px;flex:1 1 220px;min-width:0}
+.trial-step>.lic-eula{flex:1 1 260px;align-self:center}
+.trial-step input:not([type=checkbox]){width:100%}
+.trial-head .btn[hidden]{display:none}
+.trial .lic-eula{display:flex;flex-direction:row;align-items:flex-start;gap:10px}
+.trial .lic-eula input{width:16px;min-width:16px;height:16px;padding:0;margin-top:2px;flex:none}
+.trial #trialCode{font:600 15px var(--f-mono);letter-spacing:3px;max-width:200px}
+.trial-sent{margin:0;font-size:12.5px}
 .btn.danger{background:rgba(255,92,122,.12);border-color:rgba(255,92,122,.45);color:var(--crit)}
 .btn.danger:hover{background:rgba(255,92,122,.25)}
 .edbadge{all:unset;display:table;cursor:pointer;margin-top:5px;padding:0 7px;border-radius:8px;font:800 9.5px Manrope,sans-serif;letter-spacing:.6px;text-transform:uppercase;line-height:16px;vertical-align:1px;color:var(--down);background:rgba(39,211,245,.14);border:1px solid rgba(39,211,245,.35)}
