@@ -522,6 +522,9 @@ tr.unseen td{opacity:.75}
 .trial .lic-eula input{width:16px;min-width:16px;height:16px;padding:0;margin-top:2px;flex:none}
 .trial #trialCode{font:600 15px var(--f-mono);letter-spacing:3px;max-width:200px}
 .trial-sent{margin:0;font-size:12.5px}
+/* (2.14.0) sampled devices: the volumes are estimates */
+.samp-note{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.samp-note .pill{flex:none}
 .btn.danger{background:rgba(255,92,122,.12);border-color:rgba(255,92,122,.45);color:var(--crit)}
 .btn.danger:hover{background:rgba(255,92,122,.25)}
 .edbadge{all:unset;display:table;cursor:pointer;margin-top:5px;padding:0 7px;border-radius:8px;font:800 9.5px Manrope,sans-serif;letter-spacing:.6px;text-transform:uppercase;line-height:16px;vertical-align:1px;color:var(--down);background:rgba(39,211,245,.14);border:1px solid rgba(39,211,245,.35)}

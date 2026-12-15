@@ -2727,5 +2727,8 @@
  "a code was sent less than a minute ago — check the mailbox (and the spam folder)": "код надіслано менше хвилини тому — перевірте пошту (і папку «Спам»)",
  "too many trials from this network — write to flowsphera@telesphera.net": "забагато пробних версій з цієї мережі — напишіть на flowsphera@telesphera.net",
  "too many wrong codes — ask for a new one": "забагато неправильних кодів — попросіть новий",
- "too many codes today — try again tomorrow": "забагато кодів за сьогодні — спробуйте завтра"
+ "too many codes today — try again tomorrow": "забагато кодів за сьогодні — спробуйте завтра",
+ "estimate": "приблизно",
+ "Sampled export ({names}: 1 of up to {n} packets): volumes are scaled up and close for busy hosts and links, but short sessions and quiet hosts may be missing or rough. For exact per-host figures export every flow (1:1).": "Експорт із семплінгом ({names}: 1 з до {n} пакетів): обсяги перераховано, і для завантажених хостів і каналів вони близькі до справжніх, але короткі сесії та тихі хости можуть бути пропущені або неточні. Для точних цифр по кожному хосту експортуйте всі потоки (1:1).",
+ "Every flow means more records per second: above {n} records/s that needs a Pro license.": "Усі потоки — це більше записів за секунду: понад {n} записів/с потрібна ліцензія Pro."
 }
