@@ -3464,20 +3464,26 @@ def api_sites_summary(q):
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}, 'overlap': overlap}
 
 
+VSITE_STALE = 1800        # (review round 6) the detection's file older than this: it is not running (a long catch-up tick is not)
+
+
 def vsite_last(x):
-    """(review 15.12) When a site by networks last had traffic -> (unix or None, how): read from the «site went quiet»
-    detection's own record (STATE_DIR/vsite_seen.json, written every minute by the collector), so the page and the
-    events always agree and the page scans no records. how: 'record' | 'hour' (the end of the hour with its traffic) |
-    'none' (nothing in a day; counted from when the detection first looked) | 'unknown' (the detection is not running)."""
+    """(review 15.12) When a site by networks last had traffic -> (unix or None, how, the minute the detection judged):
+    read from the «site went quiet» detection's own record (STATE_DIR/vsite_seen.json, written every minute by the
+    collector), so the page and the events always agree and the page scans no records. how: 'record' | 'hour' (the end
+    of the hour with its traffic) | 'none' (nothing in a day) | 'pending' (a site the detection has not looked at yet)
+    | 'unknown' (the detection is not running: no file, or none written for VSITE_STALE)."""
     sid = str(x.get('id') or x['name'])
     try:
         with open(os.path.join(STATE_DIR, 'vsite_seen.json')) as f:
             seen = json.load(f)
-        if time.time() - float(seen.get('_at') or 0) < 300 and isinstance(seen.get(sid), list):
-            return int(seen[sid][0]), str(seen[sid][1])
-    except (OSError, ValueError, TypeError, AttributeError, IndexError):
+        at = float(seen.get('_at') or 0)
+        if time.time() - at < VSITE_STALE:
+            v = seen.get(sid)
+            return (int(v[0]), str(v[1]), at) if isinstance(v, list) and len(v) >= 2 else (None, 'pending', at)
+    except (OSError, ValueError, TypeError, AttributeError):
         pass
-    return None, 'unknown'
+    return None, 'unknown', None
 
 
 def vsite_part(x, q, step, evs):
@@ -3492,15 +3498,15 @@ def vsite_part(x, q, step, evs):
     p['step'] = step
     ser = ch(f"SELECT toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({{step:UInt32}}))) AS t, sum(bytes) AS b "
              f"FROM {src(p, c, bucketed=True)} AND {cond} GROUP BY t ORDER BY t", p, fmt='JSON')
-    last, how = vsite_last(x)
+    last, how, at = vsite_last(x)
     quiet = int(x.get('quiet_min') or 0)
     ev = [e for e in evs if e.get('kind') == 'site_quiet' and ((e.get('info') or {}).get('site') == x['name'] or e.get('site') == x['name'])]
     r = t[0] if t else {}
     return {'up': int(r.get('up') or 0), 'down': int(r.get('down') or 0), 'flows': int(r.get('flows') or 0),
             'top_service': svc[0]['service'] if svc else '', 'top_bytes': int(svc[0]['b']) if svc else 0,
             'series': [[int(z['t']), int(z['b'])] for z in ser], 'online': None, 'last': last if how in ('record', 'hour') else None, 'last_how': how,
-            # the same test as the detection's, on the same time: quiet exactly when its event is raised
-            'quiet': bool(quiet and last and time.time() - last >= quiet * 60),
+            # the detection's own test at the minute it judged: quiet exactly when its event is raised
+            'quiet': bool(quiet and last and at and at - last >= quiet * 60),
             'events': len(ev), 'events_crit': 0, 'events_warn': len(ev)}
 
 

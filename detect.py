@@ -968,6 +968,7 @@ class Detector:
         self.notifier = notify.Notifier(log)
         self.vsite_how = {}           # (review 15.12) site id -> 'record' | 'hour' | 'none': how vsite_seen's time is known
         self.vsite_seen = {}          # (2.14.0, #23) site id -> the newest record seen of each site by networks (site_quiet)
+        self.vsite_seen, self.vsite_how = load_vsite_seen()     # (review round 6) a restart goes on from what was known
 
     def state(self):
         try:
@@ -1182,58 +1183,83 @@ def vsite_sql(x, aliases):
     return (f'(exporter IN {{vd:Array(String)}} AND {cond})' if devs else cond), {'vn': nets, 'vi': ifs, 'vd': devs}
 
 
+VSITE_FILE = 'vsite_seen.json'
+
+
+def load_vsite_seen():
+    """(review round 6) -> (seen, how) as the last minute wrote them (STATE_DIR/vsite_seen.json), {} when none."""
+    try:
+        with open(os.path.join(STATE_DIR, VSITE_FILE)) as f:
+            d = json.load(f)
+        items = {k: v for k, v in d.items() if isinstance(v, list) and len(v) >= 2}
+        seen = {k: int(v[0]) for k, v in items.items()}
+        how = {k: str(v[1]) for k, v in items.items()}
+        how.update({k + '\0sig': str(v[2]) for k, v in items.items() if len(v) > 2})
+        return seen, how
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}, {}
+
+
 def site_quiet(now, seen, how=None):
     """(2.14.0, GitHub #23) The sites by networks with a quiet_min that nothing reached for that long, and (review
     15.12) the ONE place that knows when each site by networks last had traffic: STATE_DIR/vsite_seen.json
-    {site id: [unix, how], '_at': unix}, how = 'record' (a real record), 'hour' (the end of the last complete hour with
-    its traffic, from the hourly totals of a day), 'none' (nothing in a day: counted from the first look, no alarm at
-    once). The Sites page only reads this file (it scans no records). `seen` {site id: unix} and `how` {site id: how} are
-    kept by the caller between minutes; each minute reads the newest QUIET_LOOK seconds of records; a site not seen yet
-    gets one first look (the last hour of records, else the hourly totals). A failed query skips that site this minute.
-    Nothing at all received: no events (the collector's matter, not the sites'). -> hits for store()"""
+    {site id: [unix, how, members], '_at': unix} — how = 'record' (a real record), 'hour' (the end of the last complete
+    hour with its traffic, from the hourly totals of a day), 'none' (nothing in a day: counted from the first look, no
+    alarm at once); members = its networks and interfaces (a change of them starts a new first look). The Sites page
+    only reads this file (it scans no records) and judges «quiet» against `_at`, the minute the detection judged.
+    Written every minute, also while nothing at all is received (then no events: the collector's matter). Each minute
+    reads the newest QUIET_LOOK seconds per site; a site not seen yet gets one first look (the last hour of records,
+    else the hourly totals). A failed query skips that site this minute. Sites deleted meanwhile are dropped."""
     import common
     sites = list(common.virtual_sites())
-    if not sites:
-        return []
     how = {k: 'record' for k in seen} if how is None else how
-    any_rec = ch("SELECT count() AS n FROM exporter_stats WHERE ts >= toDateTime({c:UInt32})", {'c': now - 300}, fmt='JSON')
-    if not any_rec or not int(any_rec[0]['n']):
-        return []
-    exp = common.load_exporters()
-    aliases = {d: [str(v) for v in (c.get('aliases') or [])] for d, c in exp.items()}
-    hour0 = now - now % 3600                       # the hourly totals' buckets are whole UTC hours
+    sids = {str(x.get('id') or x['name']) for x in sites}
+    for k in [k for k in seen if k not in sids]:                       # a site deleted meanwhile
+        seen.pop(k, None), how.pop(k, None), how.pop(k + '\0sig', None)
     out = []
-    for x in sites:
-        sid = str(x.get('id') or x['name'])
-        cond, p = vsite_sql(x, aliases)
-        try:
-            r = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - QUIET_LOOK}, fmt='JSON')
-            t = int(r[0]['t']) if r else 0
-            if t:
-                seen[sid] = max(seen[sid], t) if how.get(sid) == 'record' else t     # a real record replaces a guess
-                how[sid] = 'record'
-            elif sid not in seen:
-                r1 = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 3600}, fmt='JSON')
-                if r1 and int(r1[0]['t']):
-                    seen[sid], how[sid] = int(r1[0]['t']), 'record'
-                else:
-                    h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND ts < toDateTime({{h:UInt32}}) AND {cond}",
-                           {**p, 'c': now - 86400, 'h': hour0}, fmt='JSON')
-                    if h and int(h[0]['t']):
-                        seen[sid], how[sid] = int(h[0]['t']) + 3600, 'hour'
+    if sites:
+        any_rec = ch("SELECT count() AS n FROM exporter_stats WHERE ts >= toDateTime({c:UInt32})", {'c': now - 300}, fmt='JSON')
+        receiving = bool(any_rec and int(any_rec[0]['n']))
+        exp = common.load_exporters()
+        aliases = {d: [str(v) for v in (c.get('aliases') or [])] for d, c in exp.items()}
+        hour0 = now - now % 3600                       # the hourly totals' buckets are whole UTC hours
+        for x in sites:
+            sid = str(x.get('id') or x['name'])
+            sig = json.dumps([sorted(x.get('nets') or []), sorted(map(list, x.get('ifaces') or []))], separators=(',', ':'))
+            if how.get(sid + '\0sig') not in (None, sig):            # its networks / interfaces changed: look again
+                seen.pop(sid, None), how.pop(sid, None)
+            how[sid + '\0sig'] = sig
+            if not receiving:                                          # nothing at all arrives: keep what is known
+                continue
+            cond, p = vsite_sql(x, aliases)
+            try:
+                r = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - QUIET_LOOK}, fmt='JSON')
+                t = int(r[0]['t']) if r else 0
+                if t:
+                    seen[sid] = max(seen[sid], t) if how.get(sid) == 'record' else t     # a real record replaces a guess
+                    how[sid] = 'record'
+                elif sid not in seen:
+                    r1 = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 3600}, fmt='JSON')
+                    if r1 and int(r1[0]['t']):
+                        seen[sid], how[sid] = int(r1[0]['t']), 'record'
                     else:
-                        seen[sid], how[sid] = now, 'none'
-        except (CHError, OSError) as ex:
-            print(f'[flowsphera] WARN site {x["name"]}: its traffic could not be read this minute: {str(ex)[:160]}', flush=True)
-            continue
-        quiet = int(x.get('quiet_min') or 0)
-        if quiet and now - seen[sid] >= quiet * 60:
-            out.append({'kind': 'site_quiet', 'key': sid, 'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0,
-                        'value': float(quiet), 'info': {'site': x['name'], 'since': seen[sid], 'minutes': quiet}})
-    path = os.path.join(common.STATE_DIR, 'vsite_seen.json')
+                        h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND ts < toDateTime({{h:UInt32}}) AND {cond}",
+                               {**p, 'c': now - 86400, 'h': hour0}, fmt='JSON')
+                        if h and int(h[0]['t']):
+                            seen[sid], how[sid] = int(h[0]['t']) + 3600, 'hour'
+                        else:
+                            seen[sid], how[sid] = now, 'none'
+            except (CHError, OSError) as ex:
+                print(f'[flowsphera] WARN site {x["name"]}: its traffic could not be read this minute: {str(ex)[:160]}', flush=True)
+                continue
+            quiet = int(x.get('quiet_min') or 0)
+            if quiet and now - seen[sid] >= quiet * 60:
+                out.append({'kind': 'site_quiet', 'key': sid, 'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0,
+                            'value': float(quiet), 'info': {'site': x['name'], 'since': seen[sid], 'minutes': quiet}})
+    path = os.path.join(common.STATE_DIR, VSITE_FILE)
     try:
         with open(path + '.tmp', 'w') as f:
-            json.dump({**{k: [v, how.get(k, 'record')] for k, v in seen.items()}, '_at': now}, f)
+            json.dump({**{k: [v, how.get(k, 'record'), how.get(k + '\0sig', '')] for k, v in seen.items()}, '_at': now}, f)
         os.replace(path + '.tmp', path)
     except OSError:
         pass

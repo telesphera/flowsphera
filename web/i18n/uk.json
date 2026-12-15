@@ -2732,5 +2732,6 @@
  "Every flow means more records per second: above {n} records/s that needs a Pro license.": "Усі потоки — це більше записів за секунду: понад {n} записів/с потрібна ліцензія Pro.",
  "traffic in the hour to {t}": "трафік у годину до {t}",
  "last traffic unknown: detection is off": "останній трафік невідомий: виявлення вимкнено",
- "no traffic in a day": "немає трафіку за добу"
+ "no traffic in a day": "немає трафіку за добу",
+ "looking for its traffic…": "шукаємо його трафік…"
 }
