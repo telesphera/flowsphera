@@ -72,7 +72,10 @@ def fake_call(log=None):
                     'pairs': [pair] * int(q.get('limit', ['12'])[0]), 'new': [pair] * 3}
         if path == '/api/sites/summary':     # (2.13.0) the Sites page
             return {'sites': [{'name': 'Kyiv office', 'city': 'Kyiv', 'country': 'UA', 'devices': ['192.0.2.1', '192.0.2.2'], 'edge': ['192.0.2.1'],
-                               'up': 100_000_000, 'down': 900_000_000, 'online': 2, 'top_service': 'Example', 'events': 3}],
+                               'up': 100_000_000, 'down': 900_000_000, 'online': 2, 'top_service': 'Example', 'events': 3},
+                              # (2.14.0, #23) a site by networks: no devices of its own (online None)
+                              {'name': 'Azure', 'kind': 'nets', 'nets': ['10.50.0.0/16'], 'ifaces': [['192.0.2.2', 12]], 'devices': [], 'edge': [],
+                               'up': 1_000_000, 'down': 2_000_000, 'online': None, 'top_service': 'Example', 'events': 0}],
                     'names': {'192.0.2.1': 'fw', '192.0.2.2': 'core'}, 'unassigned': None, 'step': 3600}
         if path == '/api/devices':
             return {'devices': [{'ip': '192.0.2.1', 'name': 'fw', 'proto': 'IPFIX', 'rps': 12.5, 'loss_pct': 0, 'last': ts(2026, 10, 20), 'configured': True,
@@ -368,6 +371,22 @@ class Pdf(unittest.TestCase):
             self.assertEqual(data['ingest']['limit'], 5000)
             self.assertEqual([x['name'] for x in data['interfaces']], ['fw'])
             self.assertEqual(data['ignored'], ['198.51.100.200'])
+
+    def test_a_site_by_networks_in_the_sites_part(self):
+        """(review 15.12) its row said «None/0» on air: now «—» and its networks / interfaces where devices stand"""
+        import subprocess, tempfile as tf
+        r = reports.validate({'name': 'R', 'every': 'week', 'tz': 'Europe/Kyiv', 'lang': 'en', 'sections': ['sites']})
+        t0, t1 = reports.period(r, ts(2026, 10, 20))
+        pdf, _ = reports.make(r, t0, t1, fake_call(), '2.14.0')
+        with tf.NamedTemporaryFile(suffix='.pdf') as f:
+            f.write(pdf)
+            f.flush()
+            text = subprocess.run(['pdftotext', '-layout', f.name, '-'], capture_output=True, text=True).stdout
+        self.assertIn('Azure', text)
+        self.assertNotIn('None', text)
+        self.assertIn('10.50.0.0/16', text)
+        self.assertIn('core #12', text)
+        self.assertIn('2/2', text)                               # the real site keeps its on-air count
 
     def test_an_empty_period(self):
         def empty(path, q):

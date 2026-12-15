@@ -4361,7 +4361,7 @@ function trialBox(ed){
       <div class="trial-step" id="trialS2" hidden><label>${T('Code from the e-mail')}<input id="trialCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]{6,7}"></label>
         <label class="lic-eula"><input type="checkbox" id="trialEula"><span>${T('I accept the')} <a href="${esc(((ed.eula || {}).url || {})[LANG === 'uk' ? 'uk' : 'en'] || 'https://telesphera.net/legal/eula/')}" target="_blank" rel="noopener">${T('FlowSphera License Agreement')}</a></span></label>
         <button class="btn primary" id="trialStart" type="button">${T('Start the trial')}</button><button class="btn" id="trialAgain" type="button">${T('Send a new code')}</button></div>
-      <p class="note trial-sent">${T('Sent to the TELESPHERA license server only when you press the button: the e-mail and organisation, this server’s Instance ID and activation request, a hash of the board ID and network card addresses (so a reinstall is the same server), the FlowSphera version. Nothing else, and nothing afterwards except the daily license check of the trial.')}</p>
+      <p class="note trial-sent">${T('Sent to the TELESPHERA license server only when you press a button: the e-mail and organisation, this server’s Instance ID and activation request, a hash of the board ID and network card addresses (so a reinstall is the same server), the FlowSphera version and the interface language; when the trial starts, also your acceptance of the License Agreement (its version, the time and your user name) and this server’s license check-in token. Nothing else, and nothing afterwards except the daily license check of the trial.')}</p>
       <p class="nat" id="trialMsg" role="status"></p>
     </form></section>`;
 }
@@ -5988,7 +5988,7 @@ function openDevice(dev){
         <div class="two"><label>${T('City')}<input id="fCity" value="${esc(c.city || '')}" placeholder="Amsterdam"></label><label>${T('Country code')}<input id="fCc" value="${esc(c.country || '')}" maxlength="2" placeholder="NL"></label></div>
         <div class="two"><label>${T('Latitude')}<input id="fLat" value="${c.lat ?? ''}" placeholder="52.37"></label><label>${T('Longitude')}<input id="fLon" value="${c.lon ?? ''}" placeholder="4.90"></label></div>
         <p class="nat" id="fSite" role="status"></p>
-        <div class="two"><label>${T('Site')}<select id="fSiteSel">${(META.sites || []).map(x => `<option value="${esc(x.id)}"${x.id === siteNow ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="__new">${T('+ New site…')}</option></select></label>
+        <div class="two"><label>${T('Site')}<select id="fSiteSel">${(META.sites || []).filter(x => x.kind !== 'nets').map(x => `<option value="${esc(x.id)}"${x.id === siteNow ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="__new">${T('+ New site…')}</option></select></label>
           <label id="fSiteNewL" hidden>${T('Name of the new site')}<input id="fSiteNew" maxlength="40" placeholder="${T('Kyiv office')}"></label></div>
         <p class="nat" id="fSiteNote" hidden>${T('The new site stands at this device\'s City and Country; change its place in Settings → Devices → Sites.')}</p>
         <label class="chk"><input type="checkbox" id="sOn"${sn.enabled ? ' checked' : ''}> ${T('Read interface names and IP addresses over SNMP')}</label>
@@ -6455,7 +6455,7 @@ async function vBoards(){
     <div class="bdwork"><div class="bdboard" id="bdBoard"></div>${edit ? '<aside class="glass bdlib" id="bdLib"></aside>' : ''}</div></div>`;
   const own = bdOwn(b.items), board = document.getElementById('bdBoard'), titles = BD_W();
   board.innerHTML = b.items.map(([w, f, r, cc], i) => { const [cw, ch] = BD_SIZE[f], live = titles[w][0] === 'live';
-    const pts = !edit ? '' : `<span class="pts" title=""${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span>`;
+    const pts = !edit ? '' : `<span class="pts" title="${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span>`;
     const tools = edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : '';
     // (2.14.0, Yegor 14.12) a tile reads as the Overview's KPI card: the same classes (.k .v .tr, the sparkline), so the same
     // fonts, sizes and colours; laid out for 2 columns by named areas (label, value + trend, sparkline) — nothing over anything,

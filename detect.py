@@ -1172,7 +1172,7 @@ def vsite_sql(x, aliases):
     """(2.14.0, #23) Any record of a site by networks (an end in its networks, or on one of its interfaces) with its params."""
     nets = list(x.get('nets') or [])
     ifs = [f'{a}#{int(i)}' for d, i in x.get('ifaces') or [] for a in [d] + aliases.get(d, [])]
-    parts = (['arrayExists(r -> isIPAddressInRange(int_ip, r), {vn:Array(String)})', 'arrayExists(r -> isIPAddressInRange(ext_ip, r), {vn:Array(String)})'] if nets else []) \
+    parts = ([f"arrayExists(r -> isIPAddressInRange(if({c} = '', '0.0.0.0', {c}), r), {{vn:Array(String)}})" for c in ('int_ip', 'ext_ip')] if nets else []) \
         + (["has({vi:Array(String)}, concat(toString(exporter), '#', toString(in_if)))", "has({vi:Array(String)}, concat(toString(exporter), '#', toString(out_if)))"] if ifs else [])
     return '(' + (' OR '.join(parts) or '0') + ')', {'vn': nets, 'vi': ifs}
 
@@ -1183,7 +1183,9 @@ def site_quiet(now, seen):
     not seen yet starts from the hourly rollup of the last day (its hour's end, so a quiet site is never told early).
     None while nothing at all is received (the collector's matter, not the site's). -> hits for store()"""
     import common
-    sites = [x for x in common.virtual_sites() if int(x.get('quiet_min') or 0) > 0]
+    # (review 15.12) every site by networks is followed (not only those with a quiet_min): the Sites page reads its newest
+    # record from here (STATE_DIR/vsite_seen.json) instead of scanning hours of records on every load
+    sites = list(common.virtual_sites())
     if not sites:
         return []
     any_rec = ch("SELECT count() AS n FROM exporter_stats WHERE ts >= toDateTime({c:UInt32})", {'c': now - 300}, fmt='JSON')
@@ -1202,10 +1204,17 @@ def site_quiet(now, seen):
         elif sid not in seen:
             h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 86400}, fmt='JSON')
             seen[sid] = min(now, int(h[0]['t']) + 3600) if h and int(h[0]['t']) else now      # never seen: counted from now
-        quiet = int(x['quiet_min'])
-        if now - seen[sid] >= quiet * 60:
+        quiet = int(x.get('quiet_min') or 0)
+        if quiet and now - seen[sid] >= quiet * 60:
             out.append({'kind': 'site_quiet', 'key': sid, 'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0,
                         'value': float(quiet), 'info': {'site': x['name'], 'since': seen[sid], 'minutes': quiet}})
+    path = os.path.join(common.STATE_DIR, 'vsite_seen.json')
+    try:
+        with open(path + '.tmp', 'w') as f:
+            json.dump({**seen, '_at': now}, f)
+        os.replace(path + '.tmp', path)
+    except OSError:
+        pass
     return out
 
 

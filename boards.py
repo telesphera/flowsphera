@@ -63,6 +63,8 @@ def items_ok(items):
         if not isinstance(it, list) or len(it) != 4:
             return False
         w, f, r, c = it
+        if not isinstance(w, str) or not isinstance(f, str):      # (review 15.12) a list as an id raised TypeError (no 400)
+            return False
         if w not in WIDGETS or w in seen or f not in WIDGETS[w][0] or any(isinstance(x, bool) or not isinstance(x, int) for x in (r, c)):
             return False
         seen.add(w)

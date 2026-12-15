@@ -32,6 +32,7 @@ class Shape(unittest.TestCase):
                     [['traffic', 'tile', 0, 0], ['flowsn', 'tile', 0, 1]],                       # one over another
                     [['traffic', 'tile', 0, 0], ['traffic', 'tile', 0, 2]],                      # the same widget twice
                     [['traffic', 'tile', True, 0]], [['traffic', 'tile', 0]], 'x',
+                    [[[1], 'tile', 0, 0]], [['traffic', {'x': 1}, 0, 0]],                        # (review 15.12) not names: refused, no TypeError
                     [[w, 'tile', r, c] for w, (r, c) in zip(['traffic', 'flowsn', 'uniq', 'topsvc1', 'topsrc', 'topdst', 'evtile', 'ingest'] * 2,
                                                        [(r, c) for r in range(6) for c in range(0, 12, 2)])]):   # 16 > 12
             self.assertFalse(boards.items_ok(bad), bad)

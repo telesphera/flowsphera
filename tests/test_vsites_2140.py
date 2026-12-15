@@ -54,10 +54,27 @@ class Filter(unittest.TestCase):
         self.assertEqual(p['vi'], ['192.0.2.1#24'])
         self.assertIn('192.0.2.1', p['vc'])                  # Kyiv's edge device counts …
         self.assertIn('192.0.2.2', p['vc'])                  # … and Default's (its devices, none chosen as edge)
-        for part in ('isIPAddressInRange(int_ip, r)', 'isIPAddressInRange(ext_ip, r)', "toString(in_if)", "toString(out_if)", 'exporter IN {vc:Array(String)}'):
+        # (review 15.12) an empty address never reaches isIPAddressInRange (ClickHouse throws on it)
+        for part in ("isIPAddressInRange(if(int_ip = '', '0.0.0.0', int_ip), r)", "isIPAddressInRange(if(ext_ip = '', '0.0.0.0', ext_ip), r)",
+                     "toString(in_if)", "toString(out_if)", 'exporter IN {vc:Array(String)}'):
             self.assertIn(part, cond)
+        self.assertNotIn('isIPAddressInRange(int_ip, r)', cond)
+        self.assertIn("if(if(dir IN ('up', 'internal'), int_ip, ext_ip) = ''", api.vsite_from(st, p, 'v'))
         self.assertEqual(cols, {'exporter', 'int_ip', 'ext_ip', 'in_if', 'out_if'})
         self.assertIn("if(dir IN ('up', 'internal'), int_ip, ext_ip)", api.vsite_from(st, p, 'v'))
+
+    def test_a_tunnel_on_a_device_that_counts_no_site(self):
+        """(review 15.12) the networks are read on the counting devices, an interface on its own device whatever it is:
+        a tunnel on a core router (not an edge) matched nothing before"""
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1', '192.0.2.2'], 'edge': ['192.0.2.1']},
+                                  {**AZ, 'nets': [], 'ifaces': [['192.0.2.2', 12]]}]})
+        st = common.site_named('azure', ())
+        p = {}
+        cond, _ = api.vsite_cond(st, p, 'v')
+        self.assertNotIn('192.0.2.2', p['vc'])                # the core router counts no site …
+        self.assertEqual(p['vi'], ['192.0.2.2#12'])
+        self.assertNotIn('exporter IN', cond)                 # … but its tunnel is read on it
+        self.assertNotIn('isIPAddressInRange', cond)
 
     def test_scope_any_traffic(self):
         where, p, _, _ = api.scope({'range': ['24h'], 't': ['internet'], 'f': [json.dumps([{'k': 'site', 'v': 'Azure'}])]})
@@ -97,6 +114,30 @@ class Quiet(unittest.TestCase):
         self.assertEqual(self.run_q(now, seen, newest=0, hourly=now - 3000), [])          # the hour still running: its END counts, not its start
         self.assertEqual(len(self.run_q(now, {}, newest=0, hourly=now - 3 * 3600)), 1)
         self.assertEqual(self.run_q(now, {}, newest=0, hourly=0), [], 'never seen: counted from now')
+
+    def test_every_site_followed_and_the_page_reads_it(self):
+        """(review 15.12) the page's «last traffic» is the detector's own record (no hours of records scanned on every
+        load, and no page / detection disagreement): a site without quiet minutes is followed too, nothing raised for it"""
+        api.post_sites({'sites': [{'name': 'Kyiv', 'devices': ['192.0.2.1']}, {**AZ, 'quiet_min': 0}]})
+        now = int(api.time.time())
+        self.assertEqual(self.run_q(now, {}, newest=now - 40), [])
+        with open(os.path.join(common.STATE_DIR, 'vsite_seen.json')) as f:
+            kept = json.load(f)
+        az = common.site_named('azure', ())
+        sid = str(az.get('id') or az['name'])
+        self.assertEqual((kept[sid], kept['_at']), (now - 40, now))
+        with mock.patch.object(api, 'ch', side_effect=AssertionError('no query while the record is fresh')):
+            self.assertEqual(api.vsite_last(az, '1', {}), (now - 40, True))
+        os.utime(os.path.join(common.STATE_DIR, 'vsite_seen.json'))
+        with open(os.path.join(common.STATE_DIR, 'vsite_seen.json'), 'w') as f:
+            json.dump({sid: now - 40, '_at': now - 600}, f)              # stale (the detection is off): ask, 10 min then a day
+        asked = []
+        def ch(sql, params=None, fmt=None, **kw):
+            asked.append(sql)
+            return [{'t': 0}] if 'INTERVAL 10 MINUTE' in sql else [{'t': now - 3 * 3600}]
+        with mock.patch.object(api, 'ch', ch):
+            self.assertEqual(api.vsite_last(az, '1', {}), (now - 2 * 3600, False))
+        self.assertTrue('INTERVAL 10 MINUTE' in asked[0] and 'agg_conv' in asked[1] and 'INTERVAL 1 DAY' in asked[1])
 
     def test_nothing_received_at_all(self):
         self.assertEqual(self.run_q(1_800_000_000, {}, newest=0, hourly=0, anything=0), [])

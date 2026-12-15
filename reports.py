@@ -703,8 +703,11 @@ def render(r, data, t0, t1, version='', now=None):
             names = (data.get('sites') or {}).get('names') or {}
             # the edge devices in bold: Manrope has no ★
             devs = ', '.join(f"<b>{esc(names.get(ip) or ip)}</b>" if ip in (x.get('edge') or []) else esc(names.get(ip) or ip) for ip in x.get('devices') or [])
+            if x.get('kind') == 'nets' or x.get('online', 0) is None:
+                devs = esc(', '.join(list(x.get('nets') or []) + [f"{names.get(d) or d} #{i}" for d, i in (x.get('ifaces') or [])]))
             body.append([Paragraph(esc(x['name']), P), Paragraph(esc(place or '—'), P), Paragraph(devs or '—', P),
-                         f"{x.get('online', 0)}/{len(x.get('devices') or [])}", fmt_b(x.get('down', 0)), fmt_b(x.get('up', 0)),
+                         # (review 15.12) a site by networks has no devices of its own: no «None/0», its networks instead
+                         '—' if x.get('online') is None else f"{x.get('online') or 0}/{len(x.get('devices') or [])}", fmt_b(x.get('down', 0)), fmt_b(x.get('up', 0)),
                          Paragraph(esc(x.get('top_service') or '—'), P), str(x.get('events') or '—')])
         section(tr('Sites'), table([tr('Name'), tr('Place'), tr('Devices'), Paragraph(esc(tr('On air')), HD), tr('Downloaded'), tr('Uploaded'),
                                     Paragraph(esc(tr('Top service')), HD), tr('Events')], body,

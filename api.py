@@ -3351,14 +3351,17 @@ def vsite_cond(st, params, key):
     params[f'{key}i'] = [f'{a}#{int(i)}' for d, i in st.get('ifaces') or [] for a in device_ips(d)]
     params[f'{key}c'] = [a for x in common.sites_all(known_devices()) if not common.site_virtual(x) for d in common.site_counted(x)
                          for a in device_ips(d)] or ['']
+    # (review 15.12) an empty address never reaches isIPAddressInRange (ClickHouse throws on it: one such record failed the
+    # whole query); the networks are read on the counting devices, an interface on its OWN device, whichever it is (a
+    # tunnel on a core router that counts no site's totals matched nothing before — the detector already counted it)
     parts = []
     if params[f'{key}n']:
-        parts += [f'arrayExists(r -> isIPAddressInRange(int_ip, r), {{{key}n:Array(String)}})',
-                  f'arrayExists(r -> isIPAddressInRange(ext_ip, r), {{{key}n:Array(String)}})']
+        nets = [f"arrayExists(r -> isIPAddressInRange(if({c} = '', '0.0.0.0', {c}), r), {{{key}n:Array(String)}})" for c in ('int_ip', 'ext_ip')]
+        parts.append(f"(exporter IN {{{key}c:Array(String)}} AND ({' OR '.join(nets)}))")
     if params[f'{key}i']:
         parts += [f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(in_if)))",
                   f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(out_if)))"]
-    cond = f"(exporter IN {{{key}c:Array(String)}} AND ({' OR '.join(parts) or '0'}))"
+    cond = '(' + (' OR '.join(parts) or '0') + ')'
     return cond, {'exporter', 'int_ip', 'ext_ip', 'in_if', 'out_if'}
 
 
@@ -3368,7 +3371,7 @@ def vsite_from(st, params, key):
     src_ip = "if(dir IN ('up', 'internal'), int_ip, ext_ip)"
     parts = []
     if params.get(f'{key}n'):
-        parts.append(f'arrayExists(r -> isIPAddressInRange({src_ip}, r), {{{key}n:Array(String)}})')
+        parts.append(f"arrayExists(r -> isIPAddressInRange(if({src_ip} = '', '0.0.0.0', {src_ip}), r), {{{key}n:Array(String)}})")
     if params.get(f'{key}i'):
         parts.append(f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(in_if)))")
     return '(' + (' OR '.join(parts) or '0') + ')'
@@ -3459,6 +3462,27 @@ def api_sites_summary(q):
             'names': {d['ip']: d.get('name') or d['ip'] for d in known}, 'overlap': overlap}
 
 
+def vsite_last(x, cond, vp):
+    """(review 15.12) The newest record of a site by networks -> (unix or 0, exact?), independent of the page's period
+    and the same as the «site went quiet» detection sees: the detector's own minute-by-minute record (STATE_DIR/
+    vsite_seen.json, fresh within 5 minutes), else the last 10 minutes of records, else the hourly totals of a day (the
+    hour's end, as the detector starts). Before, every load scanned 2 hours of records per site, and with a 1-hour period
+    a site last heard 3 hours ago looked quiet to the page while the detection (a day back) raised nothing."""
+    sid, now = str(x.get('id') or x['name']), time.time()
+    try:
+        with open(os.path.join(STATE_DIR, 'vsite_seen.json')) as f:
+            seen = json.load(f)
+        if now - float(seen.get('_at') or 0) < 300 and int(seen.get(sid) or 0):
+            return int(seen[sid]), True
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    raw = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= now() - INTERVAL 10 MINUTE AND {cond}", vp, fmt='JSON')
+    if raw and int(raw[0]['t']):
+        return int(raw[0]['t']), True
+    hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= now() - INTERVAL 1 DAY AND {cond}", vp, fmt='JSON')
+    return (min(int(now), int(hr[0]['t']) + 3600) if hr and int(hr[0]['t']) else 0), False
+
+
 def vsite_part(x, q, step, evs):
     """(2.14.0, #23) A site by networks on the Sites page: what went to it (up) and came from it (down), its top service, a
     series, its last traffic (the newest records of 2 hours exactly, else the hour of the rollups) and its quiet events.
@@ -3471,12 +3495,7 @@ def vsite_part(x, q, step, evs):
     p['step'] = step
     ser = ch(f"SELECT toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({{step:UInt32}}))) AS t, sum(bytes) AS b "
              f"FROM {src(p, c, bucketed=True)} AND {cond} GROUP BY t ORDER BY t", p, fmt='JSON')
-    vp = {k: v for k, v in p.items() if k.startswith('vs')}
-    raw = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= now() - INTERVAL 2 HOUR AND {cond}", vp, fmt='JSON')
-    last, exact = (int(raw[0]['t']) if raw else 0), True
-    if not last:
-        hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM {src(p, c)} AND {cond}", p, fmt='JSON')
-        last, exact = (int(hr[0]['t']) if hr else 0), False
+    last, exact = vsite_last(x, cond, {k: v for k, v in p.items() if k.startswith('vs')})
     quiet = int(x.get('quiet_min') or 0)
     ev = [e for e in evs if e.get('kind') == 'site_quiet' and ((e.get('info') or {}).get('site') == x['name'] or e.get('site') == x['name'])]
     r = t[0] if t else {}

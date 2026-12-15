@@ -144,11 +144,12 @@ case "${1:-}" in
     fi
     if [ "$rnd" = 1 ]; then pw=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-16)
     else
-      trap 'stty echo 2>/dev/null' EXIT INT TERM        # Ctrl+C at the prompt leaves the terminal as it was
+      # Ctrl+C at the prompt leaves the terminal as it was AND stops (review 15.12: a handler without exit only re-prompted)
+      trap 'stty echo 2>/dev/null' EXIT; trap 'stty echo 2>/dev/null; echo; exit 130' INT TERM
       [ -t 0 ] || { echo "$(t 'Type the password at a terminal, or use --random.' 'Введіть пароль у терміналі або використайте --random.')" >&2; exit 2; }
       while :; do
-        printf '%s' "$(t 'New password for' 'Новий пароль для') $who ($(t 'min. 8 characters' 'щонайменше 8 символів')): "; stty -echo; IFS= read -r pw; stty echo; echo
-        printf '%s' "$(t 'Once more' 'Ще раз'): "; stty -echo; IFS= read -r pw2; stty echo; echo
+        printf '%s' "$(t 'New password for' 'Новий пароль для') $who ($(t 'min. 8 characters' 'щонайменше 8 символів')): "; stty -echo; IFS= read -r pw || { stty echo; echo; exit 130; }; stty echo; echo
+        printf '%s' "$(t 'Once more' 'Ще раз'): "; stty -echo; IFS= read -r pw2 || { stty echo; echo; exit 130; }; stty echo; echo
         if [ "$pw" != "$pw2" ]; then echo "$(t 'The two do not match, again.' 'Паролі не збігаються, ще раз.')"; continue; fi
         if [ ${#pw} -lt 8 ]; then echo "$(t 'At least 8 characters, again.' 'Щонайменше 8 символів, ще раз.')"; continue; fi
         break
