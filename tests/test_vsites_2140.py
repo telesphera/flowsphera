@@ -244,6 +244,9 @@ class Quiet(unittest.TestCase):
         self.assertEqual(api.vsite_last(common.site_named('azure', ()))[:2], (None, 'error'))
         self.assertNotIn(sid, detect.load_vsite_seen()[0])                          # an error is never loaded as a time
         self.run_how(now + 4 * 3600 + 60, seen, how, newest=now + 4 * 3600)
+        self.run_how(now + 4 * 3600 + 120, seen, how, fail=True)                   # (round 8) a known site fails: «error», not quiet
+        self.assertEqual(api.vsite_last(common.site_named('azure', ()))[:2], (None, 'error'))
+        self.run_how(now + 4 * 3600 + 180, seen, how, newest=now + 4 * 3600 + 170)
         s2, h2 = detect.load_vsite_seen()                                           # a restart
         self.assertEqual((s2[sid], h2[sid], h2[sid + '\0sig']), (seen[sid], 'record', how[sid + '\0sig']))
 

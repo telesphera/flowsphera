@@ -1227,7 +1227,7 @@ def site_quiet(now, seen, how=None):
             sid = str(x.get('id') or x['name'])
             sig = json.dumps([sorted(x.get('nets') or []), sorted(map(list, x.get('ifaces') or []))], separators=(',', ':'))
             if how.get(sid + '\0sig') not in (None, sig):            # its networks / interfaces changed: look again
-                seen.pop(sid, None), how.pop(sid, None)
+                seen.pop(sid, None), how.pop(sid, None), how.pop(sid + '\0err', None)
             how[sid + '\0sig'] = sig
             if not receiving:                                          # nothing at all arrives: keep what is known
                 continue
@@ -1251,8 +1251,7 @@ def site_quiet(now, seen, how=None):
                             seen[sid], how[sid] = now, 'none'
             except (CHError, OSError) as ex:
                 print(f'[flowsphera] WARN site {x["name"]}: its traffic could not be read this minute: {str(ex)[:160]}', flush=True)
-                if sid not in seen:
-                    how[sid + '\0err'] = '1'                     # (round 7) the page says so instead of «looking…» for ever
+                how[sid + '\0err'] = '1'      # (rounds 7–8) the page says so — never «looking…» for ever, never quiet without an event
                 continue
             how.pop(sid + '\0err', None)
             quiet = int(x.get('quiet_min') or 0)
@@ -1265,7 +1264,7 @@ def site_quiet(now, seen, how=None):
             # (round 7) '_rx': whether anything at all arrives — while nothing does, the detection raises no event and the
             # page shows no site quiet either (the collector's matter, not the sites')
             errs = {k.split('\0')[0]: [0, 'error', how.get(k.split('\0')[0] + '\0sig', '')] for k in how if k.endswith('\0err')}
-            json.dump({**errs, **{k: [v, how.get(k, 'record'), how.get(k + '\0sig', '')] for k, v in seen.items()}, '_at': now, '_rx': receiving}, f)
+            json.dump({**{k: [v, how.get(k, 'record'), how.get(k + '\0sig', '')] for k, v in seen.items()}, **errs, '_at': now, '_rx': receiving}, f)
         os.replace(path + '.tmp', path)
     except OSError:
         pass
