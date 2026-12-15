@@ -154,12 +154,15 @@ case "${1:-}" in
         if [ ${#pw} -lt 8 ]; then echo "$(t 'At least 8 characters, again.' 'Щонайменше 8 символів, ще раз.')"; continue; fi
         break
       done
-      trap - INT TERM       # (re-review 15.12) past the prompt: a Ctrl+C must not skip starting the web service again
     fi
+    # (review round 3) from stopping the web to starting it again nothing may end this script: Ctrl+C, a closed SSH session
+    # or TERM are IGNORED for these seconds (the commands started here inherit it), so the web is always started again
+    trap '' INT TERM HUP
     web=$(systemctl is-active flowsphera-web 2>/dev/null)
     [ "$web" = active ] && systemctl stop flowsphera-web
     printf '%s' "$pw" | au reset "$who"; rc=$?
     [ "$web" = active ] && systemctl start flowsphera-web
+    trap - INT TERM HUP
     case $rc in
       0) logger -t flowsphera "password of user «$who» reset on the server by ${SUDO_USER:-root}" 2>/dev/null
          echo "$(t 'The password of' 'Пароль користувача') «$who» $(t 'is changed; their sessions are ended.' 'змінено; усі його сесії завершено.')"

@@ -2730,5 +2730,6 @@
  "too many codes today — try again tomorrow": "забагато кодів за сьогодні — спробуйте завтра",
  "estimate": "приблизно",
  "Sampled export ({names}: 1 of up to {n} packets): volumes are scaled up and close for busy hosts and links, but short sessions and quiet hosts may be missing or rough. For exact per-host figures export every flow (1:1).": "Експорт із семплінгом ({names}: 1 з до {n} пакетів): обсяги перераховано, і для завантажених хостів і каналів вони близькі до справжніх, але короткі сесії та тихі хости можуть бути пропущені або неточні. Для точних цифр по кожному хосту експортуйте всі потоки (1:1).",
- "Every flow means more records per second: above {n} records/s that needs a Pro license.": "Усі потоки — це більше записів за секунду: понад {n} записів/с потрібна ліцензія Pro."
+ "Every flow means more records per second: above {n} records/s that needs a Pro license.": "Усі потоки — це більше записів за секунду: понад {n} записів/с потрібна ліцензія Pro.",
+ "traffic in the hour to {t}": "трафік у годину до {t}"
 }

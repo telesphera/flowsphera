@@ -144,8 +144,33 @@ class Quiet(unittest.TestCase):
             asked.append(sql)
             return [{'t': 0}] if 'INTERVAL 10 MINUTE' in sql else [{'t': now - 3 * 3600}]
         with mock.patch.object(api, 'ch', ch):
-            self.assertEqual(api.vsite_last(az, '1', {}), (now - 3 * 3600, False))      # the hour's start, never a guess
+            self.assertEqual(api.vsite_last(az, '1', {}), (now - 2 * 3600, False))      # the hour's END, as the detection; not exact
         self.assertTrue('INTERVAL 10 MINUTE' in asked[0] and 'agg_conv' in asked[1] and 'INTERVAL 1 DAY' in asked[1])
+
+    def test_the_first_look_guess_never_reaches_the_page(self):
+        """(review round 3) a site not seen yet starts from a guess (now, or the hour's end); the page's file gets only real
+        record times, and the first real record replaces the guess even when it is older (export lag)"""
+        now, seen, real = int(api.time.time()), {}, set()
+        az = common.site_named('azure', ())
+        sid = str(az.get('id') or az['name'])
+        def run(newest, hourly=0):
+            def ch(sql, params=None, fmt=None, **kw):
+                return [{'n': 1}] if 'exporter_stats' in sql else [{'t': hourly}] if 'agg_conv' in sql else [{'t': newest}]
+            with mock.patch.object(detect, 'ch', ch):
+                detect.site_quiet(now, seen, real)
+            with open(os.path.join(common.STATE_DIR, 'vsite_seen.json')) as f:
+                return json.load(f)
+        self.assertNotIn(sid, run(newest=0))                          # the guess (now) is not written
+        self.assertEqual(seen[sid], now)
+        self.assertEqual(run(newest=now - 30)[sid], now - 30)         # a real record 30 s old replaces it, not max(guess, real)
+
+    def test_the_detection_reads_a_tunnel_site_on_its_devices(self):
+        """(review round 3) as the page: a site with interfaces only on their devices"""
+        cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': [['192.0.2.2', 12]]}, {'192.0.2.2': ['192.0.2.9']})
+        self.assertEqual(p['vd'], ['192.0.2.2', '192.0.2.9'])
+        self.assertTrue(cond.startswith('(exporter IN {vd:Array(String)} AND ('))
+        cond, p = detect.vsite_sql({'nets': ['10.9.0.0/16'], 'ifaces': []}, {})
+        self.assertNotIn('exporter IN', cond)
 
     def test_nothing_received_at_all(self):
         self.assertEqual(self.run_q(1_800_000_000, {}, newest=0, hourly=0, anything=0), [])

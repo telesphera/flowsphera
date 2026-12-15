@@ -3482,7 +3482,9 @@ def vsite_last(x, cond, vp):
     if raw and int(raw[0]['t']):
         return int(raw[0]['t']), True
     hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= now() - INTERVAL 1 DAY AND {cond}", vp, fmt='JSON')
-    return (int(hr[0]['t']) if hr and int(hr[0]['t']) else 0), False      # the hour's start: never «just now» by guess
+    # (review round 3) the hour's END, as the detection starts (quiet never sooner than it says); not exact: the page says
+    # «traffic in the hour to …» for it, never «just now»
+    return (min(int(now), int(hr[0]['t']) + 3600) if hr and int(hr[0]['t']) else 0), False
 
 
 def vsite_part(x, q, step, evs):

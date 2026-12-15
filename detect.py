@@ -966,6 +966,7 @@ class Detector:
         self.log, self.base, self.learned = log, {'svc': {}, 'wan': {}, 'refl': {}}, 0
         self.rep = reputation.Index()
         self.notifier = notify.Notifier(log)
+        self.vsite_real = set()       # (review round 3) the sites whose vsite_seen time is a real record
         self.vsite_seen = {}          # (2.14.0, #23) site id -> the newest record seen of each site by networks (site_quiet)
 
     def state(self):
@@ -1019,7 +1020,7 @@ class Detector:
         k = cfg['kinds'].get('site_silent') or {}
         hits = site_silent(int(now or time.time()), int(k.get('silent_min', 5)))
         try:                       # (2.14.0, #23) the sites by networks that asked to be watched
-            hits += site_quiet(int(now or time.time()), self.vsite_seen)
+            hits += site_quiet(int(now or time.time()), self.vsite_seen, self.vsite_real)
         except CHError as ex:
             self.log(f'WARN site quiet: {str(ex)[:200]}')
         new = []
@@ -1172,15 +1173,14 @@ def vsite_sql(x, aliases):
     """(2.14.0, #23) Any record of a site by networks (an end in its networks, or on one of its interfaces) with its params."""
     nets = list(x.get('nets') or [])
     ifs = [f'{a}#{int(i)}' for d, i in x.get('ifaces') or [] for a in [d] + aliases.get(d, [])]
+    devs = sorted({a.rsplit('#', 1)[0] for a in ifs})     # (review round 3) as the page: a site with interfaces only on their devices
     parts = ([f"arrayExists(r -> isIPAddressInRange(if({c} = '', '0.0.0.0', {c}), r), {{vn:Array(String)}})" for c in ('int_ip', 'ext_ip')] if nets else []) \
         + (["has({vi:Array(String)}, concat(toString(exporter), '#', toString(in_if)))", "has({vi:Array(String)}, concat(toString(exporter), '#', toString(out_if)))"] if ifs else [])
-    return '(' + (' OR '.join(parts) or '0') + ')', {'vn': nets, 'vi': ifs}
+    cond = '(' + (' OR '.join(parts) or '0') + ')'
+    return (f'(exporter IN {{vd:Array(String)}} AND {cond})' if devs else cond), {'vn': nets, 'vi': ifs, 'vd': devs}
 
 
-_REAL = set()      # (re-review 15.12) sites whose seen time is a real record, not the first look's guess
-
-
-def site_quiet(now, seen):
+def site_quiet(now, seen, real=None):
     """(2.14.0, GitHub #23) The sites by networks with a quiet_min that nothing reached for that long. `seen` {site id:
     unix} is kept by the caller between minutes: each minute reads only the newest QUIET_LOOK seconds of records; a site
     not seen yet starts from the hourly rollup of the last day (its hour's end, so a quiet site is never told early).
@@ -1191,6 +1191,9 @@ def site_quiet(now, seen):
     sites = list(common.virtual_sites())
     if not sites:
         return []
+    # (review round 3) the caller's own set of the sites whose time is a real record (not the first look's guess); a
+    # caller that keeps none passes times it trusts
+    real = set(seen) if real is None else real
     any_rec = ch("SELECT count() AS n FROM exporter_stats WHERE ts >= toDateTime({c:UInt32})", {'c': now - 300}, fmt='JSON')
     if not any_rec or not int(any_rec[0]['n']):
         return []
@@ -1203,8 +1206,8 @@ def site_quiet(now, seen):
         r = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM flows WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - QUIET_LOOK}, fmt='JSON')
         t = int(r[0]['t']) if r else 0
         if t:
-            seen[sid] = max(seen.get(sid, 0), t)
-            _REAL.add(sid)
+            seen[sid] = max(seen[sid], t) if sid in real else t    # the first real record replaces the first look's guess
+            real.add(sid)
         elif sid not in seen:
             h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 86400}, fmt='JSON')
             seen[sid] = min(now, int(h[0]['t']) + 3600) if h and int(h[0]['t']) else now      # never seen: counted from now
@@ -1215,7 +1218,7 @@ def site_quiet(now, seen):
     path = os.path.join(common.STATE_DIR, 'vsite_seen.json')
     try:
         with open(path + '.tmp', 'w') as f:
-            json.dump({**{k: v for k, v in seen.items() if k in _REAL}, '_at': now}, f)    # never the «counted from now» guess
+            json.dump({**{k: v for k, v in seen.items() if k in real}, '_at': now}, f)    # never the first look's guess
         os.replace(path + '.tmp', path)
     except OSError:
         pass
