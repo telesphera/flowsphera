@@ -521,8 +521,9 @@ def scope(q):
     host = [h for h in host if '/' not in h]
     traffic = q.get('t', ['internet'])[0]
     # (2.14.0, #23) a site by networks is any kind of traffic: mostly inside ↔ inside through a tunnel (private on both
-    # ends), which «internet» would leave out — its pages would look empty
-    if any(isinstance(f, dict) and f.get('k') == 'site' and not f.get('neg') and common.site_virtual(common.site_named(f.get('v'), ()))
+    # ends), which «internet» would leave out — its pages would look empty. (ultra review) Only the default «internet» is
+    # widened: «Inside» chosen by hand stays inside (callers branch on q['t'] == 'internal' and read both ends as inside hosts)
+    if traffic == 'internet' and any(isinstance(f, dict) and f.get('k') == 'site' and not f.get('neg') and common.site_virtual(common.site_named(f.get('v'), ()))
            for f in flt):
         traffic = 'all'
     # (1.8.7) net:NAME — the addresses whose narrowest named network is NAME; inside <-> inside its hosts are read

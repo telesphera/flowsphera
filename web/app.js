@@ -5257,10 +5257,15 @@ function vFlowCfg(){
     const putSites = async list => {
       const all = (META.sites || []).map(y => ({id:y.id, name:y.name, city:y.city, country:y.country, devices:y.devices, edge:y.edge, ...(y.geo_src === 'manual' ? {lat:y.lat, lon:y.lon} : {}),
         ...(y.kind === 'nets' ? {kind:'nets', nets:y.nets, ifaces:y.ifaces, quiet_min:y.quiet_min} : {})}));
-      const named = new Set(list.map(x => norm(x.net) || x.net)); let changed = false;
-      for (const y of all.filter(y => y.kind === 'nets')) {
-        const keep = y.nets.filter(n => !named.has(n)), mine = list.filter(x => x.site === y.name).map(x => norm(x.net) || x.net), next = [...keep, ...mine.filter(n => !keep.includes(n))];
-        if (next.join() !== y.nets.join()) { y.nets = next; changed = true; } }
+      // (ultra review) only the rows whose site the admin changed move a network: the column shows one site per network
+      // (the first that lists it), and a network two sites hold must not be taken from the other one by any save
+      let changed = false; const byName = nm => all.find(y => y.kind === 'nets' && y.name === nm);
+      for (const x of list) {
+        const n = norm(x.net) || x.net, was = siteOf(n), now = x.site || '';
+        if (was === now) continue;
+        const from = was && byName(was), to = now && byName(now);
+        if (from && from.nets.includes(n)) { from.nets = from.nets.filter(z => z !== n); changed = true; }
+        if (to && !to.nets.includes(n)) { to.nets = [...to.nets, n]; changed = true; } }
       if (changed && all.some(y => y.kind === 'nets' && !y.nets.length && !y.ifaces.length)) throw new Error(T('A site by networks would be left with nothing: keep one network or an interface in it.'));
       if (changed) { await apiPost('sites/save', {sites:all}); await metaReload(); } };
     nn = rowTable(document.getElementById('nnBox'), {id:'nn', admin, items:withSite(d.items), cols:'minmax(0,220px) minmax(0,1fr) minmax(0,240px) auto',

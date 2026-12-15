@@ -92,6 +92,23 @@ class Filter(unittest.TestCase):
         where, p, _, _ = api.scope({'range': ['24h'], 't': ['internet'], 'f': [json.dumps([{'k': 'site', 'v': 'Kyiv'}])]})
         self.assertIn("dir IN ('up', 'down')", where, 'a site of devices keeps the traffic chosen')
 
+    def test_inside_chosen_by_hand_stays_inside(self):
+        """(ultra review) only the default «internet» is widened: t=internal keeps its inside-only records, as the
+        callers that branch on q['t'] == 'internal' read both ends as inside hosts"""
+        where, _, _, _ = api.scope({'range': ['24h'], 't': ['internal'], 'f': [json.dumps([{'k': 'site', 'v': 'Azure'}])]})
+        self.assertIn("dir IN ('internal', 'internal_back')", where)
+
+
+class QuietEventNamesItsSite(unittest.TestCase):
+    """(ultra review) detect.recent() carried no site for site_quiet: the Sites page counted 0 events and site:X hid them"""
+    def test_recent_carries_the_site(self):
+        row = {'kind': 'site_quiet', 'key': 'abc', 'first_seen': 1_800_000_000, 'last_seen': 1_800_000_600, 'hits': 1,
+               'exporter': '', 'src': '', 'dst': '', 'port': 0, 'proto': 0, 'value': 0,
+               'info': json.dumps({'site': 'Azure', 'since': 1_800_000_000, 'minutes': 15})}
+        with mock.patch.object(detect, 'ch', lambda *a, **k: [dict(row)]):
+            out = detect.recent(detect.load_config(), 1_799_999_000, 1_800_001_000)
+        self.assertEqual([e.get('site') for e in out], ['Azure'])
+
 
 class Quiet(unittest.TestCase):
     def setUp(self):

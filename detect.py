@@ -1093,7 +1093,9 @@ def recent(cfg, since, until=None, meta=None):
                     'addrs': list(info.get('targets', [])) + list(info.get('sources', [])) + list(info.get('hosts', [])) + list(info.get('srcmap', {})),
                     'ports': [int(x) for x in info.get('ports', [])],
                     'fk': _filter_of(r)[0], 'fv': _filter_of(r)[1],
-                    **({'rule': {k: info.get(k) for k in ('filters', 'traffic', 'per')}} if r['kind'] == 'custom' else {})})
+                    **({'rule': {k: info.get(k) for k in ('filters', 'traffic', 'per')}} if r['kind'] == 'custom' else {}),
+                    # (2.14.0, ultra review) «Site went quiet» names its site: the Sites page, the site: filter and the PDF match it
+                    **({'site': info.get('site', '')} if r['kind'] == 'site_quiet' else {})})
     return out
 
 
