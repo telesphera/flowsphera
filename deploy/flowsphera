@@ -154,6 +154,7 @@ case "${1:-}" in
         if [ ${#pw} -lt 8 ]; then echo "$(t 'At least 8 characters, again.' 'Щонайменше 8 символів, ще раз.')"; continue; fi
         break
       done
+      trap - INT TERM       # (re-review 15.12) past the prompt: a Ctrl+C must not skip starting the web service again
     fi
     web=$(systemctl is-active flowsphera-web 2>/dev/null)
     [ "$web" = active ] && systemctl stop flowsphera-web

@@ -1177,6 +1177,9 @@ def vsite_sql(x, aliases):
     return '(' + (' OR '.join(parts) or '0') + ')', {'vn': nets, 'vi': ifs}
 
 
+_REAL = set()      # (re-review 15.12) sites whose seen time is a real record, not the first look's guess
+
+
 def site_quiet(now, seen):
     """(2.14.0, GitHub #23) The sites by networks with a quiet_min that nothing reached for that long. `seen` {site id:
     unix} is kept by the caller between minutes: each minute reads only the newest QUIET_LOOK seconds of records; a site
@@ -1201,6 +1204,7 @@ def site_quiet(now, seen):
         t = int(r[0]['t']) if r else 0
         if t:
             seen[sid] = max(seen.get(sid, 0), t)
+            _REAL.add(sid)
         elif sid not in seen:
             h = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= toDateTime({{c:UInt32}}) AND {cond}", {**p, 'c': now - 86400}, fmt='JSON')
             seen[sid] = min(now, int(h[0]['t']) + 3600) if h and int(h[0]['t']) else now      # never seen: counted from now
@@ -1211,7 +1215,7 @@ def site_quiet(now, seen):
     path = os.path.join(common.STATE_DIR, 'vsite_seen.json')
     try:
         with open(path + '.tmp', 'w') as f:
-            json.dump({**seen, '_at': now}, f)
+            json.dump({**{k: v for k, v in seen.items() if k in _REAL}, '_at': now}, f)    # never the «counted from now» guess
         os.replace(path + '.tmp', path)
     except OSError:
         pass

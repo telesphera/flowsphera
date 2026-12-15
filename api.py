@@ -3354,14 +3354,16 @@ def vsite_cond(st, params, key):
     # (review 15.12) an empty address never reaches isIPAddressInRange (ClickHouse throws on it: one such record failed the
     # whole query); the networks are read on the counting devices, an interface on its OWN device, whichever it is (a
     # tunnel on a core router that counts no site's totals matched nothing before — the detector already counted it)
+    # (re-review 15.12) a site with interfaces is read ONLY on its interfaces' devices (one device per flow: never two
+    # records of one flow summed), a site of networks alone on the counting devices
     parts = []
     if params[f'{key}n']:
-        nets = [f"arrayExists(r -> isIPAddressInRange(if({c} = '', '0.0.0.0', {c}), r), {{{key}n:Array(String)}})" for c in ('int_ip', 'ext_ip')]
-        parts.append(f"(exporter IN {{{key}c:Array(String)}} AND ({' OR '.join(nets)}))")
+        parts += [f"arrayExists(r -> isIPAddressInRange(if({c} = '', '0.0.0.0', {c}), r), {{{key}n:Array(String)}})" for c in ('int_ip', 'ext_ip')]
     if params[f'{key}i']:
         parts += [f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(in_if)))",
                   f"has({{{key}i:Array(String)}}, concat(toString(exporter), '#', toString(out_if)))"]
-    cond = '(' + (' OR '.join(parts) or '0') + ')'
+        params[f'{key}c'] = sorted({a.rsplit('#', 1)[0] for a in params[f'{key}i']})
+    cond = f"(exporter IN {{{key}c:Array(String)}} AND ({' OR '.join(parts) or '0'}))"
     return cond, {'exporter', 'int_ip', 'ext_ip', 'in_if', 'out_if'}
 
 
@@ -3480,7 +3482,7 @@ def vsite_last(x, cond, vp):
     if raw and int(raw[0]['t']):
         return int(raw[0]['t']), True
     hr = ch(f"SELECT toUnixTimestamp(max(ts)) AS t FROM agg_conv WHERE ts >= now() - INTERVAL 1 DAY AND {cond}", vp, fmt='JSON')
-    return (min(int(now), int(hr[0]['t']) + 3600) if hr and int(hr[0]['t']) else 0), False
+    return (int(hr[0]['t']) if hr and int(hr[0]['t']) else 0), False      # the hour's start: never «just now» by guess
 
 
 def vsite_part(x, q, step, evs):

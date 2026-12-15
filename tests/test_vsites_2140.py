@@ -52,8 +52,7 @@ class Filter(unittest.TestCase):
         cond, cols = api.vsite_cond(st, p, 'v')
         self.assertEqual(p['vn'], ['10.50.0.0/16', '10.51.0.0/16'])
         self.assertEqual(p['vi'], ['192.0.2.1#24'])
-        self.assertIn('192.0.2.1', p['vc'])                  # Kyiv's edge device counts …
-        self.assertIn('192.0.2.2', p['vc'])                  # … and Default's (its devices, none chosen as edge)
+        self.assertEqual(p['vc'], ['192.0.2.1'])             # (re-review 15.12) a site with interfaces: read only on their devices
         # (review 15.12) an empty address never reaches isIPAddressInRange (ClickHouse throws on it)
         for part in ("isIPAddressInRange(if(int_ip = '', '0.0.0.0', int_ip), r)", "isIPAddressInRange(if(ext_ip = '', '0.0.0.0', ext_ip), r)",
                      "toString(in_if)", "toString(out_if)", 'exporter IN {vc:Array(String)}'):
@@ -71,7 +70,6 @@ class Filter(unittest.TestCase):
         st = common.site_named('azure', ())
         p = {}
         cond, _ = api.vsite_cond(st, p, 'v')
-        self.assertNotIn('192.0.2.2', p['vc'])                # the core router counts no site …
         self.assertEqual(p['vi'], ['192.0.2.2#12'])
         self.assertNotIn('exporter IN', cond)                 # … but its tunnel is read on it
         self.assertNotIn('isIPAddressInRange', cond)
@@ -136,7 +134,7 @@ class Quiet(unittest.TestCase):
             asked.append(sql)
             return [{'t': 0}] if 'INTERVAL 10 MINUTE' in sql else [{'t': now - 3 * 3600}]
         with mock.patch.object(api, 'ch', ch):
-            self.assertEqual(api.vsite_last(az, '1', {}), (now - 2 * 3600, False))
+            self.assertEqual(api.vsite_last(az, '1', {}), (now - 3 * 3600, False))      # the hour's start, never a guess
         self.assertTrue('INTERVAL 10 MINUTE' in asked[0] and 'agg_conv' in asked[1] and 'INTERVAL 1 DAY' in asked[1])
 
     def test_nothing_received_at_all(self):
