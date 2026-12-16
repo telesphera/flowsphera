@@ -1233,11 +1233,8 @@ table.talkers td.tacts .btn+.btn{margin-left:4px}
 .bdtools button[aria-pressed="true"]{background:var(--blue);color:#fff;border-color:var(--blue-hi)}
 .bdtools .x{margin-left:auto;color:var(--crit)}
 .bdtools .grip{font-size:11.5px;color:var(--ink3);align-self:center;margin-left:4px;white-space:nowrap}
-/* (2.14.0, README shots 16.12) a 2×1 tile with three sizes: the word «drag» goes (the ⠿ and its tooltip stay), so the tools keep one
-   row and the value stays level with its neighbours' */
+/* (2.14.0, README shots 16.12) a 2×1 tile: the word «drag» goes (the ⠿ and its tooltip stay) — more room for the sizes and the × */
 .bdw.tile .bdtools .grip .gw{display:none}
-.bdw.tile .bdtools{flex-wrap:nowrap;gap:3px}
-.bdw.tile .bdtools button{padding:1px 5px}
 .bdw.dragging{opacity:.35}
 body.bddragging,body.bddragging *{cursor:grabbing!important;user-select:none}
 #bdGhost{position:absolute;z-index:5;border-radius:var(--r);pointer-events:none}
@@ -1345,7 +1342,9 @@ html.kiosk .bdpage{padding-top:0}
 .bdpage.editing .bdw.tile.kcard > .k{grid-column:1;grid-row:1}
 .bdpage.editing .bdw.tile.kcard > .pts{grid-column:2;grid-row:1}
 .bdpage.editing .bdw.tile.kcard > .bdtools{grid-column:1/-1;grid-row:2;margin:0}
-.bdpage.editing .bdw.tile.kcard .v{grid-column:1/-1;grid-row:3;font-size:20px;align-self:start}
+/* (review 16.12) the tools may still wrap on a narrow window (the × must stay reachable): the value sits at the tile's bottom
+   instead, so the values of a row stay level whatever the tools take */
+.bdpage.editing .bdw.tile.kcard .v{grid-column:1/-1;grid-row:3;font-size:20px;align-self:end}
 /* (2.14.0) the Overview's row of boards: thin, above the page as it ever was */
 .ovtabs{margin-bottom:-2px}
 .ovtabs .bdtabs button,.ovtabs .bdadd{padding:5px 12px;font-size:13px}
@@ -1368,15 +1367,16 @@ html.kiosk .bdpage{padding-top:0}
 .bdpage.editing .bdw.tile3.kcard > .k{grid-column:1;grid-row:1}
 .bdpage.editing .bdw.tile3.kcard > .pts{grid-column:2;grid-row:1}
 .bdpage.editing .bdw.tile3.kcard > .bdtools{grid-column:1/-1;grid-row:2;margin:0}
-.bdpage.editing .bdw.tile3.kcard .v{grid-column:1/-1;grid-row:3;font-size:20px;align-self:start}
+.bdpage.editing .bdw.tile3.kcard .v{grid-column:1/-1;grid-row:3;font-size:20px;align-self:end}
 /* (2.14.0) a 3×2 list keeps the addresses whole: the share column goes (the bar still shows it) */
 .bdw.small .brow .p{display:none}
 .bdw.small .brow{grid-template-columns:minmax(0,1fr) auto}
 /* a narrow widget (3 columns) wraps a long name or address onto a second line instead of cutting it («…»): no information lost */
 .bdw.small td .two-line > *,.bdw.small .brow > .n{white-space:normal;overflow-wrap:break-word;word-break:normal;text-overflow:clip}
-/* (2.14.0, README shots 16.12) a narrow table gives its room to the names: no share column (the second number) and no chevron —
+/* (2.14.0, README shots 16.12; review: the share stays) a narrow table gives its room to the names: no rank (the order shows it)
+   and no chevron —
    «file-server» broke into «file- / serv / er» in a 3×2 Top hosts while the board was changed */
-.bdw.small .bdbody th.num + th.num,.bdw.small .bdbody td.num + td.num,.bdw.small .bdbody td.chev,.bdw.small .bdbody th:empty{display:none}
+.bdw.small .bdbody table.numfirst th:first-child,.bdw.small .bdbody table.numfirst td:first-child,.bdw.small .bdbody td.chev,.bdw.small .bdbody th:empty{display:none}
 /* a value that is a link (a service, a host) reads as the Overview's plain value: no underline */
 .bdw.kcard .v .link{text-decoration:none;border:0}
 /* (2.14.0, Yegor 14.12) a board reaches down to the window's bottom: the footer line close under it, little padding */

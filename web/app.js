@@ -5839,7 +5839,7 @@ function openSite(site, pre){
   drawNets();
   // (2.14.0, README shots 16.12) a saved site's interfaces by their names (before: «core-sw #2» until a device was picked)
   if (vifs.length) api('devices').then(d => { vifs.forEach(([ip]) => { const dv_ = d.devices.find(y => y.ip === ip);
-    if (dv_) IFN[ip] = Object.fromEntries((dv_.interfaces || []).map(i => [i.index, i.name || ''])); }); if (document.getElementById('stNets')) drawNets(); }).catch(() => {});
+    if (dv_) IFN[ip] = Object.fromEntries((dv_.interfaces || []).map(i => [i.index, i.name || ''])); }); if (m.root.isConnected) drawNets(); }).catch(() => {});     // (review) only into this dialog, never one opened since
   m.root.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; m.root.querySelectorAll('[data-kind]').forEach(y => y.setAttribute('aria-pressed', y === b));
     document.getElementById('stNetSec').hidden = kind !== 'nets'; document.getElementById('stDevSec').hidden = kind === 'nets'; });
   const ifDev = document.getElementById('stIfDev'), ifIdx = document.getElementById('stIfIdx');
