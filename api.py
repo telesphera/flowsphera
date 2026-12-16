@@ -2936,7 +2936,9 @@ def _alerts_now(kinds):
                                 'The license ends on {date} ({n} days left). After that the Community limits apply.',
                                 date=time.strftime('%Y-%m-%d', time.gmtime(lic['expires']))),
                     'when': trn(lic['days_left'], '{n} day left', '{n} days left')})
-    if col and col.get('license_drops'):
+    # (2.14.0) only while a limit applies: right after Pro (or the 30-day trial) is switched on the last hour may still hold
+    # Community's drops, and Pro's rps is None (f"{None:,}" failed the whole alerts answer for that hour)
+    if col and col.get('license_drops') and ed.get('rps') is not None:
         out.append({'sev': 'warn', 'kind': 'license_limit', 'title': tr('Edition limit reached'),
                     'text': tr('{n} records were not stored in the last hour: the traffic exceeds {rps} records/s, the limit of FlowSphera Community. '
                                'FlowSphera Pro has no limit.', n=col['license_drops'], rps=f"{ed['rps']:,}"), 'when': tr('last hour')})
