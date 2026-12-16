@@ -4909,6 +4909,7 @@ def cancel_page(token, tab, page):
 
 
 def _cancel(prefix):
+    common.mark_cancelled(prefix)    # (2.14.0) before the KILL: an empty answer it causes is then known as a cancel
     try:
         ch("KILL QUERY WHERE startsWith(query_id, {p:String}) ASYNC", {'p': prefix}, timeout=10)
     except (CHError, OSError):
