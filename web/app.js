@@ -6391,7 +6391,7 @@ document.addEventListener('click', e => { if (e.target.closest('[data-to-events]
 // a tile's number never loses its end (a long address or name): the font steps down until it fits the tile
 function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v'); if (!v) return; const card = el.closest('.kcard');
   // (16.12) the text's own width against the box's, both to the fraction of a pixel: scrollWidth and clientWidth round (a box of
-  // 75.67 px is «76»), and «0 зап./с», 76 px, got its «…»
+  // 75.67 px is «76»), and the Ukrainian «0 rec/s», 76 px, got its «…»
   const wide = () => { const m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit';
     m.textContent = v.textContent; v.appendChild(m); const w = m.getBoundingClientRect().width; m.remove(); return w > v.getBoundingClientRect().width + 0.1; };
   const fit = () => { let px = 25; v.style.fontSize = ''; while (wide() && px > 12) { px -= 1; v.style.fontSize = px + 'px'; } };
