@@ -718,7 +718,7 @@ def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=
     return out
 
 
-# (2.14.0) query_id prefixes cancelled lately (KILL QUERY): [marked, KILL done or None while it runs]. ch() takes an empty
+# (2.14.0) query_id prefixes cancelled lately (KILL QUERY): [marked, KILL done or None while it runs, KILLs under way]. ch() takes an empty
 # answer for the cancel only when its query STARTED before the KILL was done — the Cancel button keeps its page on screen
 # (same id), and that page's later queries must still bring their honest «no rows» (review 16.12, Sonnet + Opus)
 _CANCELLED, _CANCELLED_LOCK, CANCELLED_KEEP = {}, threading.Lock(), 600
@@ -727,16 +727,22 @@ _CANCELLED, _CANCELLED_LOCK, CANCELLED_KEEP = {}, threading.Lock(), 600
 def mark_cancelled(prefix):
     now = time.monotonic()
     with _CANCELLED_LOCK:
-        _CANCELLED[prefix] = [now, None]
+        # [marked, done, KILLs under way]: overlapping cancels of one page (Cancel pressed as the browser leaves it) —
+        # done only when the last of them is (review 16.12); a re-mark goes to the end, so pruning keeps it
+        old = _CANCELLED.pop(prefix, None)
+        _CANCELLED[prefix] = [now, None, (old[2] if old else 0) + 1]
         if len(_CANCELLED) > 2000:
-            for k in [k for k, (t, _) in _CANCELLED.items() if now - t > CANCELLED_KEEP] or list(_CANCELLED)[:1000]:
+            for k in [k for k, (t, _, _) in _CANCELLED.items() if now - t > CANCELLED_KEEP and not _CANCELLED[k][2]] or list(_CANCELLED)[:1000]:
                 _CANCELLED.pop(k, None)
 
 
 def cancel_done(prefix):
     with _CANCELLED_LOCK:
-        if prefix in _CANCELLED:
-            _CANCELLED[prefix][1] = time.monotonic()
+        m = _CANCELLED.get(prefix)
+        if m:
+            m[2] = max(0, m[2] - 1)
+            if not m[2]:
+                m[1] = time.monotonic()
 
 
 def was_cancelled(query_id, started):
@@ -744,7 +750,7 @@ def was_cancelled(query_id, started):
     now = time.monotonic()
     with _CANCELLED_LOCK:
         return any(query_id.startswith(k) and now - t <= CANCELLED_KEEP and (done is None or started <= done)
-                   for k, (t, done) in _CANCELLED.items())
+                   for k, (t, done, _) in _CANCELLED.items())
 
 
 def apply_schema(path):

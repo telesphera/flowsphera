@@ -58,6 +58,15 @@ class CancelledEmpty(unittest.TestCase):
         self.assertEqual(ask('ftw-bbbbbbbbbb-tab1-pagenew'), [])
         self.assertEqual(ask(None), [])               # background queries (no page) never take it for a cancel
 
+    def test_overlapping_cancels_done_only_when_the_last_is(self):
+        p = 'ftw-dddddddddd-tab1-p1-'
+        common.mark_cancelled(p)              # the browser leaves the page…
+        common.mark_cancelled(p)              # …as Cancel is pressed
+        common.cancel_done(p)                 # the first KILL returns, the second still runs
+        self.assertTrue(common.was_cancelled(p + 'q', common.time.monotonic() + 1))
+        common.cancel_done(p)
+        self.assertFalse(common.was_cancelled(p + 'q', common.time.monotonic() + 1))
+
     def test_old_marks_expire(self):
         common.mark_cancelled('ftw-cccccccccc-tab1-p1-')
         t = common.time.monotonic()
