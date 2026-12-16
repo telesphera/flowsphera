@@ -6558,7 +6558,8 @@ function bdFit(){ const w = document.querySelector('.bdwork'); if (!w) return;
   const fit = () => { if (!w.isConnected || innerWidth <= 900) return; w.style.height = Math.max(least, innerHeight - w.getBoundingClientRect().top - 16) + 'px';
     const over = document.scrollingElement.scrollHeight - innerHeight;      // whatever the page keeps below it (its padding)
     if (over > 0) w.style.height = Math.max(least, w.offsetHeight - over) + 'px'
-    clearTimeout(fit.t); fit.t = setTimeout(() => document.querySelectorAll('.bdw.kcard .bdbody').forEach(bdShrink), 150); };     // (16.12) a tile's width follows the window: fit its value again (once the window rests)
+    clearTimeout(fit.t); fit.t = setTimeout(() => { document.querySelectorAll('.bdw.kcard .bdbody').forEach(bdShrink);
+      if (document.getElementById('bdLib') && bdCur()) bdLibrary(bdCur()); }, 150); };     // (re-review nit) the library's pages follow the window too     // (16.12) a tile's width follows the window: fit its value again (once the window rests)
   fit(); addEventListener('resize', fit); onCleanup(() => removeEventListener('resize', fit)); }
 // ---- drag with the mouse (edit mode): a widget on the board, or a form from the library
 function bdCell(ev){ const b = document.getElementById('bdBoard').getBoundingClientRect(), gap = 12, cw = (b.width - 11 * gap) / 12, rh = (b.height - 5 * gap) / 6;
