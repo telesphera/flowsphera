@@ -6397,7 +6397,7 @@ function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v');
   const fit = () => { let px = 25; v.style.fontSize = ''; while (wide() && px > 12) { px -= 1; v.style.fontSize = px + 'px'; } };
   card.classList.remove('trdown'); fit();
   // (2.14.0, Yegor 16.12: a laptop) still too wide beside its trend: the trend takes a row of its own under the value
-  if (wide() && card.querySelector('.tr')) { card.classList.add('trdown'); fit(); } }
+  if (wide() && card.querySelector('.tr') && !card.closest('.bdpage.editing')) { card.classList.add('trdown'); fit(); } }     // (review) no trend while editing
 // (Yegor 14.12: «Top services» cut at the bottom in a 1920×940 window) a donut's list asks as many rows as its box holds
 // (a row 27.8 px, one for «Others»): the shares stay whole — trimming rows afterwards would lose them from «Others»
 const bdDlRows = (el, most) => Math.max(3, Math.min(most, Math.floor((el.clientHeight - 6) / 27.8) - 1));
@@ -6512,10 +6512,13 @@ async function vBoards(){
     if (await bdStore(bdList().filter(x => x.id !== b.id))) { state.board = null; if (!bdList().length) state.view = 'overview'; render(); } };
   // (2.14.0, Yegor 16.12: boards on a laptop) under 1700 px the library is a panel over the board, opened by this button, so the
   // board keeps the whole width; the choice stays while the board is changed
-  const lb = document.getElementById('bdLibBtn'), libSet = on => { state.bdLibOpen = on; const l = document.getElementById('bdLib');
-    if (l) l.classList.toggle('open', on); lb.setAttribute('aria-expanded', on); };
+  const lb = document.getElementById('bdLibBtn'), lib = document.getElementById('bdLib'), libSet = on => { state.bdLibOpen = on;
+    // (review 16.12) the panel starts under the toolbar wherever a banner above has put it
+    const t = document.querySelector('.bdtop'); if (t) lib.style.top = Math.max(16, Math.round(t.getBoundingClientRect().bottom + 8)) + 'px';
+    lib.classList.toggle('open', on); lb.setAttribute('aria-expanded', on); };
   lb.onclick = () => libSet(!state.bdLibOpen);
-  v.addEventListener('click', e => { if (e.target.closest('[data-libclose]')) libSet(false); });
+  if (state.bdLibOpen) libSet(true);
+  lib.addEventListener('click', e => { if (e.target.closest('[data-libclose]')) libSet(false); });     // on the panel: gone with it
   const st = document.getElementById('bdSaveTpl'); if (st) st.onclick = () => bdSaveTemplate(b);
   const hw = document.getElementById('bdHow'); if (hw) hw.onclick = e => { e.stopPropagation(); bdHow(e.currentTarget); };
   board.querySelectorAll('.bdw').forEach(sec => { const i = +sec.dataset.i;
@@ -6554,7 +6557,7 @@ function bdFit(){ const w = document.querySelector('.bdwork'); if (!w) return;
   const fit = () => { if (!w.isConnected || innerWidth <= 900) return; w.style.height = Math.max(least, innerHeight - w.getBoundingClientRect().top - 16) + 'px';
     const over = document.scrollingElement.scrollHeight - innerHeight;      // whatever the page keeps below it (its padding)
     if (over > 0) w.style.height = Math.max(least, w.offsetHeight - over) + 'px'
-    document.querySelectorAll('.bdw.kcard .bdbody').forEach(bdShrink); };     // (16.12) a tile's width follows the window: fit its value again
+    clearTimeout(fit.t); fit.t = setTimeout(() => document.querySelectorAll('.bdw.kcard .bdbody').forEach(bdShrink), 150); };     // (16.12) a tile's width follows the window: fit its value again (once the window rests)
   fit(); addEventListener('resize', fit); onCleanup(() => removeEventListener('resize', fit)); }
 // ---- drag with the mouse (edit mode): a widget on the board, or a form from the library
 function bdCell(ev){ const b = document.getElementById('bdBoard').getBoundingClientRect(), gap = 12, cw = (b.width - 11 * gap) / 12, rh = (b.height - 5 * gap) / 6;

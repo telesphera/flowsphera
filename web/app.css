@@ -1225,13 +1225,13 @@ table.talkers td.tacts .btn+.btn{margin-left:4px}
 .bdbody.loading{min-height:0}
 .bdfill{position:absolute;inset:0;height:auto!important;min-height:0!important}
 .bdw .donut-wrap{height:100%}
-/* (2.14.0, Yegor 16.12: a laptop) a narrow donut widget: a smaller ring and no share column — the names stay readable («M», «Z»
-   were left of «Microsoft 365», «Zoom» in a 4×3 at 1366 px); the share still shows in the ring's arcs, the volume stays a number */
+/* (2.14.0, Yegor 16.12: a laptop) a narrow donut widget: a smaller ring and no volume column — the names stay readable («M», «Z»
+   were left of «Microsoft 365», «Zoom» in a 4×3 at 1366 px); the share stays, as in the narrow tables, the total is in the ring */
 .bdw:not(.tile){container-type:inline-size}
 @container (max-width:420px){
   .bdw .donut-wrap{grid-template-columns:110px minmax(0,1fr);gap:10px}
   .bdw .donut-wrap .dl{grid-template-columns:auto minmax(0,1fr) auto}
-  .bdw .donut-wrap .dl .p{display:none}
+  .bdw .donut-wrap .dl .t{display:none}
 }
 /* (2.14.0, Yegor 16.12: a laptop) a narrower Sites widget: a site's state goes under its name and volumes, so its name stays
    («Offsite backup» was left as «Offsite», or as nothing at 1280 px in Ukrainian) */
@@ -1300,16 +1300,19 @@ body.bddragging,body.bddragging *{cursor:grabbing!important;user-select:none}
   .bdlib{display:none;position:fixed;right:16px;top:132px;bottom:16px;width:min(400px,calc(100vw - 32px));z-index:60;
     box-shadow:0 18px 60px rgba(0,0,0,.55);background:rgba(10,20,46,.97)}
   .bdlib.open{display:flex}
+  /* (review 16.12) while a widget is dragged the panel steps aside, so the target cells and their ghost are seen; it comes back */
+  body.bddragging .bdlib{visibility:hidden}
 }
 /* (2.14.0, Yegor 16.12) a narrow KPI tile (a laptop): the label has the whole first row, the value and its trend share the second
    (bdShrink fits the value into what is left), the «data since» note goes */
-.bdw.tile.kcard{container-type:size}
+.bdw.tile.kcard{container-type:inline-size}
+@media (min-width:901px){ .bdw.tile.kcard{container-type:size} }   /* (review) a phone's tiles keep growing with their content */
 /* (2.14.0, Yegor 16.12) a narrow tile being changed: the label has its whole row, the points go beside the value, the sizes are
    compact so the tools keep one row from 1280 px up (they may still wrap below: the × must stay reachable) */
 @container (max-width:200px){
   .bdpage.editing .bdboard .bdw.tile.kcard > .k{grid-column:1/-1;font-size:12px}
   .bdpage.editing .bdboard .bdw.tile.kcard > .pts{grid-column:2;grid-row:3;align-self:end}
-  .bdpage.editing .bdboard .bdw.tile.kcard .v{grid-column:1}
+  .bdpage.editing .bdboard .bdw.tile.kcard .v:is(*, :has(+ .tr), :last-child){grid-column:1}   /* (review) never under the points */
   .bdpage.editing .bdboard .bdw.tile.kcard .bdtools{gap:3px}
   .bdpage.editing .bdboard .bdw.tile.kcard .bdtools button{padding:1px 4px;font-size:10.5px}
 }
