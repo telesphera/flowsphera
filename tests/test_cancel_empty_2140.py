@@ -36,14 +36,23 @@ def ask(tag):
 
 
 class CancelledEmpty(unittest.TestCase):
-    def test_empty_answer_of_a_cancelled_page_is_a_cancel(self):
-        with mock.patch.object(api, 'ch'):            # the KILL itself is not sent
-            api._cancel('ftw-aaaaaaaaaa-tab1-pageold-')
+    def test_empty_answer_of_a_query_in_flight_during_the_kill_is_a_cancel(self):
+        common.mark_cancelled('ftw-aaaaaaaaaa-tab1-pageold-')     # the KILL is under way
         with self.assertRaises(common.CHError) as cm:
             ask('ftw-aaaaaaaaaa-tab1-pageold')
         self.assertEqual(api.ch_error_answer(cm.exception), (409, 'cancelled'))
+        t = common.time.monotonic()
+        common.cancel_done('ftw-aaaaaaaaaa-tab1-pageold-')
+        self.assertTrue(common.was_cancelled('ftw-aaaaaaaaaa-tab1-pageold-q1', t))     # started before the KILL was done
 
-    def test_empty_answer_of_a_live_page_stays_empty(self):
+    def test_cancel_button_keeps_later_empty_answers_of_the_same_page(self):
+        # review 16.12: the Cancel button keeps its page (same id); what it asks afterwards may honestly have no rows
+        with mock.patch.object(api, 'ch'):            # the KILL itself is not sent
+            api.cancel_page('tok', 'tab1', 'pagekept')
+        tag = api._page_prefix('tok', 'tab1', 'pagekept')[:-1]
+        self.assertEqual(ask(tag), [])
+
+    def test_empty_answer_of_another_page_stays_empty(self):
         with mock.patch.object(api, 'ch'):
             api._cancel('ftw-bbbbbbbbbb-tab1-pageold-')
         self.assertEqual(ask('ftw-bbbbbbbbbb-tab1-pagenew'), [])
@@ -51,8 +60,9 @@ class CancelledEmpty(unittest.TestCase):
 
     def test_old_marks_expire(self):
         common.mark_cancelled('ftw-cccccccccc-tab1-p1-')
-        with mock.patch.object(common.time, 'monotonic', return_value=common.time.monotonic() + common.CANCELLED_KEEP + 1):
-            self.assertFalse(common.was_cancelled('ftw-cccccccccc-tab1-p1-abc'))
+        t = common.time.monotonic()
+        with mock.patch.object(common.time, 'monotonic', return_value=t + common.CANCELLED_KEEP + 1):
+            self.assertFalse(common.was_cancelled('ftw-cccccccccc-tab1-p1-abc', t))
 
 
 if __name__ == '__main__':

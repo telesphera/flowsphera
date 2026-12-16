@@ -691,6 +691,7 @@ def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=
         url, body = f'{CH_URL}/?{urllib.parse.urlencode(qs)}', data
     req = urllib.request.Request(url, data=body, method='POST')
     req.add_header('Authorization', 'Basic ' + base64.b64encode(f'{CH_USER}:{CH_PASSWORD}'.encode()).decode())
+    started = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             out = r.read().decode()
@@ -711,30 +712,39 @@ def ch(query, params=None, data=None, fmt=None, timeout=30, raw=False, settings=
         # (2.14.0, Lab #437) a page's query KILLed in its first milliseconds may come back from ClickHouse 24.8 as HTTP 200
         # with no rows and no exception (reproduced: 2 of 300 races) — an aggregate's one row went missing and the API
         # answered with a traceback. A query of a page already cancelled that brings no rows is that cancel, not «no data»
-        if not j['data'] and qs.get('query_id') and was_cancelled(qs['query_id']):
+        if not j['data'] and qs.get('query_id') and was_cancelled(qs['query_id'], started):
             raise CHError('Code: 394. Query was cancelled (an empty answer after KILL QUERY). (QUERY_WAS_CANCELLED)')
         return j['data']
     return out
 
 
-# (2.14.0) query_id prefixes of the pages cancelled lately (KILL QUERY) and when: ch() takes their empty answers for the
-# cancel they are. A page's prefix is never asked again (every page has its own id), so a mark can only meet that page
+# (2.14.0) query_id prefixes cancelled lately (KILL QUERY): [marked, KILL done or None while it runs]. ch() takes an empty
+# answer for the cancel only when its query STARTED before the KILL was done — the Cancel button keeps its page on screen
+# (same id), and that page's later queries must still bring their honest «no rows» (review 16.12, Sonnet + Opus)
 _CANCELLED, _CANCELLED_LOCK, CANCELLED_KEEP = {}, threading.Lock(), 600
 
 
 def mark_cancelled(prefix):
     now = time.monotonic()
     with _CANCELLED_LOCK:
-        _CANCELLED[prefix] = now
+        _CANCELLED[prefix] = [now, None]
         if len(_CANCELLED) > 2000:
-            for k in [k for k, t in _CANCELLED.items() if now - t > CANCELLED_KEEP] or list(_CANCELLED)[:1000]:
+            for k in [k for k, (t, _) in _CANCELLED.items() if now - t > CANCELLED_KEEP] or list(_CANCELLED)[:1000]:
                 _CANCELLED.pop(k, None)
 
 
-def was_cancelled(query_id):
+def cancel_done(prefix):
+    with _CANCELLED_LOCK:
+        if prefix in _CANCELLED:
+            _CANCELLED[prefix][1] = time.monotonic()
+
+
+def was_cancelled(query_id, started):
+    """Whether a query that started at `started` (time.monotonic) may have been stopped by a KILL of its page."""
     now = time.monotonic()
     with _CANCELLED_LOCK:
-        return any(query_id.startswith(k) and now - t <= CANCELLED_KEEP for k, t in _CANCELLED.items())
+        return any(query_id.startswith(k) and now - t <= CANCELLED_KEEP and (done is None or started <= done)
+                   for k, (t, done) in _CANCELLED.items())
 
 
 def apply_schema(path):

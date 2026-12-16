@@ -4914,6 +4914,8 @@ def _cancel(prefix):
         ch("KILL QUERY WHERE startsWith(query_id, {p:String}) ASYNC", {'p': prefix}, timeout=10)
     except (CHError, OSError):
         pass
+    finally:
+        common.cancel_done(prefix)   # queries started after this were not stopped by it
 
 
 def web_settings(path, q):
