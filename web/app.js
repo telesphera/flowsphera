@@ -5828,7 +5828,7 @@ function openSite(site, pre){
   // (2.14.0, #23) the networks section: rows, adding a network (a named one offered) or a device's interface, the overlaps
   const netName = n => ((META.networks || []).find(y => y.net === n) || {}).name || '';
   const drawNets = () => { fill('stNets', [...vnets.map((n, i) => `<div class="stnet"><span class="mono">${esc(n)}</span><span>${esc(netName(n)) || `<span class="nat">${T('typed here')}</span>`}</span><button class="lnk" type="button" data-rmn="${i}" aria-label="${T('Remove')}">✕</button></div>`),
-      ...vifs.map(([d, i], j) => `<div class="stnet"><span class="mono">${esc(devLabel(d))} #${i}</span><span class="nat">${T('interface of a device')}${IFN[d] && IFN[d][i] ? ' · ' + esc(IFN[d][i]) : ''}</span><button class="lnk" type="button" data-rmi="${j}" aria-label="${T('Remove')}">✕</button></div>`)].join('')
+      ...vifs.map(([d, i], j) => `<div class="stnet"><span class="mono">${esc(devLabel(d))} · ${IFN[d] && IFN[d][i] ? esc(IFN[d][i]) : '#' + i}</span><span class="nat">${T('interface of a device')}${IFN[d] && IFN[d][i] ? ` #${i}` : ''}</span><button class="lnk" type="button" data-rmi="${j}" aria-label="${T('Remove')}">✕</button></div>`)].join('')
       || `<p class="nat">${T('Nothing yet: add a network or an interface.')}</p>`);
     m.root.querySelectorAll('[data-rmn]').forEach(b => b.onclick = () => { vnets.splice(+b.dataset.rmn, 1); drawNets(); });
     m.root.querySelectorAll('[data-rmi]').forEach(b => b.onclick = () => { vifs.splice(+b.dataset.rmi, 1); drawNets(); });
@@ -5837,6 +5837,9 @@ function openSite(site, pre){
     ov.innerHTML = hits.map(([n, sn, o]) => T('{net} overlaps {other} of the site {site}: the traffic of the common part counts in both sites.', {net:`<b>${esc(n)}</b>`, other:esc(o), site:`<b>${esc(sn)}</b>`})).join('<br>'); };
   const IFN = {};
   drawNets();
+  // (2.14.0, README shots 16.12) a saved site's interfaces by their names (before: «core-sw #2» until a device was picked)
+  if (vifs.length) api('devices').then(d => { vifs.forEach(([ip]) => { const dv_ = d.devices.find(y => y.ip === ip);
+    if (dv_) IFN[ip] = Object.fromEntries((dv_.interfaces || []).map(i => [i.index, i.name || ''])); }); if (document.getElementById('stNets')) drawNets(); }).catch(() => {});
   m.root.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; m.root.querySelectorAll('[data-kind]').forEach(y => y.setAttribute('aria-pressed', y === b));
     document.getElementById('stNetSec').hidden = kind !== 'nets'; document.getElementById('stDevSec').hidden = kind === 'nets'; });
   const ifDev = document.getElementById('stIfDev'), ifIdx = document.getElementById('stIfIdx');
@@ -6463,7 +6466,7 @@ async function vBoards(){
   const own = bdOwn(b.items), board = document.getElementById('bdBoard'), titles = BD_W();
   board.innerHTML = b.items.map(([w, f, r, cc], i) => { const [cw, ch] = BD_SIZE[f], live = titles[w][0] === 'live';
     const pts = !edit ? '' : `<span class="pts" title="${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span>`;
-    const tools = edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : '';
+    const tools = edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip" title="${T('drag')}">⠿<span class="gw"> ${T('drag')}</span></span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : '';
     // (2.14.0, Yegor 14.12) a tile reads as the Overview's KPI card: the same classes (.k .v .tr, the sparkline), so the same
     // fonts, sizes and colours; laid out for 2 columns by named areas (label, value + trend, sparkline) — nothing over anything,
     // no icon (on 2 of 12 columns it would take the label's room)
@@ -6474,7 +6477,7 @@ async function vBoards(){
       <span class="k" title="${esc(titles[w][1])}">${esc(titles[w][1])}</span>${pts}${tools}<div class="bdbody" id="bdB${i}"></div></section>`;
     return `<section class="glass panel bdw ${f}" data-i="${i}" style="grid-row:${r + 1} / span ${ch};grid-column:${cc + 1} / span ${cw}">
       <h4><span class="tt" title="${esc(titles[w][1])}">${esc(titles[w][1])}</span>${live ? `<span class="pill ok">${T('live')}</span>` : ''}${pts}</h4>
-      ${edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip">⠿ ${T('drag')}</span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : ''}
+      ${edit ? `<div class="bdtools">${BD.widgets[w].forms.length > 1 ? BD.widgets[w].forms.map(x => `<button data-form="${x}" aria-pressed="${x === f}" title="${T('Size')}">${BD_SIZE[x].join('×')}</button>`).join('') : ''}<span class="grip" title="${T('drag')}">⠿<span class="gw"> ${T('drag')}</span></span><button class="x" data-x title="${T('Remove')}">✕</button></div>` : ''}
       <div class="bdbody" id="bdB${i}"></div></section>`; }).join('')
     || `<section class="glass panel bdempty" style="grid-row:1 / span 6;grid-column:1 / span 12">${T('An empty board: add widgets from the library on the right.')}</section>`;
   // the footer close under the board BEFORE the board takes the height that is left (Lab 14.12: added after, 87 px stayed)
