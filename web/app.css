@@ -1459,3 +1459,15 @@ body.bdmode .foot-note{margin:4px 0 0}
 /* (2.14.1, Yegor 16.12: a scroll bar under Path analysis at 1366 px) the links table: titles and text cells wrap, numbers keep one line */
 #nLinks th,#nLinks td:not(.num){white-space:normal}
 #nLinks th.num{min-width:110px}
+
+/* (2.14.1, Yegor 16.12: a scroll bar under Through device → Paths with long main services) the services list wraps */
+#pTable td:last-child{white-space:normal;min-width:160px}
+
+/* (2.14.1, Yegor 16.12: scroll bars under tables on a laptop) every table: its titles and text wrap when the panel is narrow, numbers
+   keep one line (the old rule kept every cell on one line: a long list of services or names pushed the table sideways) */
+.tw th,.tw td:not(.num):not(.nowrap){white-space:normal}
+.tw td.num,.tw th.num{white-space:nowrap}
+/* an address has no word breaks: in a narrow panel it may break anywhere rather than push the table sideways (Top conversations) */
+.tw td .ipl,.tw td.ipl,.tw td .mono:not(.num){overflow-wrap:anywhere}
+/* (2.14.1) Settings: every tab seen on a laptop (the last one was cut at 1366 px) */
+@media (max-width:1500px){ .settabs button{padding:9px 11px;gap:6px} }
