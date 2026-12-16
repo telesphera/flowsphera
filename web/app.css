@@ -1451,3 +1451,11 @@ body.bdmode .foot-note{margin:4px 0 0}
 .bdbody td .two-line > *{white-space:normal;overflow-wrap:break-word;word-break:normal;text-overflow:clip}
 /* (2.14.0) a column title wraps onto a second line instead of running over its neighbour («· serviceVolume») */
 .bdbody thead th{white-space:normal;overflow-wrap:break-word;vertical-align:bottom}
+
+/* (2.14.1) a site's events in the Sites list: «54 events», a click opens them for that site */
+.ovsites .pill[data-ovsiteev]{cursor:pointer}
+.ovsites .pill[data-ovsiteev]:hover{filter:brightness(1.25);text-decoration:underline}
+
+/* (2.14.1, Yegor 16.12: a scroll bar under Path analysis at 1366 px) the links table: titles and text cells wrap, numbers keep one line */
+#nLinks th,#nLinks td:not(.num){white-space:normal}
+#nLinks th.num{min-width:110px}
