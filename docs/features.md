@@ -2,6 +2,9 @@
 
 [← FlowSphera](../README.md) · [Install](install.md) · [Exporters](exporters.md) · [Features](features.md) · [Editions](editions.md) · [Backups](backups.md) · [Configuration](configuration.md) · [API](api.md) · [Security](security.md) · [Performance](performance.md)
 
+**New in 2.14**
+- **Dashboards**: the Overview becomes each user's own board, 23 widgets, ready-made boards, Screen mode; **sites by networks** for clouds and tunnels with *Site went quiet*; **name a host** from Top hosts and the host card; **Try Pro for 30 days**; `flowsphera reset-password`; an *estimate* pill for sampled devices.
+
 **New in 2.13**
 - **Sites**: every location on one map with the links between them, the main site and hubs, *Seen from* a site, a **Site went silent** event and an Overview panel; **Acknowledge** for events; long periods faster.
 

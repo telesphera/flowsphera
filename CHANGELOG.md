@@ -4,6 +4,33 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.14.0 — 2026-12-16
+### Added
+- **Dashboards — the Overview becomes yours** (GitHub #21). *Change board* on the Overview: every panel can move, grow or
+  give its place to another of 23 widgets — the Overview's cards and live map, top lists, donuts, the exchange graph,
+  events, sites, records per second. A board always fits the window exactly, with no scroll bar. More boards for other
+  purposes sit in a row of tabs above the Overview; *Restore the standard Overview* brings the original back. Five
+  ready-made boards (*Duty NOC*, *Security*, *Internet uplink*, *Who eats the link*, *For the manager*), boards saved by
+  an administrator for the whole company, a points meter of the work a board asks of the server, and *Screen mode* for a
+  wall screen.
+- **Sites by networks** (GitHub #23). A place that sends no flows of its own — a cloud network, a partner's data centre,
+  a branch behind an IPsec tunnel — becomes a site by its networks, its tunnel interface or both: its traffic is read
+  from the devices you have, it stands on the Sites map with lines to the sites that carry it, has its card, trends and
+  top services, the `site:` filter, and an optional **Site went quiet** event. Each flow is counted once.
+- **Name a host where you see it** (GitHub #22): a pencil in every Top hosts row and *Name this host* / *Edit name* on the
+  host card — name and comment, saved at once.
+- **Try Pro for 30 days** in *Settings → License*: an e-mail, the code that arrives, and the server runs as Pro (no
+  records/s limit, 90 days of flow details). One trial per server and e-mail; the box says exactly what is sent, and
+  nothing is sent before you press a button.
+- **`sudo flowsphera reset-password [USER] [--random]`**: a new password for a local user at the server's console.
+- **Sampling, said plainly**: an *estimate* pill beside a sampled device's 1:N in *Settings → Devices* and one note under
+  the table — what sampling misses and how to get exact per-host figures (1:1).
+
+### Fixed
+- Right after Pro or the trial is switched on, the Community drops of the last hour no longer break the list of alerts.
+- A page left within its first milliseconds could leave an error in the server's log instead of being cancelled
+  quietly (a rare answer of ClickHouse to a cancelled query).
+
 ## 2.13.2 — 2026-12-11
 ### Added
 - **Forget the names from DNS.** *Settings → Host names → Names from DNS* has *Forget these names* for an administrator:
