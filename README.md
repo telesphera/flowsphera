@@ -112,6 +112,20 @@ the device picker or `site:` in the search.
 
 <p align="center"><img src="docs/media/en/overview-sites.webp" alt="Overview with the Sites panel: Kharkiv branch silent at the top, then each site's download and upload and devices on air" width="100%"></p>
 
+**Sites by networks** (2.14.0, GitHub request): a place that sends no flows of its own — a cloud network, a partner's
+data centre, a branch behind an IPsec tunnel — becomes a site too. Give it its networks, its tunnel interface, or both:
+its traffic is then read from the devices you already have, it stands on the map with lines to the sites that carry it,
+and it has its own card, trends and top services. Turn on **Site went quiet** for it and you hear when the traffic to
+that place stops. Each flow is counted once: on the edge devices, or with an interface listed only on that
+interface's device.
+
+<table>
+<tr>
+<td width="55%" valign="top"><img src="docs/media/en/sites-by-networks.webp" alt="Sites page: Offsite backup, a site by networks in Frankfurt, joined to Amsterdam HQ; its dashed card shows what goes to it and its last traffic"></td>
+<td width="45%" valign="top"><img src="docs/media/en/site-by-networks-dialog.webp" alt="The dialog of Offsite backup: the address 198.51.100.77/32 and the interface Gi1/0/47 of core-sw that leads there; Site went quiet after 15 minutes"></td>
+</tr>
+</table>
+
 ### Overview — the whole network at a glance
 
 Totals with trends, the live connection map or a 3D globe, top services, hosts and conversations. Every panel opens
@@ -154,6 +168,24 @@ a click on a **country** filters it too, the flat map zooms in up to 60× and dr
 click on the globe stops its turning (the next click starts it again).
 
 <p align="center"><img src="docs/media/en/map-city.webp" alt="The live map with a city's tooltip: «San Francisco, United States · Click: show only this place»" width="80%"></p>
+
+### Dashboards — the Overview becomes yours (2.14.0)
+
+**Change board** on the Overview and every panel can move, grow or give its place to another: 23 widgets — the
+Overview's cards and its live map, top lists, donuts, the exchange graph, events, sites, records per second. A board
+always fits the window exactly, on a laptop or a 1080p wall, with no scroll bar. Make more boards for different
+purposes; they sit in a thin row of tabs above the Overview, and **Restore the standard Overview** brings the original
+back at any time.
+
+<p align="center"><img src="docs/media/en/boards.webp" alt="The ready-made Duty NOC board: events, records per second, traffic and top service on top; sites and the live map; latest events, traffic trend and top hosts below" width="100%"></p>
+
+Five **ready-made boards** are a click away: *Duty NOC*, *Security*, *Internet uplink*, *Who eats the link* and *For the
+manager*. An administrator can save a board as the company's own for everyone. While you change a board, a meter
+shows how much work it asks of your server, in points measured in our test lab, so you know before the screen opens
+slowly when several people watch it. **Screen mode** opens a board on a wall screen without the menu, like any panel's
+kiosk link.
+
+<p align="center"><img src="docs/media/en/board-edit.webp" alt="Changing the Duty NOC board: sizes and points on every widget, the points meter at the top, the widget library on the right" width="100%"></p>
 
 ### Flows — who exchanges how much with whom
 
@@ -227,6 +259,12 @@ Name your networks once (*172.16.0.0/24 → Office*) and see the traffic, trend 
 single host. **No names yet? The networks are already there:** FlowSphera finds them from the addresses of your
 devices' interfaces, with their own masks — a `/16` stays one network, not 256 pieces — and says which interface of
 which device each one sits behind. A name you give wins.
+
+**Name a host where you see it** (2.14.0, GitHub request): a pencil in every Top hosts row and **Name this host** on the
+host card. The name and a comment are saved at once and appear on every page; no trip to the settings with an address
+to remember.
+
+<p align="center"><img src="docs/media/en/host-name-card.webp" alt="The host card of file-server with its own name and a comment: Dell PowerEdge R650 · server room, rack 2" width="70%"></p>
 
 <p align="center"><img src="docs/media/en/networks-auto.webp" alt="Top networks with no setup: a named network (Servers) and two found from the devices' interfaces — lan of edge-fw, bridge of branch-rtr" width="100%"></p>
 
@@ -437,6 +475,12 @@ where it stands. It shows on the host card right under the address and goes alon
 
 <p align="center"><img src="docs/media/en/host-card.webp" alt="The host card of nas: the comment under its address and network" width="70%"></p>
 
+**Sampling, said plainly** (2.14.0): a device that exports 1 of N packets gets an **estimate** pill beside its 1:N, and
+one note under the table explains it: volumes are scaled up and close for busy hosts and links, but short sessions
+and quiet hosts may be missing. For exact per-host figures export every flow (1:1).
+
+<p align="center"><img src="docs/media/en/sampling-estimate.webp" alt="Settings → Devices: the estimate pill beside a device sampled 1:100, and the note under the table" width="100%"></p>
+
 **City and country are enough.** Type the city and the device is on the connection map and the globe: FlowSphera
 offers the places of that country as you type (about 150,000, from the GeoIP data it already has — offline, no online
 service asked), and latitude and longitude stay for when you want it exact. A MikroTik's VPN and PPPoE sessions — a new
@@ -502,6 +546,9 @@ sent — and the check can be turned off for an offline server. An installation 
 - **Speed**: one decoding worker handles about 40,000 records/s, four about 100,000 — on a 4-core laptop-class CPU.
   A day on screen with 216 million records in it opens in 1–8 s ([performance](docs/performance.md)).
 
+**Forgot the password?** `sudo flowsphera reset-password admin` (2.14.0) sets a new one for a local user at the
+server's console; `--random` makes one up and prints it.
+
 Unattended install, upgrades, all server commands: [docs/install.md](docs/install.md).
 
 ## Editions
@@ -512,6 +559,13 @@ Unattended install, upgrades, all server commands: [docs/install.md](docs/instal
 | Flow records per second | up to **5,000** | no limit (or per license) |
 | Data kept (flows and every total built from them) | **30 days**, or fewer of your choice | per license, e.g. 90 days, or fewer of your choice |
 | Activation | — | a license key, activated in a minute in Settings → License |
+
+**Try Pro for 30 days** (2.14.0): Settings → License → *Try Pro for 30 days*. Type your e-mail, paste the code that
+arrives, and the server runs as Pro: no records/s limit and 90 days of flow details. One trial per server and e-mail
+address; afterwards the Community limits apply again and the records already stored are kept. The box says exactly
+what is sent to the license server, and nothing is sent before you press a button.
+
+<p align="center"><img src="docs/media/en/trial.webp" alt="Settings → License: Try FlowSphera Pro free for 30 days — e-mail, organisation and exactly what is sent" width="80%"></p>
 
 5,000 records/s covers homes, small and medium offices; a busy 1 Gbit/s internet edge typically exports a few thousand.
 **For a Pro license, a demo or help with deployment: [flowsphera@telesphera.net](mailto:flowsphera@telesphera.net?subject=FlowSphera%20Pro).**
