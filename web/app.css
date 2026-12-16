@@ -1361,6 +1361,8 @@ html.kiosk .bdpage{padding-top:0}
    ran together and the time lay over the addresses when every first mono column was 30 px) */
 .bdbody table.numfirst th:first-child,.bdbody table.numfirst td:first-child{width:30px}
 .bdbody table.timefirst td:first-child,.bdbody table.timefirst th:first-child{width:74px;white-space:nowrap}
+/* (Lab smoke #449) Recent flows ends with a volume, not a share: «6.97 MB» needs more than the share column's 58 px */
+.bdbody table.timefirst th:last-child.num,.bdbody table.timefirst td:last-child.num{width:78px}
 .bdbody td.chev,.bdbody th:empty{width:18px}
 .bdlibpg{display:flex;gap:8px;align-items:center;justify-content:center;font-size:12.5px;color:var(--ink3)}
 /* (2.14.0, GitHub #23) sites by networks: dashed, violet, «by networks»; the dialog's kind switch and its networks */
