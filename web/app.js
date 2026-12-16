@@ -6515,7 +6515,8 @@ async function vBoards(){
   const lb = document.getElementById('bdLibBtn'), lib = document.getElementById('bdLib'), libSet = on => { state.bdLibOpen = on;
     // (review 16.12) the panel starts under the toolbar wherever a banner above has put it
     const t = document.querySelector('.bdtop'); if (t) lib.style.top = Math.max(16, Math.round(t.getBoundingClientRect().bottom + 8)) + 'px';
-    lib.classList.toggle('open', on); lb.setAttribute('aria-expanded', on); };
+    lib.classList.toggle('open', on); lb.setAttribute('aria-expanded', on);
+    if (on) bdLibrary(b); };      // (re-review) its pages are measured once it is seen (closed, it measured nothing: a cut list, no pager)
   lb.onclick = () => libSet(!state.bdLibOpen);
   if (state.bdLibOpen) libSet(true);
   lib.addEventListener('click', e => { if (e.target.closest('[data-libclose]')) libSet(false); });     // on the panel: gone with it
