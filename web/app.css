@@ -1225,6 +1225,21 @@ table.talkers td.tacts .btn+.btn{margin-left:4px}
 .bdbody.loading{min-height:0}
 .bdfill{position:absolute;inset:0;height:auto!important;min-height:0!important}
 .bdw .donut-wrap{height:100%}
+/* (2.14.0, Yegor 16.12: a laptop) a narrow donut widget: a smaller ring and no share column — the names stay readable («M», «Z»
+   were left of «Microsoft 365», «Zoom» in a 4×3 at 1366 px); the share still shows in the ring's arcs, the volume stays a number */
+.bdw:not(.tile){container-type:inline-size}
+@container (max-width:420px){
+  .bdw .donut-wrap{grid-template-columns:110px minmax(0,1fr);gap:10px}
+  .bdw .donut-wrap .dl{grid-template-columns:auto minmax(0,1fr) auto}
+  .bdw .donut-wrap .dl .p{display:none}
+}
+/* (2.14.0, Yegor 16.12: a laptop) a narrower Sites widget: a site's state goes under its name and volumes, so its name stays
+   («Offsite backup» was left as «Offsite», or as nothing at 1280 px in Ukrainian) */
+@container (max-width:620px){
+  .bdw .ovsites .brow{grid-template-columns:minmax(0,1fr) auto;row-gap:1px}
+  .bdw .ovsites .brow .p{grid-column:1/-1;grid-row:2;text-align:left;white-space:normal;color:var(--ink3)}
+  .bdw .ovsites .brow .bar2{grid-row:3}
+}
 .bdempty{display:flex;align-items:center;justify-content:center;color:var(--ink2)}
 /* edit mode */
 .bdpage.editing .bdw{outline:1px dashed var(--edge-hi);outline-offset:-1px;cursor:grab}
@@ -1276,6 +1291,46 @@ body.bddragging,body.bddragging *{cursor:grabbing!important;user-select:none}
 .bdpop h4{margin:0 0 8px;color:var(--ink)} .bdpop p{margin:6px 0}
 .bdtoast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);padding:10px 18px;border-radius:12px;z-index:80;background:rgba(14,26,58,.95);border:1px solid var(--edge)}
 .bdtoast.bad{background:rgba(70,20,35,.95);border-color:rgba(255,92,122,.6)} .bdtoast.ok{background:rgba(12,55,42,.95);border-color:rgba(46,229,157,.6)}
+/* (2.14.0, Yegor 16.12: boards on a laptop, 1366–1699 px) the library is a panel over the board, opened by its button, so the
+   board keeps the whole width while it is changed; the wide window keeps it beside the board */
+.bdlibbtn,.bdlibx{display:none}
+@media (min-width:901px) and (max-width:1699px){
+  .bdlibbtn{display:inline-flex}
+  .bdlibx{display:inline-flex;float:right;padding:3px 10px;font-size:12px}
+  .bdlib{display:none;position:fixed;right:16px;top:132px;bottom:16px;width:min(400px,calc(100vw - 32px));z-index:60;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);background:rgba(10,20,46,.97)}
+  .bdlib.open{display:flex}
+}
+/* (2.14.0, Yegor 16.12) a narrow KPI tile (a laptop): the label has the whole first row, the value and its trend share the second
+   (bdShrink fits the value into what is left), the «data since» note goes */
+.bdw.tile.kcard{container-type:size}
+/* (2.14.0, Yegor 16.12) a narrow tile being changed: the label has its whole row, the points go beside the value, the sizes are
+   compact so the tools keep one row from 1280 px up (they may still wrap below: the × must stay reachable) */
+@container (max-width:200px){
+  .bdpage.editing .bdboard .bdw.tile.kcard > .k{grid-column:1/-1;font-size:12px}
+  .bdpage.editing .bdboard .bdw.tile.kcard > .pts{grid-column:2;grid-row:3;align-self:end}
+  .bdpage.editing .bdboard .bdw.tile.kcard .v{grid-column:1}
+  .bdpage.editing .bdboard .bdw.tile.kcard .bdtools{gap:3px}
+  .bdpage.editing .bdboard .bdw.tile.kcard .bdtools button{padding:1px 4px;font-size:10.5px}
+}
+/* (2.14.0, Yegor 16.12) a window under 800 px high (1366×768, 1280×720 with an outage banner): a tile keeps 70 px or less, so its
+   padding shrinks and the label and the value keep their own rows (they were drawn over each other) */
+@media (max-height:800px){ .bdboard .bdw.tile.kcard:not(.x){padding-top:7px;padding-bottom:7px;row-gap:0} }
+/* a short tile (a 768 px high window): the sparkline goes, the label and the value keep their room */
+@container (max-height:100px){ .bdboard .bdw.tile.kcard svg.spark{display:none} }
+/* the value did not fit beside its trend even at 14 px (bdShrink): the trend under it, the sparkline goes */
+.bdboard .bdw.tile.kcard.trdown .v{grid-area:auto;grid-row:2;grid-column:1/-1}
+.bdboard .bdw.tile.kcard.trdown .tr{grid-area:auto;grid-row:3;grid-column:1/-1;justify-self:start;font-size:11px}
+.bdboard .bdw.tile.kcard.trdown svg.spark{display:none}
+@container (max-width:200px){
+  .bdboard .bdw.tile.kcard > .k{grid-area:auto;grid-row:1;grid-column:1/-1;font-size:12px}
+  .bdboard .bdw.tile.kcard .tr{grid-area:auto;grid-row:2;grid-column:2;font-size:11px;align-self:center}
+  .bdboard .bdw.tile.kcard .tr.nodata{display:none}
+  .bdboard .bdw.tile.kcard .v{grid-area:auto;grid-row:2;grid-column:1}
+  .bdboard .bdw.tile.kcard .v:has(+ .tr.nodata),.bdboard .bdw.tile.kcard .v:has(+ span:not(.tr)),.bdboard .bdw.tile.kcard .v:last-child{grid-column:1/-1}
+  .bdboard .bdw.tile.kcard .v + span:not(.tr){display:none}
+  .bdboard .bdw.tile.kcard svg.spark{grid-area:auto;grid-row:3;grid-column:1/-1}
+}
 /* a phone or a narrow window: one column, rows as tall as they need; no dragging there */
 @media (max-width:900px){
   .bdwork{height:auto!important;flex-direction:column}
@@ -1329,6 +1384,8 @@ html.kiosk .bdpage{padding-top:0}
   gap:2px 10px;padding:14px 16px;overflow:hidden;align-items:center}
 .bdw.tile.kcard > .bdbody{display:contents}
 .bdw.tile.kcard > .k{grid-area:k;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* (16.12) a shown tile has no points: its label takes the whole row (a long «data since 17:20» under it cut «Flows processed») */
+.bdpage:not(.editing) .bdw.tile.kcard > .k{grid-column:1/-1}
 .bdw.tile.kcard > .pts{grid-area:pts;justify-self:end;font:600 11.5px var(--f-mono);color:var(--ink3);white-space:nowrap}
 .bdw.tile.kcard .v{grid-area:v;min-width:0}
 .bdw.tile.kcard .v .link{font:inherit;color:inherit}

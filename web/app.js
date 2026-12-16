@@ -6389,8 +6389,15 @@ const bdRows = el => Math.max(3, Math.floor((el.clientHeight - 34) / 34));
 document.addEventListener('click', e => { if (e.target.closest('[data-to-events]')) { state.view = 'threats'; render(); } });
 // rows that do not fit the widget's box are dropped after drawing: never a scroll bar, never a half row
 // a tile's number never loses its end (a long address or name): the font steps down until it fits the tile
-function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v'); if (!v) return; let px = 25; v.style.fontSize = '';
-  while (v.scrollWidth > v.clientWidth + 1 && px > 14) { px -= 2; v.style.fontSize = px + 'px'; } }
+function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v'); if (!v) return; const card = el.closest('.kcard');
+  // (16.12) the text's own width against the box's, both to the fraction of a pixel: scrollWidth and clientWidth round (a box of
+  // 75.67 px is «76»), and «0 зап./с», 76 px, got its «…»
+  const wide = () => { const m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit';
+    m.textContent = v.textContent; v.appendChild(m); const w = m.getBoundingClientRect().width; m.remove(); return w > v.getBoundingClientRect().width + 0.1; };
+  const fit = () => { let px = 25; v.style.fontSize = ''; while (wide() && px > 12) { px -= 1; v.style.fontSize = px + 'px'; } };
+  card.classList.remove('trdown'); fit();
+  // (2.14.0, Yegor 16.12: a laptop) still too wide beside its trend: the trend takes a row of its own under the value
+  if (wide() && card.querySelector('.tr')) { card.classList.add('trdown'); fit(); } }
 // (Yegor 14.12: «Top services» cut at the bottom in a 1920×940 window) a donut's list asks as many rows as its box holds
 // (a row 27.8 px, one for «Others»): the shares stay whole — trimming rows afterwards would lose them from «Others»
 const bdDlRows = (el, most) => Math.max(3, Math.min(most, Math.floor((el.clientHeight - 6) / 27.8) - 1));
@@ -6440,7 +6447,7 @@ const BD_DRAW = {
 };
 async function bdDraw(body, w, form, i, quiet){
   if (!quiet) body.classList.add('loading');
-  try { const html = await BD_DRAW[w](body, form, i); if (!body.isConnected) return; body.classList.remove('loading'); body.innerHTML = html; body.querySelectorAll('table').forEach(t => { if ((t.querySelector('th') || {}).textContent === '#') t.classList.add('numfirst'); if (w === 'recent') t.classList.add('timefirst'); }); bdShrink(body); wireFilters(body); wireEvActs && body.querySelector('.alert') && wireEvActs(body, () => bdDraw(body, w, form, i, true)); bdTrim(body); }
+  try { const html = await BD_DRAW[w](body, form, i); if (!body.isConnected) return; body.classList.remove('loading'); body.innerHTML = html; body.querySelectorAll('table').forEach(t => { if ((t.querySelector('th') || {}).textContent === '#') t.classList.add('numfirst'); if (w === 'recent') t.classList.add('timefirst'); }); bdShrink(body); if (document.fonts) document.fonts.ready.then(() => body.isConnected && bdShrink(body)); wireFilters(body); wireEvActs && body.querySelector('.alert') && wireEvActs(body, () => bdDraw(body, w, form, i, true)); bdTrim(body); }
   catch (e) { if (body.isConnected) { body.classList.remove('loading'); body.innerHTML = errBox(e); } }
 }
 
@@ -6459,10 +6466,10 @@ async function vBoards(){
   v.innerHTML = `<div class="bdpage${edit ? ' editing' : ''}">
     ${KIOSK.on ? '' : `<div class="bdtop"><div class="bdtabs" role="tablist"><button role="tab" aria-selected="${asOv}" data-bdov>${T('Overview')}</button>${bdMine().map(x => `<button role="tab" aria-selected="${!asOv && x.id === b.id}" data-bd="${esc(x.id)}">${esc(x.name)}</button>`).join('')}
         <button class="bdadd" id="bdNew">+ ${T('New board')}</button></div><span class="sp"></span>
-      ${edit && !asOv ? `<button class="btn" id="bdRename">${T('Rename')}</button><button class="btn" id="bdDel">${T('Delete board')}</button>` : ''}${edit && asOv ? `<button class="btn" id="bdOvStd">${T('Restore the standard Overview')}</button>` : ''}
+      ${edit ? `<button class="btn bdlibbtn" id="bdLibBtn" aria-controls="bdLib" aria-expanded="${!!state.bdLibOpen}">${T('Widget library')}</button>` : ''}${edit && !asOv ? `<button class="btn" id="bdRename">${T('Rename')}</button><button class="btn" id="bdDel">${T('Delete board')}</button>` : ''}${edit && asOv ? `<button class="btn" id="bdOvStd">${T('Restore the standard Overview')}</button>` : ''}
       ${edit ? '' : `<button class="btn" id="bdKiosk" title="${T('This board alone on a wall screen: no menu, the whole screen; the link opens it so')}">${T('Screen mode')}</button>`}<button class="btn${edit ? ' primary' : ''}" id="bdEdit">${edit ? T('Done') : T('Change board')}</button></div>`}
     ${edit ? bdMeter(b, p, c, lv) : ''}
-    <div class="bdwork"><div class="bdboard" id="bdBoard"></div>${edit ? '<aside class="glass bdlib" id="bdLib"></aside>' : ''}</div></div>`;
+    <div class="bdwork"><div class="bdboard" id="bdBoard"></div>${edit ? `<aside class="glass bdlib${state.bdLibOpen ? ' open' : ''}" id="bdLib"></aside>` : ''}</div></div>`;
   const own = bdOwn(b.items), board = document.getElementById('bdBoard'), titles = BD_W();
   board.innerHTML = b.items.map(([w, f, r, cc], i) => { const [cw, ch] = BD_SIZE[f], live = titles[w][0] === 'live';
     const pts = !edit ? '' : `<span class="pts" title="${own[i].shared ? T('A neighbour already pays for some of its requests: they count once') : T('Points this widget adds to the board')}">${own[i].p ? T('{n} pt', {n:own[i].p}) : T('shared')}</span>`;
@@ -6497,12 +6504,18 @@ async function vBoards(){
   if (std) std.onclick = async () => { if (!confirm(T('Restore the standard Overview? Your changes of the Overview go; your other boards stay.'))) return;
     if (await bdStore(bdList().filter(x => !x.ov))) { state.boardEdit = false; render(); } };
   document.getElementById('bdNew').onclick = () => bdNewBoard('std');
-  document.getElementById('bdEdit').onclick = () => { state.boardEdit = !edit; render(); };
+  document.getElementById('bdEdit').onclick = () => { state.boardEdit = !edit; state.bdLibOpen = false; render(); };
   if (!edit) return;
   const rn = document.getElementById('bdRename'); if (rn) rn.onclick = async () => { const n = prompt(T('Board name'), b.name); if (n === null) return; const name = n.trim().replace(/\s+/g, ' ').slice(0, 40);
     if (!name) return; if (await bdStore(bdList().map(x => x.id === b.id ? {...x, name} : x))) render(); };
   const dl = document.getElementById('bdDel'); if (dl) dl.onclick = async () => { if (!confirm(T('Delete the board «{name}»? Only yours: ready-made boards stay.', {name:b.name}))) return;
     if (await bdStore(bdList().filter(x => x.id !== b.id))) { state.board = null; if (!bdList().length) state.view = 'overview'; render(); } };
+  // (2.14.0, Yegor 16.12: boards on a laptop) under 1700 px the library is a panel over the board, opened by this button, so the
+  // board keeps the whole width; the choice stays while the board is changed
+  const lb = document.getElementById('bdLibBtn'), libSet = on => { state.bdLibOpen = on; const l = document.getElementById('bdLib');
+    if (l) l.classList.toggle('open', on); lb.setAttribute('aria-expanded', on); };
+  lb.onclick = () => libSet(!state.bdLibOpen);
+  v.addEventListener('click', e => { if (e.target.closest('[data-libclose]')) libSet(false); });
   const st = document.getElementById('bdSaveTpl'); if (st) st.onclick = () => bdSaveTemplate(b);
   const hw = document.getElementById('bdHow'); if (hw) hw.onclick = e => { e.stopPropagation(); bdHow(e.currentTarget); };
   board.querySelectorAll('.bdw').forEach(sec => { const i = +sec.dataset.i;
@@ -6535,9 +6548,13 @@ function bdHow(anchor){
 }
 // the board fills the window to its bottom: 6 rows that never scroll (a phone: one column, rows as tall as they need)
 function bdFit(){ const w = document.querySelector('.bdwork'); if (!w) return;
-  const fit = () => { if (!w.isConnected || innerWidth <= 900) return; w.style.height = Math.max(480, innerHeight - w.getBoundingClientRect().top - 16) + 'px';
+  // (2.14.0, Yegor 16.12: a laptop) while a board is changed its rows keep room for the label, the tools and the value (6 × 90 px
+  // + gaps; an outage banner above took it below that): a short window then scrolls while editing; a shown board still fits
+  const least = document.querySelector('.bdpage.editing') ? 6 * 90 + 5 * 12 : 480;
+  const fit = () => { if (!w.isConnected || innerWidth <= 900) return; w.style.height = Math.max(least, innerHeight - w.getBoundingClientRect().top - 16) + 'px';
     const over = document.scrollingElement.scrollHeight - innerHeight;      // whatever the page keeps below it (its padding)
-    if (over > 0) w.style.height = Math.max(480, w.offsetHeight - over) + 'px'; };
+    if (over > 0) w.style.height = Math.max(least, w.offsetHeight - over) + 'px'
+    document.querySelectorAll('.bdw.kcard .bdbody').forEach(bdShrink); };     // (16.12) a tile's width follows the window: fit its value again
   fit(); addEventListener('resize', fit); onCleanup(() => removeEventListener('resize', fit)); }
 // ---- drag with the mouse (edit mode): a widget on the board, or a form from the library
 function bdCell(ev){ const b = document.getElementById('bdBoard').getBoundingClientRect(), gap = 12, cw = (b.width - 11 * gap) / 12, rh = (b.height - 5 * gap) / 6;
@@ -6574,7 +6591,7 @@ function bdLibrary(b){
   const lib = document.getElementById('bdLib'), W = BD_W(), on = new Set(b.items.map(x => x[0])), have = new Set(b.items.flatMap(([w]) => BD.widgets[w].reqs));
   const tab = state.boardTab || 'num', room = (w, f) => b.items.length < 12 && !!bdPlace([...b.items, [w, f, null, null]]);
   const shown = Object.keys(W).filter(w => W[w][0] === tab && BD.widgets[w]);
-  lib.innerHTML = `<h3>${T('Widget library')}</h3><p class="hint">${T('Click: the first free place. Or drag a form onto the board. Beside the name: the points it adds (shared requests already counted).')}</p>
+  lib.innerHTML = `<h3>${T('Widget library')}<button type="button" class="btn bdlibx" data-libclose>${T('Close')}</button></h3><p class="hint">${T('Click: the first free place. Or drag a form onto the board. Beside the name: the points it adds (shared requests already counted).')}</p>
     <div class="seg bdgroups" role="tablist">${BD_GROUPS().map(([k, l]) => `<button type="button" aria-pressed="${k === tab}" data-g="${k}">${l}</button>`).join('')}</div>
     <div class="bditems">${shown.map(w => { const add = bdCost(BD.widgets[w].reqs.filter(r => !have.has(r)));
       return `<div class="bdit${on.has(w) ? ' on' : ''}"><b>${esc(W[w][1])}</b><span class="tag">${on.has(w) ? T('on the board') : add ? T('+{n} pt', {n:add}) : T('free beside')}</span><small>${esc(W[w][2])}</small>
