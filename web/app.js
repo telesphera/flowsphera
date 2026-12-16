@@ -263,7 +263,9 @@ function zoomable(c){
   return c;
 }
 const axisY = fmt => ({type:'value', splitLine:{lineStyle:{color:C.hair}}, axisLabel:{color:C.ink3, fontFamily:'JetBrains Mono', fontSize:11, formatter:v => String(fmt(v)).replace(/\.0 /, ' ')}});
-const tipBase = () => ({backgroundColor:'rgba(10,20,46,.94)', borderColor:'rgba(130,175,255,.45)', textStyle:{color:C.ink, fontFamily:'Manrope', fontSize:12}, extraCssText:'border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4)'});
+// (2.14.1, Yegor 16.12) appendTo body: a dashboard widget clips what is inside it (overflow hidden) and its neighbours lay over a
+// donut's tooltip; on the page's own layer the tooltip is always whole and on top
+const tipBase = () => ({appendTo:'body', backgroundColor:'rgba(10,20,46,.94)', borderColor:'rgba(130,175,255,.45)', textStyle:{color:C.ink, fontFamily:'Manrope', fontSize:12}, extraCssText:'border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4)'});
 // fill missing buckets with zeros so lines drop to 0 instead of interpolating across gaps
 function grid(series){
   const step = series.step, to = series.to || Date.now() / 1000, end = Math.floor((series.from ? to - 1 : to) / step) * step, start = series.from || end - series.range;
