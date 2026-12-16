@@ -97,6 +97,7 @@ class Sites(unittest.TestCase):
                     {'exporter': '10.1.0.1', 'up': '7', 'down': '8', 'flows': '1'}]
         ev = [{'exporter': '10.0.0.2', 'sev': 'crit'}, {'exporter': '10.9.9.9', 'sev': 'warn'}]
         with mock.patch.object(api, 'ch', fake_ch), mock.patch.object(api.detect, 'recent', lambda *a, **k: ev), \
+                mock.patch.object(api, '_alerts_now_cached', lambda kinds: []), \
                 mock.patch.object(api, 'meta_devices', lambda: [{'ip': '10.0.0.1'}, {'ip': '10.0.0.2'}, {'ip': '10.1.0.1'}, {'ip': '10.5.0.1'}]), \
                 mock.patch.object(api, 'known_devices', lambda: ['10.0.0.1', '10.0.0.2', '10.1.0.1', '10.5.0.1']):
             r = api.api_sites_summary({'range': ['24h'], 'f': [json.dumps([{'k': 'site', 'v': 'Lviv'}, {'k': 'device', 'v': '10.1.0.1'}])]})

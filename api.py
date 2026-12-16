@@ -2977,7 +2977,9 @@ def _alerts_now(kinds):
 
 
 # filter keys the events answer to; the others (service, protocol, interfaces ...) do not apply to them
-EVENT_FILTERS = ('ip', 'net', 'dst', 'host', 'device', 'country', 'asn', 'port')
+# (2.14.1, Yegor 16.12: a site showed 403 events on Events, 310 on its Sites widget) `site` was missing here: the Events page,
+# the PDF and the lanes left the site filter out (every site's events and those of no device were listed); _event_match had it since 2.13.0
+EVENT_FILTERS = ('ip', 'net', 'dst', 'host', 'device', 'site', 'country', 'asn', 'port')
 
 
 def _in_net(addr, net):
@@ -3027,20 +3029,28 @@ def _event_match(a, f):
     return True
 
 
+def _alerts_live(cfg, t1):
+    """(2.14.1) The anomalies and health computed now (not stored), when the period reaches now; ignored sources and excluded
+    events left out — ONE place for the Events page and the Sites widget, so their counts agree (Yegor 16.12)."""
+    if t1 < time.time() - 600:
+        return []
+    ign, exc = detect.Ignore(cfg['ignore']), detect.Exclude(cfg.get('exclude'))
+    return [a for a in _alerts_now_cached(cfg['kinds']) if (not a.get('ip') or (a['ip'], 0) not in ign)
+            and not exc(a['kind'], a.get('src') or a.get('ip'), a.get('dst', ''), a.get('port', 0))]
+
+
 def api_alerts(q):
     """Events of the chosen period that answer to the filters: detections stored by the collector (detect.py) and,
     when the period reaches now, the anomalies and health computed here. Kinds switched off in Settings -> Events
     and ignored sources are left out."""
     cfg = detect.load_config()
-    kinds, ign = cfg['kinds'], detect.Ignore(cfg['ignore'])
+    kinds = cfg['kinds']
     t0, t1, custom = period(q)
     try:
         flt = [f for f in json.loads(q.get('f', ['[]'])[0]) if isinstance(f, dict)]
     except (ValueError, TypeError):
         raise BadRequest('bad filter JSON')
-    out = _alerts_now_cached(kinds) if t1 >= time.time() - 600 else []
-    exc = detect.Exclude(cfg.get('exclude'))
-    out = [a for a in out if (not a.get('ip') or (a['ip'], 0) not in ign) and not exc(a['kind'], a.get('src') or a.get('ip'), a.get('dst', ''), a.get('port', 0))]
+    out = _alerts_live(cfg, t1)
     meta = {}
     try:
         out += detect.recent(cfg, t0, t1, meta)
@@ -3414,10 +3424,17 @@ def api_sites_summary(q):
     last = {r['exporter']: int(r['lu']) for r in ch("SELECT exporter, toUnixTimestamp(max(ts)) AS lu FROM exporter_stats "
                                                      "WHERE ts > now() - INTERVAL 1 DAY GROUP BY exporter", fmt='JSON')}
     cfg = detect.load_config()
+    # (2.14.1, Yegor 16.12) the events over the period exactly as the Events page reads it (period(), not the rollups' hour-snapped
+    # bounds: one event at the edge made 91 here against 90 there), plus what is happening now (an export loss of the last hour)
+    e0, e1, _ = period(q)
     try:
-        evs = detect.recent(cfg, p['t0'], p['t1'])
+        evs = detect.recent(cfg, e0, e1)
     except CHError:
         evs = []
+    try:
+        evs = _alerts_live(cfg, e1) + evs
+    except (CHError, OSError):
+        pass
     now = int(time.time())
 
     def part(devices, counted):
