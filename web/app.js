@@ -1064,6 +1064,8 @@ const errBox = e => `<div class="err">${T('Failed to load: ')}${esc(e.message)}<
 document.addEventListener('click', e => { if (e.target.closest('[data-to-conv]')) { state.view = 'conversations'; render(); } });
 // (2.13.0) the Overview's Sites panel: all sites → the Sites page; a site → the Overview of that site
 document.addEventListener('click', e => { if (e.target.closest('[data-to-sites]')) { state.view = 'sites'; render(); return; }
+  // (2.14.1, Yegor 16.12: a bare red «54» beside a site said nothing) the site's events: «54 events», a click opens them for that site
+  const ev = e.target.closest('[data-ovsiteev]'); if (ev) { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:ev.dataset.ovsiteev, neg:false}); state.view = 'threats'; render(); return; }
   const b = e.target.closest('[data-ovsite]'); if (b) { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:b.dataset.ovsite, neg:false}); render(); } });
 function wireFilters(root){
   root.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); addFilter(b.dataset.f, b.dataset.v, e.shiftKey); }));
@@ -1216,7 +1218,7 @@ function sitesList(d, n){
     // (2.14.0, #23) a site by networks: its last traffic (it sends no flows, nothing is «on air»)
     const state = x => x.kind === 'nets' ? (x.quiet ? `<span style="color:${AMBER}">${T('quiet')}</span>` : x.last_how === 'unknown' ? T('last traffic unknown: detection is off') : x.last_how === 'pending' ? T('looking for its traffic…') : x.last_how === 'error' ? T('its traffic could not be read — see the collector log') : x.last ? (x.last_how === 'hour' ? T('traffic in the hour to {t}', {t:agoAt(x.last)}) : T('traffic {t}', {t:agoAt(x.last)})) : T('no traffic in a day'))
       : anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length});
-    return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}">${x.events}</span>` : ''}</span>
+    return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}" data-ovsiteev="${esc(x.name)}" role="link" title="${T('Security events of its devices in the period.')}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span>
       <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${state(x)}</span>
       <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
 }
