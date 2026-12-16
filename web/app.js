@@ -6395,9 +6395,11 @@ function bdShrink(el){ const v = el.closest('.kcard') && el.querySelector('.v');
   const wide = () => { const m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit';
     m.textContent = v.textContent; v.appendChild(m); const w = m.getBoundingClientRect().width; m.remove(); return w > v.getBoundingClientRect().width + 0.1; };
   const fit = () => { let px = 25; v.style.fontSize = ''; while (wide() && px > 12) { px -= 1; v.style.fontSize = px + 'px'; } };
-  card.classList.remove('trdown'); fit();
+  card.classList.remove('trdown'); v.classList.remove('vwrap'); fit();
   // (2.14.0, Yegor 16.12: a laptop) still too wide beside its trend: the trend takes a row of its own under the value
-  if (wide() && card.querySelector('.tr') && !card.closest('.bdpage.editing')) { card.classList.add('trdown'); fit(); } }     // (review) no trend while editing
+  if (wide() && card.querySelector('.tr') && !card.closest('.bdpage.editing')) { card.classList.add('trdown'); fit(); }     // (review) no trend while editing
+  // (impact map 16.12: «Microsoft Office 365 Exchange Online» at 1366 px) a NAME still too wide at the smallest size takes two lines
+  if (wide() && v.querySelector('.link')) v.classList.add('vwrap'); }
 // (Yegor 14.12: «Top services» cut at the bottom in a 1920×940 window) a donut's list asks as many rows as its box holds
 // (a row 27.8 px, one for «Others»): the shares stay whole — trimming rows afterwards would lose them from «Others»
 const bdDlRows = (el, most) => Math.max(3, Math.min(most, Math.floor((el.clientHeight - 6) / 27.8) - 1));
