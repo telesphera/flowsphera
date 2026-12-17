@@ -132,11 +132,16 @@ class Shell(unittest.TestCase):
         self.assertEqual((j['lic_rps'], j['cap_mb'], j['auto_mb']), (5000, 4096, 4096))
         self.assertIsNone(json.loads(self.sh('info', lic='0').stdout)['cap_mb'])
 
+    def test_license_command(self):
+        self.assertEqual(self.sh('license', lic='10000').stdout.strip(), '10000 pro')
+
     def test_unreadable_license_is_community(self):
         e = dict(os.environ, FT_ETC_DIR=self.etc, FT_STATE_DIR=self.st, FT_RAM_MB='32768', FT_VCPU='8', FT_PY='/nonexistent/python')
         e.pop('FT_LIC_RPS', None)
         r = subprocess.run(['bash', os.path.join(ROOT, 'deploy', 'ch-memory.sh'), 'size'], capture_output=True, text=True, env=e)
         self.assertEqual(r.stdout.strip(), '4096')
+        r = subprocess.run(['bash', os.path.join(ROOT, 'deploy', 'ch-memory.sh'), 'license'], capture_output=True, text=True, env=e)
+        self.assertEqual(r.stdout.strip(), '5000 unread', 'told apart from a Community license read by the core')
 
     def test_installer_goes_on_after_a_license_refusal(self):
         src = open(os.path.join(ROOT, 'install.sh')).read()
@@ -148,7 +153,9 @@ class Shell(unittest.TestCase):
         self.assertLess(src.index("install_license; then"), src.index('memory_after_license || true'), 'a license at install: memory under it')
         self.assertIn('$MEM_NOTES', src[src.index('# ------------------------------------------------------------------ done'):], 'notes on screen')
         fs = open(os.path.join(ROOT, 'deploy', 'flowsphera')).read()
-        self.assertIn('st failed "$(date +%s)" 0 postponed', fs, 'a reapply waits for a running backup or upgrade')
+        self.assertIn('st postponed "$(date +%s)" 0', fs, 'a reapply waits for a running backup or upgrade')
+        self.assertIn('flock -n -E 75 "$S/backup.lock" bash "$M" apply', fs, 'the apply holds the backups lock')
+        self.assertIn('time.time() - (s.get("started") or 0) < 2700', fs, 'an upgrade cut off by a power cut does not block it')
         self.assertIn('if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want"', fs)
 
     def test_installer_runs_cap(self):
@@ -174,7 +181,7 @@ class Postponed(unittest.TestCase):
         """the root unit postponed the reapply (a backup was running): asked again an hour later, not called «stuck»"""
         info = dict(BIG, mb=4096, own=None)
         d = tempfile.mkdtemp()
-        st = {'want': 'reapply', 'msg': 'postponed', 'state': 'failed'}
+        st = {'want': 'reapply', 'state': 'postponed'}
         real = M._read
         rd = lambda path, dflt: info if path == M.INFO else st if path == M.STATUS else real(path, dflt)      # noqa: E731
         with mock.patch.object(M, '_read', rd), mock.patch.object(M, 'PATH_UNIT', '/'), mock.patch.object(M, 'REAPPLY', os.path.join(d, 'r.json')), \
@@ -185,3 +192,20 @@ class Postponed(unittest.TestCase):
             self.assertIsNone(M.follow_license(None, seen, now=t + 4000), 'postponed a moment ago: wait the hour')
             self.assertEqual(M.follow_license(None, seen, now=t + 7300), ('asked', 8192))
             self.assertEqual(asked, ['reapply', 'reapply'])
+
+
+class StaleRecord(unittest.TestCase):
+    def test_a_new_need_for_the_same_size_is_asked(self):
+        """(review) a record of an earlier ask (4096 from 8192) does not block the same size needed again after the database
+        got another size by other means (an upgrade with --license, the page)"""
+        d = tempfile.mkdtemp()
+        rec = os.path.join(d, 'r.json')
+        with open(rec, 'w') as f:
+            json.dump({'want': 4096, 'had': 8192, 't': 1, 'said': 2}, f)
+        info = dict(BIG, mb=12288, own=12288)
+        real = M._read
+        with mock.patch.object(M, '_read', lambda path, dflt: info if path == M.INFO else real(path, dflt)), mock.patch.object(M, 'PATH_UNIT', '/'), \
+                mock.patch.object(M, 'REAPPLY', rec), mock.patch.object(M, 'change_state', lambda: {}), mock.patch.object(M, 'ask', lambda w: asked.append(w)):
+            asked, seen, t = [], {}, 1_000_000
+            M.follow_license(5000, seen, now=t, pro=False)
+            self.assertEqual(M.follow_license(5000, seen, now=t + 3600, pro=False), ('asked', 4096))

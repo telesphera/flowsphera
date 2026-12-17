@@ -2752,5 +2752,6 @@
  "Your license allows {l} records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).": "Ваша ліцензія дозволяє {l} записів/с. Цей сервер вміщує розмір {s}: до {r} записів/с з {n} для бази даних (зараз {m}).",
  "Sized from the RAM and your license: {n}.": "Розмір за пам'яттю сервера та вашою ліцензією: {n}.",
  "from {lo} to {hi} with your license": "від {lo} до {hi} з вашою ліцензією",
- "Your own size {n} is kept: it comes back with a license that allows it.": "Ваш власний розмір {n} збережено: він повернеться з ліцензією, яка його дозволяє."
+ "Your own size {n} is kept: it comes back with a license that allows it.": "Ваш власний розмір {n} збережено: він повернеться з ліцензією, яка його дозволяє.",
+ "The license changed: the database memory follows it once the running backup or upgrade is over.": "Ліцензія змінилася: пам'ять бази даних підлаштується, щойно закінчиться резервне копіювання чи оновлення, яке зараз виконується."
 }

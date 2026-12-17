@@ -28,13 +28,15 @@ lic() {
   [ -n "${FT_LIC_RPS:-}" ] && { echo "$FT_LIC_RPS $([ "${FT_LIC_PRO:-}" = 1 ] || [ "$FT_LIC_RPS" -gt 5000 ] || [ "$FT_LIC_RPS" = 0 ] && echo pro || echo community)"; return; }
   local py=${FT_PY:-$(dirname "$APP")/venv/bin/python} r
   r=$(cd "$APP" 2>/dev/null && "$py" -c 'import sys, ftcore; e = ftcore.edition(sys.argv[1]); print(int(e.get("rps") or 0), "community" if e.get("name") == "community" else "pro")' "$STATE" 2>/dev/null)
-  case "$r" in [0-9]*\ community|[0-9]*\ pro) echo "$r" ;; *) echo "5000 community" ;; esac
+  case "$r" in [0-9]*\ community|[0-9]*\ pro) echo "$r" ;; *) echo "5000 unread" ;; esac     # unread = counted as Community
 }
-lic_rps() { lic | cut -d' ' -f1; }
+LIC=""                                   # (review) read once per run: one answer for every field of `info`
+lic_once() { [ -n "$LIC" ] || LIC=$(lic); }
+lic_rps() { lic_once; echo "${LIC% *}"; }
 COMMUNITY_RPS=5000; PRO_FLOOR=8192      # = ftcore.COMMUNITY_RPS / chmemory.PRO_FLOOR_MB (Yegor: Pro never below the old auto)
 # the cap: «NAME MB» of the smallest size holding the licensed rate (a Pro license: at least PRO_FLOOR); nothing = no cap
 cap() {
-  local l r; l=$(lic); r=${l% *}; [ "$r" -gt 0 ] 2>/dev/null || return 0
+  local l r; lic_once; l=$LIC; r=${l% *}; [ "$r" -gt 0 ] 2>/dev/null || return 0
   python3 -c 'import json, sys
 r, pro, floor = int(sys.argv[2]), sys.argv[3] == "pro", int(sys.argv[4])
 x = next((z for z in json.load(open(sys.argv[1]))["sizes"] if r <= z["rate"]), None)
@@ -67,6 +69,7 @@ too_big() {      # (2.14.1) MB above the license's cap → the reason (exit 0), 
   [ "$1" -gt "$c" ] || return 1
   echo "the license allows the database at most size $n ($c MiB) for $(lic_rps) records/s: a bigger size needs FlowSphera Pro for more records/s"
 }
+lic_once                                # every command below answers under one reading of the license
 case "${1:-}" in
   size) size ;;
   info)
@@ -97,6 +100,7 @@ case "${1:-}" in
          setenv FT_CH_MEMORY_SET "$v"; setenv FT_SIZE "" ;;
     esac ;;
   sizes) sizes ;;
+  license) echo "$LIC" ;;     # (2.14.1) «RPS EDITION» as this script reads it (community / pro / unread = the core could not be read)
   cap)      # (2.14.1) the license holds the database below the own size: said (the own size is kept: a license ending for a
             # day — renewal, a lease, the clock — must not lose the administrator's choice; size gives the cap meanwhile)
     s=$(envget FT_CH_MEMORY_SET); c=$(cap)
@@ -111,7 +115,8 @@ case "${1:-}" in
     docker restart -t 30 "$CH_NAME" >/dev/null || exit 1
     pw=$(envget FT_CH_PASSWORD); usr=$(envget FT_CH_USER); url=$(envget FT_CH_URL)
     up=0; for _ in $(seq 1 90); do curl -fsS -u "${usr:-flowsphera}:$pw" "${url:-http://127.0.0.1:8123}/?query=SELECT%201" >/dev/null 2>&1 && { up=1; break; }; sleep 2; done
-    [ "$up" = 1 ] || { echo "ClickHouse did not answer after the restart" >&2; exit 1; }
+    # (review) the size is given (env, the container's limit) even when ClickHouse is slow to answer: the page is told
+    [ "$up" = 1 ] || { "$0" info >/dev/null 2>&1; echo "ClickHouse did not answer after the restart (it has $mb MiB)" >&2; exit 1; }
     # (11.12) the collector is NOT restarted: its UDP port would close for seconds and the devices' packets of that moment
     # be lost unseen; ClickHouse's own limit holds the memory, the collector reads the new FT_CH_MEMORY_MB at its next start.
     # The web service is: it sizes the pages' queries by it

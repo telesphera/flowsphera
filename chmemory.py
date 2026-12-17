@@ -165,9 +165,11 @@ def follow_license(lic_rps, seen, now=None, pro=None):
     if now - seen['since'] < SETTLE or change_state().get('state') in ('asked', 'running'):
         return None
     last = _read(REAPPLY, {})
-    if last.get('want') == want:
+    # (review) the record is about THIS situation only: the size it asked from the size the database had then. Once the
+    # database got another size since (the installer, the page, an upgrade), it is stale and a new need is asked
+    if last.get('want') == want and last.get('had') == info['mb']:
         st = _read(STATUS, {})
-        if st.get('want') == 'reapply' and st.get('msg') == 'postponed':     # a backup or an upgrade was running
+        if st.get('want') == 'reapply' and st.get('state') == 'postponed':      # a backup or an upgrade was running
             if now - (last.get('t') or 0) < POSTPONED_AGAIN:
                 return None                           # try again after the hour
         elif not last.get('said'):
