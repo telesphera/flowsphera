@@ -155,16 +155,16 @@ class Shell(unittest.TestCase):
         fs = open(os.path.join(ROOT, 'deploy', 'flowsphera')).read()
         self.assertIn('st postponed "$(date +%s)" 0', fs, 'a reapply waits for a running backup or upgrade')
         self.assertIn('flock -n -E 75 "$S/backup.lock" bash "$M" apply', fs, 'the apply holds the backups lock')
-        self.assertIn("pgrep -f 'install\\.sh'", fs, 'the installer running (web or CLI upgrade) postpones it')
+        self.assertIn('kill -0 "$ip"', fs, 'the installer running (web, CLI or a curl pipe) postpones it')
+        src = open(os.path.join(ROOT, 'install.sh')).read()
+        self.assertIn('if [ -d "$STATE" ] && [ ! -L "$STATE" ]; then echo $$ > "$STATE/installer.pid"', src)
+        self.assertNotIn('mkdir -p "$STATE" 2>/dev/null && echo $$', src, 'never made before the 1.x migration moves its folder there')
         self.assertIn('if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want"', fs)
 
     def test_installer_runs_cap(self):
         src = open(os.path.join(ROOT, 'install.sh')).read()
         self.assertLess(src.index('ch-memory.sh" cap'), src.index('mem=$(bash "$PREFIX/app/deploy/ch-memory.sh" size)'))
 
-
-if __name__ == '__main__':
-    unittest.main()
 
 
 class LimitedPage(unittest.TestCase):
@@ -241,3 +241,7 @@ class Resolved(unittest.TestCase):
         with mock.patch.object(M, '_read', lambda path, d: info if path == M.INFO else d):
             self.assertFalse(M.status(100, 5000, False)['follow_pending'])
             self.assertTrue(M.status(100, None, True)['follow_pending'])
+
+
+if __name__ == '__main__':
+    unittest.main()

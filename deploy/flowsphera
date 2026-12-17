@@ -120,7 +120,8 @@ case "${1:-}" in
     # while the installer runs (an upgrade from the web or `sudo flowsphera upgrade`: the process itself, not a status file a
     # power cut may leave behind) nor while a backup runs — the apply holds the backups' lock, a backup starting meanwhile
     # waits. Postponed = asked again by the web service later
-    if [ "$want" = reapply ] && pgrep -f 'install\.sh' >/dev/null 2>&1; then
+    ip=$(cat "$S/installer.pid" 2>/dev/null | tr -dc 0-9)
+    if [ "$want" = reapply ] && { { [ -n "$ip" ] && kill -0 "$ip" 2>/dev/null; } || pgrep -f '/install\.sh' >/dev/null 2>&1; }; then
       st postponed "$(date +%s)" 0; exit 0
     fi
     if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want" 2>&1); then st failed "$(date +%s)" 2 "$(printf '%s' "$err" | tr -d '"\\' | head -c 200)"; exit 2; fi

@@ -170,9 +170,10 @@ def follow_license(lic_rps, seen, now=None, pro=None):
     last = _read(REAPPLY, {})
     st = _read(STATUS, {})
     # (review) the record lives while the database does not have the size it should (removed above once it has). It holds
-    # only while the database still has what it had when asked, or what OUR apply gave it (the root unit's last job was that
-    # reapply, ended after the ask), or the ask was postponed: then asked once, an apply that could not give the size said
-    # once, no second restart. A size the database got otherwise since (an upgrade, the page) makes it stale: asked anew
+    # while the database still has what it had when asked, or OUR reapply was the root unit's last job (ended after the ask),
+    # or the ask was postponed: asked once; an apply that could not give the size is said once, no second restart. A size
+    # set on the page since (a newer job) makes it stale: asked anew. An upgrade gives the root side's own size() — the
+    # same a new reapply would give —, so a record our job left stays (re-review: accepted as the intended outcome)
     ours = st.get('want') == 'reapply' and st.get('state') in ('done', 'failed') and (st.get('ended') or 0) >= (last.get('t') or 0)
     if last.get('want') == want and (last.get('had') == info['mb'] or ours or st.get('state') == 'postponed'):
         if st.get('want') == 'reapply' and st.get('state') == 'postponed':      # a backup or an upgrade was running
