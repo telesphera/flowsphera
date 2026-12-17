@@ -1069,7 +1069,7 @@ document.addEventListener('click', e => { if (e.target.closest('[data-to-sites]'
   const ev = e.target.closest('[data-ovsiteev]'); if (ev) { state.filters = []; putFilter({k:'site', v:ev.dataset.ovsiteev, neg:false}); state.view = 'threats'; render(); return; }
   const b = e.target.closest('[data-ovsite]'); if (b) { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:b.dataset.ovsite, neg:false}); render(); } });
 // (2.14.1, review) the Sites panel's rows and their events link by keyboard too (a row is a div: a link inside a button is invalid)
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-ovsite], [data-ovsiteev]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-ovsite], [data-ovsiteev]')) { e.preventDefault(); e.target.click(); } });
 function wireFilters(root){
   root.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); addFilter(b.dataset.f, b.dataset.v, e.shiftKey); }));
   root.querySelectorAll('[data-host]').forEach(tr => tr.addEventListener('click', () => openHost(tr.dataset.host)));

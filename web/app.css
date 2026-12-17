@@ -1504,3 +1504,5 @@ main{position:relative}
 html.kiosk .garland{display:none}
 /* (review) under 900 px main has less padding on top: the ✶ stays above the top bar */
 @media (max-width:900px){ .garland .glbtn{top:-5px;font-size:13px;padding:0 3px} }
+/* (re-review) the events link's focus ring drawn inside the pill: its cell hides what lies outside */
+.ovsites .pill[data-ovsiteev]:focus-visible{outline:2px solid var(--blue-hi);outline-offset:-2px}
