@@ -55,12 +55,15 @@ COMMUNITY_RPS = 5000        # = ftcore.COMMUNITY_RPS (a test ties them); deploy/
 PRO_FLOOR_MB = 8192         # (Yegor 17.12) a Pro license never gets less than «auto» gave every server before 2.14.1
 
 
-def cap_size(lic_rps):
+def cap_size(lic_rps, pro=None):
     """(2.14.1, Yegor 17.12) The biggest database memory the LICENSE allows: the size measured for its records/s (Community
     5,000 → M, 4,096 MiB), for a Pro license never below PRO_FLOOR_MB (Pro 10,000 → L, 8,192 MiB). -> dict(size, ch_mb=the cap)
-    or None = no cap: a license without a limit (rps None / 0), or more records/s than any measured size."""
+    or None = no cap: a license without a limit (rps None / 0), or more records/s than any measured size. pro: the edition is
+    Pro (None = guessed from the rate: more than Community's)."""
     x = size_for(lic_rps) if lic_rps else None
-    if x and lic_rps > COMMUNITY_RPS:
+    if pro is None:
+        pro = bool(lic_rps) and lic_rps > COMMUNITY_RPS
+    if x and pro:
         x = dict(x, ch_mb=max(x['ch_mb'], PRO_FLOOR_MB))
     return x
 
@@ -70,10 +73,10 @@ def auto_ram(info):
     return max(info.get('min_mb', 1024), min(8192, (info.get('ram_mb') or 0) // 2))
 
 
-def wanted_mb(info, lic_rps):
+def wanted_mb(info, lic_rps, pro=None):
     """(2.14.1) What ClickHouse should have now: the administrator's own size (kept even while the license caps it) or
     «auto», at most the license's cap — the same rule as deploy/ch-memory.sh size."""
-    own, cap = info.get('own'), cap_size(lic_rps)
+    own, cap = info.get('own'), cap_size(lic_rps, pro)
     mb = own if own and info.get('min_mb', 1024) <= own <= (info.get('max_mb') or own) else auto_ram(info)
     return min(mb, cap['ch_mb']) if cap else mb
 
@@ -88,32 +91,35 @@ def change_state(now=None):
     return st
 
 
-def status(rate=None, lic_rps=None):
+def status(rate=None, lic_rps=None, pro=None):
     """(2.14.1) lic_rps = the license's records/s (None = no limit): sizes above it are not offered, own sizes and the size
     from the RAM stop at it (deploy/ch-memory.sh holds the same rule for the installer and the upgrade)."""
     info = _read(INFO, {})
-    cap = cap_size(lic_rps)
+    cap = cap_size(lic_rps, pro)
     cap_mb = cap['ch_mb'] if cap else None
+    limited = bool(cap_mb and info.get('own') and info['own'] > cap_mb)
     mb = int(os.environ.get('FT_CH_MEMORY_MB') or info.get('mb') or 0) or None
     fit = {x.get('name'): x.get('fits') for x in info.get('sizes') or ()}
     for_rate = size_for(rate)
-    return {'mb': mb, 'own': info.get('own'), 'size': info.get('size'), 'ram_mb': info.get('ram_mb'), 'vcpu': info.get('vcpu'),
+    # (review) while the license holds the database below the own size, the size it HAS is shown as current (the cap's),
+    # the chosen one as kept for later
+    return {'mb': mb, 'own': info.get('own'), 'size': (cap['name'] if limited else info.get('size')), 'chosen_size': info.get('size'), 'ram_mb': info.get('ram_mb'), 'vcpu': info.get('vcpu'),
             'auto_mb': min(info.get('auto_mb') or 0, cap_mb) if cap_mb and info.get('auto_mb') else info.get('auto_mb'),
             'min_mb': info.get('min_mb', 1024), 'rate': rate,
             'max_mb': min(info.get('max_mb') or cap_mb, cap_mb) if cap_mb else info.get('max_mb'), 'server_max_mb': info.get('max_mb'),
             'lic_rps': lic_rps, 'cap_mb': cap_mb, 'cap_size': cap['name'] if cap else None,
-            'limited': bool(cap_mb and info.get('own') and info['own'] > cap_mb),       # the own size waits for a license allowing it
+            'limited': limited,       # the own size waits for a license allowing it
             'need_mb': need_mb(rate), 'for_rate': for_rate['name'] if for_rate else None,
             'above': bool(sizes()) and rate is not None and for_rate is None,
             'sizes': [dict(x, fits=fit.get(x['name']), licensed=not cap_mb or x['ch_mb'] <= cap_mb) for x in sizes()],
             'can_change': os.path.exists(PATH_UNIT) and bool(info), 'change': change_state()}
 
 
-def check(want, info=None, lic_rps=None):
+def check(want, info=None, lic_rps=None, pro=None):
     """'auto', a size this server fits (XS, S, M, L) or a whole number of MiB within its limits; the reason when not.
     (2.14.1) 'license' when the license's records/s do not allow it (lic_rps None = no limit)."""
     info = _read(INFO, {}) if info is None else info
-    cap = cap_size(lic_rps)
+    cap = cap_size(lic_rps, pro)
     if want == 'auto':
         return None
     if isinstance(want, str):                      # a server size: one this server has the RAM and processors for
@@ -134,35 +140,51 @@ def check(want, info=None, lic_rps=None):
 
 
 REAPPLY = os.path.join(STATE_DIR, 'chmem_reapply.json')
-REAPPLY_AGAIN = 86400        # the same size is not asked again within a day (an apply that could not give it)
+SETTLE = 3600               # (review) a difference is followed only when it held this long (a lease renewed, a clock fixed: not)
+POSTPONED_AGAIN = 3600      # the root unit postponed it (a backup or an upgrade running): asked again after this
 
 
-def follow_license(lic_rps, seen, now=None):
+def follow_license(lic_rps, seen, now=None, pro=None):
     """(2.14.1, review) The license changed (a trial or a license ended, Pro activated, also right after an install with
     --license): ClickHouse gets what it should have now. Called every few minutes by the web service with `seen` (its own
-    dict); asks the root unit to apply again only when the same difference was seen twice in a row (a license being renewed
-    or a clock being fixed is not followed) and not again for the same size within a day. -> the size asked or None."""
+    dict). Asks the root unit to apply the same choice again only when the difference held SETTLE seconds, and ONCE per
+    size: an apply that could not give it (ClickHouse slow to start, the root side reading the license otherwise) is not
+    repeated — no daily restarts —, it is said once (-> ('stuck', size)). A postponed one (backup / upgrade running) is asked
+    again after POSTPONED_AGAIN. -> ('asked', size), ('stuck', size) or None."""
     info = _read(INFO, {})
     if not info or not info.get('mb') or not os.path.exists(PATH_UNIT):
         return None
-    want = wanted_mb(info, lic_rps)
+    now = now or time.time()
+    want = wanted_mb(info, lic_rps, pro)
     if want == info['mb']:
         seen.clear()
         return None
     if seen.get('want') != want:
-        seen['want'] = want
+        seen.update(want=want, since=now)
+        return None
+    if now - seen['since'] < SETTLE or change_state().get('state') in ('asked', 'running'):
         return None
     last = _read(REAPPLY, {})
-    now = now or time.time()
-    if last.get('want') == want and now - (last.get('t') or 0) < REAPPLY_AGAIN:
-        return None
-    if change_state().get('state') in ('asked', 'running'):
-        return None
+    if last.get('want') == want:
+        st = _read(STATUS, {})
+        if st.get('want') == 'reapply' and st.get('msg') == 'postponed':     # a backup or an upgrade was running
+            if now - (last.get('t') or 0) < POSTPONED_AGAIN:
+                return None                           # try again after the hour
+        elif not last.get('said'):
+            last['said'] = int(now)
+            _write(REAPPLY, last)
+            return ('stuck', want)
+        else:
+            return None
     ask('reapply')
-    with open(REAPPLY + '.tmp', 'w') as f:
-        json.dump({'want': want, 'had': info['mb'], 't': int(now)}, f)
-    os.replace(REAPPLY + '.tmp', REAPPLY)
-    return want
+    _write(REAPPLY, {'want': want, 'had': info['mb'], 't': int(now)})
+    return ('asked', want)
+
+
+def _write(path, obj):
+    with open(path + '.tmp', 'w') as f:
+        json.dump(obj, f)
+    os.replace(path + '.tmp', path)
 
 
 def ask(want):

@@ -20,7 +20,8 @@
 #                                server's activation request: sudo flowsphera-license request (also in Settings → License)
 #                          e.g. … | sudo bash -s -- --upgrade --license ./flowsphera.lic --accept-eula
 #           --size XS|S|M|L|auto the server size (or FT_SIZE): the database memory measured for its records/s —
-#                                XS ≤500/s 4 GB, S ≤2,500/s 8 GB, M ≤5,000/s 8 GB, L ≤10,000/s 16 GB (sizes in the docs)
+#                                XS ≤500/s 4 GB, S ≤2,500/s 8 GB, M ≤5,000/s 8 GB, L ≤10,000/s 16 GB (sizes in the docs);
+#                                above M only with FlowSphera Pro for more records/s (--license)
 #           --ch-memory MB|auto  memory for the database (ClickHouse) in MiB, kept through upgrades (or FT_CH_MEMORY);
 #                                auto = sized by the installer from the server's RAM again
 # Variables for --yes:  FT_NETFLOW_PORT FT_WEB_PORT FT_NETFLOW_IFACE FT_WEB_IFACE (interface name, IP or
@@ -798,8 +799,11 @@ clickhouse_up() {
     elif [ "$rc" != 0 ]; then die "--ch-memory: $CH_MEMORY_OPT"; fi
   fi
   # (2.14.1) the license holds the database below the administrator's own size: said in the summary (the own size is kept)
-  n=$(bash "$PREFIX/app/deploy/ch-memory.sh" cap 2>/dev/null || true); [ -n "$n" ] && MEM_NOTES="${MEM_NOTES:+$MEM_NOTES
-}$n"
+  n=$(bash "$PREFIX/app/deploy/ch-memory.sh" cap 2>/dev/null || true)
+  if [ -n "$n" ]; then set -- $n
+    MEM_NOTES="${MEM_NOTES:+$MEM_NOTES
+}$(t "The license ($3 records/s) holds the database at $1 MiB; your own $2 MiB is kept and comes back with a license that allows it" "Ліцензія ($3 записів/с) тримає базу даних на $1 MiB; ваш власний розмір $2 MiB збережено, він повернеться з ліцензією, яка його дозволяє")"
+  fi
   mem=$(bash "$PREFIX/app/deploy/ch-memory.sh" size)
   sed -i '/^FT_CH_MEMORY_MB=/d' "$ETC/env"; echo "FT_CH_MEMORY_MB=$mem" >> "$ETC/env"   # the web API sizes its queries by it
   # backups: a folder of the host that ClickHouse sees as /backups (BACKUP … TO File(…)); only root and ClickHouse read it
@@ -998,8 +1002,8 @@ print("licensed to", lic.get("customer"))'
 # (2.14.1) a size the license allows only now (asked with --size / --ch-memory together with --license)
 size_after_license() {
   if ! bash "$PREFIX/app/deploy/ch-memory.sh" set "$SIZE_AFTER_LICENSE"; then
-    MEM_NOTES="$(t "The license does not allow size $SIZE_AFTER_LICENSE: the database has the largest size it allows (Settings → General → Database memory)" "Ліцензія не дозволяє розмір $SIZE_AFTER_LICENSE: база даних має найбільший дозволений розмір (Налаштування → Загальні → Пам'ять бази даних)")"
-    return 0
+    MEM_NOTES="$(t "The license does not allow size $SIZE_AFTER_LICENSE: the database got the largest size it allows (Settings → General → Database memory)" "Ліцензія не дозволяє розмір $SIZE_AFTER_LICENSE: база даних отримала найбільший дозволений розмір (Налаштування → Загальні → Пам'ять бази даних)")"
+    memory_after_license; return     # (review) the largest the license allows, not the Community size the database had
   fi
   bash "$PREFIX/app/deploy/ch-memory.sh" apply
 }
@@ -1014,7 +1018,7 @@ fi
 
 if [ -n "${SIZE_AFTER_LICENSE:-}" ]; then
   step "$(t "Database size $SIZE_AFTER_LICENSE" "Розмір бази даних $SIZE_AFTER_LICENSE")" size_after_license \
-    || MEM_NOTES="$(t "Size $SIZE_AFTER_LICENSE could not be given now (see $LOG); it is kept and given at the next start of the database" "Розмір $SIZE_AFTER_LICENSE зараз не вдалося дати (див. $LOG); його збережено, він буде при наступному запуску бази даних")"
+    || MEM_NOTES="$(t "Size $SIZE_AFTER_LICENSE could not be given now (see $LOG); it is kept: give it in Settings → General → Database memory or with the next upgrade" "Розмір $SIZE_AFTER_LICENSE зараз не вдалося дати (див. $LOG); його збережено: дайте його в Налаштування → Загальні → Пам'ять бази даних або наступним оновленням")"
 elif [ -n "$LIC_KEY" ]; then
   step "$(t 'Database memory under the license' "Пам'ять бази даних за ліцензією")" memory_after_license || true
 fi

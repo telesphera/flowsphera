@@ -116,7 +116,11 @@ case "${1:-}" in
     st() { printf '{"state":"%s","want":"%s","started":%s,"ended":%s,"rc":%s,"msg":"%s"}\n' "$1" "$want" "$t0" "${2:-null}" "${3:-null}" "${4:-}" \
              > "$S/chmem_status.json.tmp" && chmod 644 "$S/chmem_status.json.tmp" && mv -f "$S/chmem_status.json.tmp" "$S/chmem_status.json"; }
     st running
-    # (2.14.1) «reapply»: the web service saw the license change — the same choice, given again under the license now
+    # (2.14.1) «reapply»: the web service saw the license change — the same choice, given again under the license now; never
+    # while a backup or an upgrade runs (ClickHouse restarts): postponed, the web service asks again later
+    if [ "$want" = reapply ] && { { [ -e "$S/backup.lock" ] && ! flock -n "$S/backup.lock" true 2>/dev/null; } || grep -q '"state": *"running"' "$S/upgrade_status.json" 2>/dev/null; }; then
+      st failed "$(date +%s)" 0 postponed; exit 0
+    fi
     if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want" 2>&1); then st failed "$(date +%s)" 2 "$(printf '%s' "$err" | tr -d '"\\' | head -c 200)"; exit 2; fi
     out=$(bash "$M" apply 2>&1); rc=$?
     echo "$(date '+%F %T') database memory $want from the web interface: $out (rc=$rc)"

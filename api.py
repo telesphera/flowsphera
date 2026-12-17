@@ -5410,8 +5410,13 @@ def lic_rps():
     return edition().get('rps') or None
 
 
+def lic_pro():
+    """(2.14.1) A Pro license in effect (Yegor: a Pro license never gets less database memory than 8 GiB)."""
+    return edition().get('name') != 'community'
+
+
 def get_chmemory():
-    return chmemory.status(records_rate(), lic_rps())
+    return chmemory.status(records_rate(), lic_rps(), lic_pro())
 
 
 def chmem_follow_license():
@@ -5420,9 +5425,12 @@ def chmem_follow_license():
     while True:
         time.sleep(300)
         try:
-            n = chmemory.follow_license(lic_rps(), seen)
-            if n:
-                print(f'[flowsphera-api] database memory: the license now allows / needs {n} MiB — asked to apply it again', flush=True)
+            r = chmemory.follow_license(lic_rps(), seen, pro=lic_pro())
+            if r and r[0] == 'asked':
+                print(f'[flowsphera-api] database memory: the license changed — {r[1]} MiB asked (the same choice applied again)', flush=True)
+            elif r:
+                print(f'[flowsphera-api] database memory: {r[1]} MiB was asked under the license but the database did not get it — '
+                      'not asked again (see «flowsphera status» and the web-chmem log; Settings → General → Database memory)', flush=True)
         except Exception as e:      # never stop the web service for it
             print(f'[flowsphera-api] database memory follow: {e}', flush=True)
 
@@ -5431,9 +5439,9 @@ def post_chmemory_set(body, user, ip):
     """(2.13.1) Settings → General → Database memory: a size in MiB or 'auto', confirmed with the admin's own password
     (ClickHouse restarts), handed to the root unit flowsphera-chmem.path."""
     want = body.get('mb')
-    why = chmemory.check(want, lic_rps=lic_rps())
+    why = chmemory.check(want, lic_rps=lic_rps(), pro=lic_pro())
     if why:
-        st = chmemory.status(lic_rps=lic_rps())
+        st = chmemory.status(lic_rps=lic_rps(), pro=lic_pro())
         if why == 'license':      # (2.14.1, Yegor 17.12) more memory is for a license with more records/s
             raise BadRequest(tr('Your license allows the database at most size {s} ({n} MiB) for {r} records/s. A bigger size is for FlowSphera Pro with more records/s.',
                                 s=st['cap_size'], n=st['cap_mb'], r=f"{st['lic_rps']:,}"))

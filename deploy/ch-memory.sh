@@ -23,20 +23,22 @@ APP=$(dirname "$(dirname "$(readlink -f "$0")")")
 # (2.14.1, Yegor 17.12) the database memory follows the LICENSE: at most the size measured for the records/s it allows
 # (Community 5,000 → M); more only with FlowSphera Pro for more records/s. The compiled core reads the license (as the
 # collector does); when it cannot be read the server counts as Community. FT_LIC_RPS: tests (0 = no limit)
-lic_rps() {
-  [ -n "${FT_LIC_RPS:-}" ] && { echo "$FT_LIC_RPS"; return; }
+# lic: «RPS EDITION» (0 = no limit; community / pro). FT_LIC_RPS (+ FT_LIC_PRO=1): tests
+lic() {
+  [ -n "${FT_LIC_RPS:-}" ] && { echo "$FT_LIC_RPS $([ "${FT_LIC_PRO:-}" = 1 ] || [ "$FT_LIC_RPS" -gt 5000 ] || [ "$FT_LIC_RPS" = 0 ] && echo pro || echo community)"; return; }
   local py=${FT_PY:-$(dirname "$APP")/venv/bin/python} r
-  r=$(cd "$APP" 2>/dev/null && "$py" -c 'import sys, ftcore; e = ftcore.edition(sys.argv[1]); print(int(e.get("rps") or 0))' "$STATE" 2>/dev/null)
-  case "$r" in ''|*[!0-9]*) echo 5000 ;; *) echo "$r" ;; esac
+  r=$(cd "$APP" 2>/dev/null && "$py" -c 'import sys, ftcore; e = ftcore.edition(sys.argv[1]); print(int(e.get("rps") or 0), "community" if e.get("name") == "community" else "pro")' "$STATE" 2>/dev/null)
+  case "$r" in [0-9]*\ community|[0-9]*\ pro) echo "$r" ;; *) echo "5000 community" ;; esac
 }
+lic_rps() { lic | cut -d' ' -f1; }
 COMMUNITY_RPS=5000; PRO_FLOOR=8192      # = ftcore.COMMUNITY_RPS / chmemory.PRO_FLOOR_MB (Yegor: Pro never below the old auto)
 # the cap: «NAME MB» of the smallest size holding the licensed rate (a Pro license: at least PRO_FLOOR); nothing = no cap
 cap() {
-  local r; r=$(lic_rps); [ "$r" -gt 0 ] 2>/dev/null || return 0
+  local l r; l=$(lic); r=${l% *}; [ "$r" -gt 0 ] 2>/dev/null || return 0
   python3 -c 'import json, sys
-r, community, floor = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+r, pro, floor = int(sys.argv[2]), sys.argv[3] == "pro", int(sys.argv[4])
 x = next((z for z in json.load(open(sys.argv[1]))["sizes"] if r <= z["rate"]), None)
-print(x["name"], max(x["ch_mb"], floor) if r > community else x["ch_mb"]) if x else None' "$SIZES" "$r" "$COMMUNITY_RPS" "$PRO_FLOOR"
+print(x["name"], max(x["ch_mb"], floor) if pro else x["ch_mb"]) if x else None' "$SIZES" "$r" "${l#* }" "$PRO_FLOOR"
 }
 cap_mb() { local c; c=$(cap); [ -n "$c" ] && echo "${c#* }"; return 0; }      # '' = no cap
 # the size from the RAM: half of it, 1-8 GiB (until 1.3.1: a quarter in whole GiB) — (2.14.1) and at most the license's
@@ -98,9 +100,8 @@ case "${1:-}" in
   cap)      # (2.14.1) the license holds the database below the own size: said (the own size is kept: a license ending for a
             # day — renewal, a lease, the clock — must not lose the administrator's choice; size gives the cap meanwhile)
     s=$(envget FT_CH_MEMORY_SET); c=$(cap)
-    if [ -n "$s" ] && [ -n "$c" ] && [ "$s" -gt "${c#* }" ] 2>/dev/null; then
-      echo "database memory ${c#* } MiB (size ${c% *}): the license allows $(lic_rps) records/s; your own $s MiB comes back with a license allowing it"
-    fi ;;
+    # prints «CAP_MB OWN_MB RPS» (the installer words it in the user's language)
+    if [ -n "$s" ] && [ -n "$c" ] && [ "$s" -gt "${c#* }" ] 2>/dev/null; then echo "${c#* } $s $(lic_rps)"; fi ;;
   apply)
     mb=$(size)
     setenv FT_CH_MEMORY_MB "$mb"          # the web API and the detector size their queries by it
