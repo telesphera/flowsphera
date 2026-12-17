@@ -394,6 +394,29 @@ def post_dns(body):
     return get_dns()
 
 
+GARLAND_FILE = os.path.join(STATE_DIR, 'garland.json')
+
+
+def garland_on():
+    """(2.14.1, Yegor 16.12) The New Year garland over the top bar: shown in its season (the browser decides the dates)
+    unless an administrator switched it off for everyone."""
+    try:
+        with open(GARLAND_FILE) as f:
+            return not json.load(f).get('off')
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def post_garland(body):
+    if not isinstance(body.get('off'), bool):
+        raise BadRequest('off: true or false')
+    tmp = GARLAND_FILE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump({'off': body['off']}, f)
+    os.replace(tmp, GARLAND_FILE)
+    return {'garland': garland_on()}
+
+
 def api_hosts_find(q):
     """(2.5.0) GET /api/hosts/find?q=text[&limit=N]: hosts by name for the search box."""
     try:
@@ -1041,7 +1064,8 @@ def api_meta(q):
             'ranges': list(RANGES), 'geo_attribution': 'IP Geolocation by DB-IP (db-ip.com), CC BY 4.0', 'edition': edition_info(), 'version': VERSION, 'build': BUILD,
             'langs': languages(), 'networks': [{'net': x['net'], 'name': x['name']} for x in common.load_networks()],
             'l7': common.l7_names(), 'apps': has_apps(),      # (2.3.0) the menu shows Applications only when any device named one
-            'sites': sites_public()}                          # (2.13.0) for the top bar, the search box and the map
+            'sites': sites_public(),                          # (2.13.0) for the top bar, the search box and the map
+            'garland': garland_on()}                          # (2.14.1) the New Year garland (off for everyone by an admin)
 
 
 def edition_info(admin=False):
@@ -4965,6 +4989,7 @@ class H(BaseHTTPRequestHandler):
                 '/api/retention': lambda: post_retention(body, user, self.client_ip()),
                 '/api/dns': lambda: post_dns(body),            # (2.6.0)
                 '/api/dns/forget': post_dns_forget,            # (2.13.2, forum #148)
+                '/api/garland': lambda: post_garland(body),    # (2.14.1)
                 '/api/update/config': lambda: post_update_config(body),       # (2.11.0)
                 '/api/update/check': lambda: post_update_check(),
                 '/api/update/run': lambda: post_update_run(body, user, self.client_ip()),

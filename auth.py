@@ -163,7 +163,9 @@ class Auth:
              # (2.12.7, forum #112) the user's saved filter sets: [{n: name, f: [{k, v, neg}]}], at most 20 of 12 filters
              'filter_sets': lambda v: _filter_sets_ok(v),
              # (2.14.0, GitHub #21) the user's own dashboards: [{id, name, items: [[widget, form, row, col]]}]
-             'boards': lambda v: boards.boards_ok(v)}
+             'boards': lambda v: boards.boards_ok(v),
+             # (2.14.1) the New Year garland hidden by this user until the next season: the season's year (2026 = 20.12.2026–7.01.2027)
+             'garland_off': lambda v: isinstance(v, int) and not isinstance(v, bool) and (v == 0 or 2026 <= v <= 2100)}     # 0 = shown again
 
     def set_prefs(self, name, prefs):
         if not isinstance(prefs, dict):

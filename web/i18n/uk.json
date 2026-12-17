@@ -2734,5 +2734,15 @@
  "last traffic unknown: detection is off": "останній трафік невідомий: виявлення вимкнено",
  "no traffic in a day": "немає трафіку за добу",
  "looking for its traffic…": "шукаємо його трафік…",
- "its traffic could not be read — see the collector log": "його трафік не вдалося прочитати — див. журнал колектора"
+ "its traffic could not be read — see the collector log": "його трафік не вдалося прочитати — див. журнал колектора",
+ "Happy New Year!": "З Новим роком!",
+ "Happy New Year! The lights blink with the records the collector receives: {rps} a second now.": "З Новим роком! Вогники блимають у такт записам, які приймає колектор: зараз {rps} за секунду.",
+ "Hide the garland until next year": "Сховати гірлянду до наступного року",
+ "Turn it off for everyone": "Вимкнути для всіх",
+ "Show the New Year garland": "Показати новорічну гірлянду",
+ "New Year garland": "Новорічна гірлянда",
+ "a thin string of lights over the top bar from 20 December to 7 January · it blinks with the records received": "тонка нитка вогників над верхньою панеллю з 20 грудня до 7 січня · блимає в такт прийнятим записам",
+ "On in its season": "Увімкнена у свій сезон",
+ "Off for everyone": "Вимкнена для всіх",
+ "Never on a kiosk screen, in reports or when the system asks for reduced motion; no sound. Each user can hide it for themself until next year with the ✶ at its end.": "Ніколи не з'являється на екрані-кіоску, у звітах і коли система просить менше руху; без звуку. Кожен користувач може сховати її для себе до наступного року зірочкою ✶ у її кінці."
 }

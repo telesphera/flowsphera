@@ -4815,17 +4815,29 @@ function vGeneral(){
     ${isAdmin() ? `<section class="glass panel s12" id="chmBox">${ph(DISK_ICON, T('Database memory'), T('how much of the RAM the database (ClickHouse) may use · busy networks and long periods need more'))}<div id="chmBody" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="updBox">${ph('pulse', T('Updates'), T('new FlowSphera versions · the upgrade from here'))}<div id="updBody2" class="loading"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="dnsBox">${ph('search', T('Host names from DNS'), T('reverse DNS (PTR) names of your inside hosts · what FlowSphera asks your DNS server'))}<div id="dnsBody" class="loading"></div></section>` : ''}
+    ${isAdmin() ? `<section class="glass panel s12" id="glBox">${ph('sparkle', T('New Year garland'), T('a thin string of lights over the top bar from 20 December to 7 January · it blinks with the records received'))}<div id="glBody"></div></section>` : ''}
     ${isAdmin() ? `<section class="glass panel s12" id="mailBox">${ph(MAIL_ICON, T('Mail server'), T('e-mail (SMTP) for the reports and the e-mail notifications'))}<div id="mailBody" class="loading"></div></section>` : ''}</div>`;
   if (isAdmin()) (async () => { const el = document.getElementById('mailBody');
     try { const r = await fetch('api/mail'); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); mailPanel(el, j);
       if (state.goMail) { state.goMail = false; document.getElementById('mailBox').scrollIntoView({block:'start', behavior:'smooth'}); const h = document.getElementById('rmHost'); if (h) h.focus({preventScroll:true}); } }
     catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; } })();
   srvPanel();
-  if (isAdmin()) { keepPanel(); chmPanel(); dnsPanel(); updPanel(); }
+  if (isAdmin()) { keepPanel(); chmPanel(); dnsPanel(); updPanel(); glPanel(); }
   if (state.goChm) { state.goChm = false; const b = document.getElementById('chmBox'); if (b) setTimeout(() => b.scrollIntoView({block:'start', behavior:'smooth'}), 50); }
   document.getElementById('langSel').onchange = e => { if (e.target.value !== LANG) setLang(e.target.value); };
   document.getElementById('toLic').onclick = () => { state.setTab = 'license'; render(); };
   const mp = document.getElementById('myPass'); if (mp) mp.onclick = openPassword;
+}
+ICO.sparkle = 'M9 2l1.6 5.4L16 9l-5.4 1.6L9 16l-1.6-5.4L2 9l5.4-1.6z';
+// (2.14.1) the New Year garland for everyone: in its season or off (each user may still hide it for themself)
+function glPanel(){
+  const el = document.getElementById('glBody'); if (!el) return;
+  const draw = () => { el.innerHTML = `<div class="dnsrow">${seg('glMode', [['on', T('On in its season')], ['off', T('Off for everyone')]], META.garland === false ? 'off' : 'on')} <span class="nat" id="glMsg" role="status"></span></div>
+    <p class="note">${T('Never on a kiosk screen, in reports or when the system asks for reduced motion; no sound. Each user can hide it for themself until next year with the ✶ at its end.')}</p>`;
+    wireSeg('glMode', async v => { const m = document.getElementById('glMsg');
+      try { META.garland = (await apiPost('garland', {off:v === 'off'})).garland; draw(); garland(); document.getElementById('glMsg').textContent = T('Saved.'); }
+      catch (e) { m.textContent = e.message; m.style.color = 'var(--crit)'; } }); };
+  draw();
 }
 // (2.6.0) Host names from DNS: off / only the hosts a page shows / also in the background at 5, 20 or 50 lookups a
 // second — a big network's DNS server, or one that forwards private PTR queries outside, is the administrator's call
@@ -6192,13 +6204,14 @@ function renderUser(){
   const w = document.getElementById('userWrap'); if (!w || !ME) return;
   w.innerHTML = `${ME.default_password ? `<button class="pill warn" id="pwWarn" style="border:0;cursor:pointer" title="${T('Change the default password')}">${T('change password')}</button>` : ''}
     <button class="user" id="userBtn" aria-haspopup="menu" aria-expanded="false"><span class="avatar">${esc((ME.display || ME.name)[0].toUpperCase())}</span><span class="who"><b>${esc(ME.display || ME.name)}</b><small>${ROLE_LABEL[ME.role]}</small></span></button>
-    <div class="menu glass" id="userMenu" role="menu" hidden>${ME.source === 'ldap' ? '' : `<button role="menuitem" id="miPass">${T('Change password')}</button>`}${isAdmin() ? `<button role="menuitem" id="miUsers">${T('Users')}</button>` : ''}<button role="menuitem" id="miOut">${T('Sign out')}</button></div>`;
+    <div class="menu glass" id="userMenu" role="menu" hidden>${ME.source === 'ldap' ? '' : `<button role="menuitem" id="miPass">${T('Change password')}</button>`}${isAdmin() ? `<button role="menuitem" id="miUsers">${T('Users')}</button>` : ''}${glSeason() && (ME.prefs || {}).garland_off >= glSeason() && META.garland !== false ? `<button role="menuitem" id="miGl">${T('Show the New Year garland')}</button>` : ''}<button role="menuitem" id="miOut">${T('Sign out')}</button></div>`;
   const btn = document.getElementById('userBtn'), menu = document.getElementById('userMenu');
   btn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); };
   menu.addEventListener('click', () => closeUserMenu());
   const mi = document.getElementById('miPass'); if (mi) mi.onclick = openPassword;      // a directory user's password is the directory's
   const pw = document.getElementById('pwWarn'); if (pw) pw.onclick = openPassword;
   const mu = document.getElementById('miUsers'); if (mu) mu.onclick = () => { state.view = 'settings'; state.setTab = 'users'; render(); };
+  const mg = document.getElementById('miGl'); if (mg) mg.onclick = async () => { ME = await apiPost('me/prefs', {prefs:{garland_off:0}}); renderUser(); garland(); };     // (2.14.1)
   document.getElementById('miOut').onclick = async () => { try { await apiPost('logout', {}); } catch (e) {} ME = null; showLogin(); };
 }
 function closeUserMenu(){ const m = document.getElementById('userMenu'), b = document.getElementById('userBtn'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
@@ -7399,6 +7412,52 @@ function srvCard(el, st){
 async function srvPanel(){ const el = document.getElementById('srvBody'); if (!el) return;
   try { const r = await fetch('api/status'); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); srvCard(el, j); }
   catch (e) { el.classList.remove('loading'); el.innerHTML = `<p class="err">${esc(e.message)}</p>`; } }
+// ===================== (2.14.1, Yegor 16.12) the New Year garland: a thin string of lights over the top bar =====================
+// Its lights blink with the records/s the collector receives now (health(): faster with more traffic, slow and dim when the
+// devices are silent). In season only (20 December – 7 January, the browser's date); never on a kiosk screen, in an embedded
+// frame, on paper or for prefers-reduced-motion; no sound, no fireworks. A user hides it until next season, an administrator
+// for everyone (Settings → General). CSS animations only (opacity: the compositor), ~0 CPU; built again on resize.
+const GL_COLORS = ['#FFC34D', '#FF5C7A', '#4FD1FF', '#3DDC97', '#A78BFA', '#2F7BFF'];
+function glSeason(d = new Date()){ const m = d.getMonth(), day = d.getDate();
+  return m === 11 && day >= 20 ? d.getFullYear() : m === 0 && day <= 7 ? d.getFullYear() - 1 : 0; }      // the season's year, 0 = none
+function glWanted(){ const y = glSeason();
+  return !!(y && ME && META && META.garland !== false && !KIOSK.on && window.top === window && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    && !((ME.prefs || {}).garland_off >= y)); }
+let glRate = null;
+function garland(rps){
+  if (rps != null) glRate = rps;
+  const main = document.querySelector('main'), old = document.getElementById('garland');
+  if (!glWanted()) { if (old) old.remove(); return; }
+  const el = old || Object.assign(document.createElement('div'), {id:'garland', className:'garland'});
+  if (!old) { main.prepend(el); garlandBuild(el); }
+  // blink: 2.8 s with nothing coming in, about 1 s at 1,000 records/s, 0.6 s at 10,000 and more
+  const r = glRate || 0, dur = Math.max(0.6, Math.min(2.8, 2.8 - 0.6 * Math.log10(r + 1)));
+  el.style.setProperty('--gld', dur.toFixed(2) + 's'); el.classList.toggle('quiet', glRate != null && r < 0.05);
+  el.querySelector('.glbtn').title = glRate == null ? T('Happy New Year!') : T('Happy New Year! The lights blink with the records the collector receives: {rps} a second now.', {rps:fmtN(r)});
+}
+function garlandBuild(el){
+  const W = Math.max(300, el.clientWidth || el.parentNode.clientWidth), step = 46, n = Math.floor((W - 40) / step), sag = 5;
+  // the wire hangs between hooks every two lights; a light sits on the wire where it is
+  const span = 2 * step, y = x => 2 + sag * Math.sin(Math.PI * ((x % span) / span));
+  let path = `M0 ${y(0).toFixed(1)}`; for (let x = 4; x <= W; x += 4) path += `L${x} ${y(x).toFixed(1)}`;
+  const bulbs = Array.from({length:n}, (_, i) => { const x = 20 + i * step + step / 2, c = GL_COLORS[i % GL_COLORS.length];
+    return `<i style="left:${x}px;top:${(y(x) + 1).toFixed(1)}px;--glc:${c};animation-delay:${(-((i * 7) % 11) / 11 * 2.8).toFixed(2)}s;transform:rotate(${((i % 3) - 1) * 9}deg)"></i>`; }).join('');
+  el.innerHTML = `<svg width="${W}" height="16" aria-hidden="true"><path d="${path}" fill="none" stroke="rgba(170,190,230,.35)" stroke-width="1"/></svg>${bulbs}
+    <button type="button" class="glbtn" aria-haspopup="menu">✶</button><div class="menu glmenu glass" role="menu" hidden>
+    <button role="menuitem" data-gl="me">${T('Hide the garland until next year')}</button>${isAdmin() ? `<button role="menuitem" data-gl="all">${T('Turn it off for everyone')}</button>` : ''}</div>`;
+  const btn = el.querySelector('.glbtn'), menu = el.querySelector('.glmenu');
+  btn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+  menu.onclick = async e => { const b = e.target.closest('[data-gl]'); if (!b) return; e.stopPropagation();
+    try { if (b.dataset.gl === 'me') ME = await apiPost('me/prefs', {prefs:{garland_off:glSeason()}});
+      else { await apiPost('garland', {off:true}); META.garland = false; }
+      garland(); renderUser(); }
+    catch (err) { let m = menu.querySelector('.err'); if (!m) menu.append(m = Object.assign(document.createElement('p'), {className:'err'})); m.textContent = err.message; } };
+}
+document.addEventListener('click', e => { const g = document.getElementById('garland'); if (g && !g.contains(e.target)) g.querySelector('.glmenu').hidden = true; });
+let glW = 0;
+window.addEventListener('resize', () => { const el = document.getElementById('garland'); if (!el || Math.abs(el.clientWidth - glW) < 40) return;
+  glW = el.clientWidth; garlandBuild(el); garland(); });
+
 async function health(){
   if (!ME) return;
   srvCheck();
@@ -7410,6 +7469,7 @@ async function health(){
     document.getElementById('expCount').textContent = Tn(d.length, '{online}/{n} exporter', '{online}/{n} exporters', {online});
     ingHist.push(rps); if (ingHist.length > 40) ingHist.shift();
     document.getElementById('ingV').innerHTML = T('{rps} <small>rec/s</small>', {rps: rps.toFixed(1)});
+    garland(rps);           // (2.14.1) the New Year garland blinks with them
     document.getElementById('ingM').style.width = Math.max(2, Math.min(100, 100 * rps / 2000)).toFixed(1) + '%';
     const max = Math.max(...ingHist, 1); document.getElementById('ingS').innerHTML = `<polyline points="${ingHist.map((x, i) => `${(i / 39 * 200).toFixed(1)},${(28 - x / max * 24).toFixed(1)}`).join(' ')}" fill="none" stroke="${C.down}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
     // (2.9.1) the bell lights for important events this browser has not shown yet: those since the Events page was
