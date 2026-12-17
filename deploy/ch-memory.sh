@@ -116,7 +116,8 @@ case "${1:-}" in
     pw=$(envget FT_CH_PASSWORD); usr=$(envget FT_CH_USER); url=$(envget FT_CH_URL)
     up=0; for _ in $(seq 1 90); do curl -fsS -u "${usr:-flowsphera}:$pw" "${url:-http://127.0.0.1:8123}/?query=SELECT%201" >/dev/null 2>&1 && { up=1; break; }; sleep 2; done
     # (review) the size is given (env, the container's limit) even when ClickHouse is slow to answer: the page is told
-    [ "$up" = 1 ] || { "$0" info >/dev/null 2>&1; echo "ClickHouse did not answer after the restart (it has $mb MiB)" >&2; exit 1; }
+    # the web service sizes its queries by FT_CH_MEMORY_MB: restarted in both cases
+    [ "$up" = 1 ] || { systemctl restart flowsphera-web; "$0" info >/dev/null 2>&1; echo "ClickHouse did not answer after the restart (it has $mb MiB)" >&2; exit 1; }
     # (11.12) the collector is NOT restarted: its UDP port would close for seconds and the devices' packets of that moment
     # be lost unseen; ClickHouse's own limit holds the memory, the collector reads the new FT_CH_MEMORY_MB at its next start.
     # The web service is: it sizes the pages' queries by it

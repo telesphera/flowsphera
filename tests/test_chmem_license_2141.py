@@ -155,7 +155,7 @@ class Shell(unittest.TestCase):
         fs = open(os.path.join(ROOT, 'deploy', 'flowsphera')).read()
         self.assertIn('st postponed "$(date +%s)" 0', fs, 'a reapply waits for a running backup or upgrade')
         self.assertIn('flock -n -E 75 "$S/backup.lock" bash "$M" apply', fs, 'the apply holds the backups lock')
-        self.assertIn('time.time() - (s.get("started") or 0) < 2700', fs, 'an upgrade cut off by a power cut does not block it')
+        self.assertIn("pgrep -f 'install\\.sh'", fs, 'the installer running (web or CLI upgrade) postpones it')
         self.assertIn('if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want"', fs)
 
     def test_installer_runs_cap(self):
@@ -209,3 +209,35 @@ class StaleRecord(unittest.TestCase):
             asked, seen, t = [], {}, 1_000_000
             M.follow_license(5000, seen, now=t, pro=False)
             self.assertEqual(M.follow_license(5000, seen, now=t + 3600, pro=False), ('asked', 4096))
+
+
+class Resolved(unittest.TestCase):
+    def test_record_cleared_when_resolved_and_one_restart_only(self):
+        """(review) the ask record is removed once the database has the size; a later need of the same size is asked again;
+        an apply giving another size (root reads the license otherwise) is not repeated"""
+        d = tempfile.mkdtemp(); rec = os.path.join(d, 'r.json')
+        info = dict(BIG, mb=8192, own=None)
+        real, st = M._read, {}
+        rd = lambda path, dflt: info if path == M.INFO else st if path == M.STATUS else real(path, dflt)      # noqa: E731
+        with mock.patch.object(M, '_read', rd), mock.patch.object(M, 'PATH_UNIT', '/'), \
+                mock.patch.object(M, 'REAPPLY', rec), mock.patch.object(M, 'change_state', lambda: {}), mock.patch.object(M, 'ask', lambda w: asked.append(w)):
+            asked, seen, t = [], {}, 1_000_000
+            M.follow_license(5000, seen, now=t, pro=False)
+            self.assertEqual(M.follow_license(5000, seen, now=t + 3600, pro=False), ('asked', 4096))
+            info['mb'] = 4096                                   # given
+            self.assertIsNone(M.follow_license(5000, seen, now=t + 4000, pro=False))
+            self.assertFalse(os.path.exists(rec), 'resolved: the record is gone')
+            info['mb'] = 8192                                   # Pro again (the upgrade with --license gave 8192), then it ends again
+            M.follow_license(5000, seen, now=t + 9000, pro=False)
+            self.assertEqual(M.follow_license(5000, seen, now=t + 12600, pro=False), ('asked', 4096), 'the same need asked again')
+            info['mb'] = 2048                                   # OUR apply gave something else (the root side reads otherwise)
+            st.update(want='reapply', state='done', ended=t + 12700)
+            self.assertEqual(M.follow_license(5000, seen, now=t + 13000, pro=False), ('stuck', 4096), 'not a second restart')
+            self.assertIsNone(M.follow_license(5000, seen, now=t + 90000, pro=False), 'said once')
+            self.assertEqual(asked, ['reapply', 'reapply'])
+
+    def test_postponed_note_only_while_pending(self):
+        info = dict(BIG, mb=4096, own=None)
+        with mock.patch.object(M, '_read', lambda path, d: info if path == M.INFO else d):
+            self.assertFalse(M.status(100, 5000, False)['follow_pending'])
+            self.assertTrue(M.status(100, None, True)['follow_pending'])

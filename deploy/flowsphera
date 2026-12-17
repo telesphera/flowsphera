@@ -117,11 +117,10 @@ case "${1:-}" in
              > "$S/chmem_status.json.tmp" && chmod 644 "$S/chmem_status.json.tmp" && mv -f "$S/chmem_status.json.tmp" "$S/chmem_status.json"; }
     st running
     # (2.14.1) «reapply»: the web service saw the license change — the same choice, given again under the license now; never
-    # while an upgrade runs (one «running» for longer than 45 minutes was cut off: a power cut) nor while a backup runs —
-    # the apply holds the backups' lock, a backup starting meanwhile waits. Postponed = asked again by the web service later
-    if [ "$want" = reapply ] && python3 -c 'import json, sys, time
-s = json.load(open(sys.argv[1]))
-sys.exit(0 if s.get("state") == "running" and time.time() - (s.get("started") or 0) < 2700 else 1)' "$S/upgrade_status.json" 2>/dev/null; then
+    # while the installer runs (an upgrade from the web or `sudo flowsphera upgrade`: the process itself, not a status file a
+    # power cut may leave behind) nor while a backup runs — the apply holds the backups' lock, a backup starting meanwhile
+    # waits. Postponed = asked again by the web service later
+    if [ "$want" = reapply ] && pgrep -f 'install\.sh' >/dev/null 2>&1; then
       st postponed "$(date +%s)" 0; exit 0
     fi
     if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want" 2>&1); then st failed "$(date +%s)" 2 "$(printf '%s' "$err" | tr -d '"\\' | head -c 200)"; exit 2; fi

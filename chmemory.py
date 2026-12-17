@@ -109,6 +109,7 @@ def status(rate=None, lic_rps=None, pro=None):
             'max_mb': min(info.get('max_mb') or cap_mb, cap_mb) if cap_mb else info.get('max_mb'), 'server_max_mb': info.get('max_mb'),
             'lic_rps': lic_rps, 'cap_mb': cap_mb, 'cap_size': cap['name'] if cap else None,
             'limited': limited,       # the own size waits for a license allowing it
+            'follow_pending': bool(info.get('mb')) and wanted_mb(info, lic_rps, pro) != info.get('mb'),
             'need_mb': need_mb(rate), 'for_rate': for_rate['name'] if for_rate else None,
             'above': bool(sizes()) and rate is not None and for_rate is None,
             'sizes': [dict(x, fits=fit.get(x['name']), licensed=not cap_mb or x['ch_mb'] <= cap_mb) for x in sizes()],
@@ -158,6 +159,8 @@ def follow_license(lic_rps, seen, now=None, pro=None):
     want = wanted_mb(info, lic_rps, pro)
     if want == info['mb']:
         seen.clear()
+        if os.path.exists(REAPPLY):       # (review) resolved: the record of an ask is about that one situation only
+            os.remove(REAPPLY)
         return None
     if seen.get('want') != want:
         seen.update(want=want, since=now)
@@ -165,10 +168,13 @@ def follow_license(lic_rps, seen, now=None, pro=None):
     if now - seen['since'] < SETTLE or change_state().get('state') in ('asked', 'running'):
         return None
     last = _read(REAPPLY, {})
-    # (review) the record is about THIS situation only: the size it asked from the size the database had then. Once the
-    # database got another size since (the installer, the page, an upgrade), it is stale and a new need is asked
-    if last.get('want') == want and last.get('had') == info['mb']:
-        st = _read(STATUS, {})
+    st = _read(STATUS, {})
+    # (review) the record lives while the database does not have the size it should (removed above once it has). It holds
+    # only while the database still has what it had when asked, or what OUR apply gave it (the root unit's last job was that
+    # reapply, ended after the ask), or the ask was postponed: then asked once, an apply that could not give the size said
+    # once, no second restart. A size the database got otherwise since (an upgrade, the page) makes it stale: asked anew
+    ours = st.get('want') == 'reapply' and st.get('state') in ('done', 'failed') and (st.get('ended') or 0) >= (last.get('t') or 0)
+    if last.get('want') == want and (last.get('had') == info['mb'] or ours or st.get('state') == 'postponed'):
         if st.get('want') == 'reapply' and st.get('state') == 'postponed':      # a backup or an upgrade was running
             if now - (last.get('t') or 0) < POSTPONED_AGAIN:
                 return None                           # try again after the hour
