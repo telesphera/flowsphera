@@ -59,6 +59,16 @@ class Folds(unittest.TestCase):
         self.assertEqual(api.dyn_fold_one(d[MT], 11), 11)
         self.assertEqual(api.dyn_fold_one(d[MT], 15760000), 15760000, 'a named one is never «earlier»')
 
+    def test_named_by_hand_stays_itself(self):
+        """(review) a gone session index named in Settings (SNMP never saw it) is not «earlier sessions»"""
+        cfg = {MT: {'vendor': 'MikroTik', 'if_names': {str(LOST): 'Anna at home'}}, FG: CFG[FG]}
+        with mock.patch.object(api, 'exporters_cfg', lambda raw=False: cfg):
+            api._DYN.update(key=None, v={})
+            d = api.dyn_folds()[MT]
+        self.assertEqual(api.dyn_fold_one(d, LOST), LOST)
+        self.assertIn(LOST, d['named_list'])
+        self.assertIsInstance(d['named'], set, 'one lookup per row of Interface load: a set, not a list')
+
     def test_filter_takes_every_session(self):
         for k in ('in_if', 'out_if', 'iface'):
             where, p, *_ = api.scope(q([{'k': 'device', 'v': MT}, {'k': k, 'v': str(S2)}]))

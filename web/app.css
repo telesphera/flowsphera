@@ -1502,3 +1502,5 @@ main{position:relative}
 @media print{ .garland{display:none} }
 @media (prefers-reduced-motion:reduce){ .garland{display:none} }
 html.kiosk .garland{display:none}
+/* (review) under 900 px main has less padding on top: the ✶ stays above the top bar */
+@media (max-width:900px){ .garland .glbtn{top:-5px;font-size:13px;padding:0 3px} }

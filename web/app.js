@@ -1065,8 +1065,11 @@ document.addEventListener('click', e => { if (e.target.closest('[data-to-conv]')
 // (2.13.0) the Overview's Sites panel: all sites → the Sites page; a site → the Overview of that site
 document.addEventListener('click', e => { if (e.target.closest('[data-to-sites]')) { state.view = 'sites'; render(); return; }
   // (2.14.1, Yegor 16.12: a bare red «54» beside a site said nothing) the site's events: «54 events», a click opens them for that site
-  const ev = e.target.closest('[data-ovsiteev]'); if (ev) { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:ev.dataset.ovsiteev, neg:false}); state.view = 'threats'; render(); return; }
+  // (review) the number counts the site's events of the period alone: Events opens with that filter alone, so it shows the same number
+  const ev = e.target.closest('[data-ovsiteev]'); if (ev) { state.filters = []; putFilter({k:'site', v:ev.dataset.ovsiteev, neg:false}); state.view = 'threats'; render(); return; }
   const b = e.target.closest('[data-ovsite]'); if (b) { state.filters = state.filters.filter(f => f.k !== 'site' && f.k !== 'device'); putFilter({k:'site', v:b.dataset.ovsite, neg:false}); render(); } });
+// (2.14.1, review) the Sites panel's rows and their events link by keyboard too (a row is a div: a link inside a button is invalid)
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-ovsite], [data-ovsiteev]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); } });
 function wireFilters(root){
   root.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); addFilter(b.dataset.f, b.dataset.v, e.shiftKey); }));
   root.querySelectorAll('[data-host]').forEach(tr => tr.addEventListener('click', () => openHost(tr.dataset.host)));
@@ -1218,9 +1221,9 @@ function sitesList(d, n){
     // (2.14.0, #23) a site by networks: its last traffic (it sends no flows, nothing is «on air»)
     const state = x => x.kind === 'nets' ? (x.quiet ? `<span style="color:${AMBER}">${T('quiet')}</span>` : x.last_how === 'unknown' ? T('last traffic unknown: detection is off') : x.last_how === 'pending' ? T('looking for its traffic…') : x.last_how === 'error' ? T('its traffic could not be read — see the collector log') : x.last ? (x.last_how === 'hour' ? T('traffic in the hour to {t}', {t:agoAt(x.last)}) : T('traffic {t}', {t:agoAt(x.last)})) : T('no traffic in a day'))
       : anyOn && x.devices.length && !x.online ? `<span style="color:${AMBER}">${T('silent')}</span>` : T('{on} of {n} on air', {on:x.online, n:x.devices.length});
-    return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<button type="button" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}" data-ovsiteev="${esc(x.name)}" role="link" title="${T('Security events of its devices in the period.')}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span>
+    return `<div class="blist ovsites">${sites.slice(0, n).map(x => `<div role="button" tabindex="0" class="brow" data-ovsite="${esc(x.name)}"><span class="n"><span class="sdot ${dot(x)}"></span>${esc(x.name)}${x.events ? ` <span class="pill ${x.events_crit ? 'crit' : x.events_warn ? 'warn' : 'info'}" data-ovsiteev="${esc(x.name)}" role="link" tabindex="0" title="${T('Security events of its devices in the period.')}">${Tn(x.events, '{n} event', '{n} events')}</span>` : ''}</span>
       <span class="t"><span class="d">↓ ${fmtB(x.down)}</span> <span class="u">↑ ${fmtB(x.up)}</span></span><span class="p">${state(x)}</span>
-      <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></button>`).join('')}</div>`;
+      <span class="bar2" style="width:${(100 * (x.up + x.down) / big).toFixed(1)}%"><i class="d" style="width:${(100 * x.down / Math.max(1, x.up + x.down)).toFixed(1)}%"></i><i class="u" style="flex:1"></i></span></div>`).join('')}</div>`;
 }
 function vOverview(){
   // (2.14.0, Yegor 14.12) a user who changed the Overview sees it as their board (until «Restore the standard Overview»)

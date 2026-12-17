@@ -620,7 +620,7 @@ def scope(q):
             for n, (dev, members) in enumerate(dyn_members(int(v))):
                 params[f'f{i}d{n}'] = device_ips(dev)
                 if members is None:        # the unnamed sessions: every index from DYN_INDEX on without a name
-                    params[f'f{i}m{n}'], params[f'f{i}x{n}'] = dyn_folds()[dev]['named'] or [0], DYN_INDEX
+                    params[f'f{i}m{n}'], params[f'f{i}x{n}'] = dyn_folds()[dev]['named_list'] or [0], DYN_INDEX
                     one = lambda c: f'({c} >= {{f{i}x{n}:UInt32}} AND {c} NOT IN {{f{i}m{n}:Array(UInt32)}})'      # noqa: E731
                 else:
                     params[f'f{i}m{n}'] = members
@@ -2005,7 +2005,8 @@ def dyn_folds():
             continue
         names = c.get('if_names') or {}
         by, named = {}, set()
-        for k in set((sn.get('ifs') or {})) | set((sn.get('past') or {})):
+        # (review) an index named by hand counts as named too (a gone session someone named in Settings stays itself)
+        for k in set((sn.get('ifs') or {})) | set((sn.get('past') or {})) | set(names):
             if not str(k).isdigit():
                 continue
             idx = int(k)
@@ -2018,7 +2019,7 @@ def dyn_folds():
         fold, groups = {}, {}
         # a MikroTik's session indexes nobody named (a session shorter than the minute between SNMP reads) = one line
         # «earlier sessions», as Capacity has it: index DYN_INDEX stands for them (RouterOS numbers sessions from ~15 M)
-        unnamed = sorted(named) if 'mikrotik' in str(c.get('vendor', '')).lower() else None
+        unnamed = named if 'mikrotik' in str(c.get('vendor', '')).lower() else None
         for dn, idxs in by.items():
             if len(idxs) < 2:
                 continue
@@ -2028,7 +2029,8 @@ def dyn_folds():
         if unnamed is not None:
             groups[DYN_INDEX] = {'name': '', 'members': []}
         if fold or unnamed is not None:
-            out[dev] = {'fold': fold, 'groups': groups, 'named': unnamed}
+            out[dev] = {'fold': fold, 'groups': groups, 'named': unnamed,
+                        'named_list': sorted(unnamed) if unnamed is not None else None}       # a set for Python, a list for SQL
     _DYN.update(key=key, v=out)
     return out
 
@@ -2068,7 +2070,7 @@ def if_fold_sql(q, p, col):
         p['dynk'], p['dynv'] = list(d['fold']), list(d['fold'].values())
         e = f'transform({col}, {{dynk:Array(UInt32)}}, {{dynv:Array(UInt32)}}, {col})'
     if d.get('named') is not None:
-        p['dynn'], p['dyni'] = d['named'] or [0], DYN_INDEX
+        p['dynn'], p['dyni'] = d['named_list'] or [0], DYN_INDEX
         e = f'if({col} >= {{dyni:UInt32}} AND {col} NOT IN {{dynn:Array(UInt32)}}, {{dyni:UInt32}}, {e})'
     return e
 
