@@ -1531,7 +1531,7 @@ async function ifLoadPanel(ip, seq){
   const capTxt = i => !i.cap_in && !i.cap_out ? `<span class="nat" title="${T('Unknown: set it in Settings → Devices → Interfaces')}">${T('unknown')}</span>`
     : `<span class="mono">${i.cap_in === i.cap_out ? fmtR(i.cap_in * 1e6) : `${fmtR(i.cap_in * 1e6)} ↓ / ${fmtR(i.cap_out * 1e6)} ↑`}</span><div class="nat">${i.cap_own ? T('your figures') : T('port speed')}</div>`;
   put('pLoad', `<div class="tw"><table class="compact ldtable"><thead><tr><th>${T('Interface')}</th><th>${T('Capacity')}</th><th>${T('In (peak)')}</th><th>${T('Out (peak)')}</th><th>${T('Over the period')} <span class="nat" style="font-weight:500"><span style="color:#27D3F5">— ${T('in')}</span> <span style="color:#FF9F43">— ${T('out')}</span></span></th></tr></thead><tbody>
-    ${d.interfaces.map(i => `<tr><td><b>${esc(i.name)}</b> ${i.role === 'wan' ? '<span class="pill warn">WAN</span>' : ''}<div class="nat mono">${T('index {idx}', {idx:i.index})}</div></td><td>${capTxt(i)}</td>
+    ${d.interfaces.map(i => `<tr><td><b>${esc(i.name || T('earlier sessions'))}</b> ${i.role === 'wan' ? '<span class="pill warn">WAN</span>' : ''}<div class="nat mono">${i.sessions ? esc(Tn(i.sessions, '{n} session', '{n} sessions')) : T('index {idx}', {idx:i.index})}</div></td><td>${capTxt(i)}</td>
       ${cell(i.in, i.cap_in)}${cell(i.out, i.cap_out)}<td>${spark(i)}</td></tr>`).join('')}</tbody></table></div>
     <p class="note">${T('In = traffic entering the device through the interface, out = leaving through it; every traffic type, whatever the selector at the top. 5-minute averages: a burst of seconds is smoothed. The capacity is the port speed unless you set your own (e.g. your ISP contract) in Settings → Devices → Interfaces.')}
     ${isAdmin() ? ` <button class="lnk" id="ldCaps">${T('Set capacities')} →</button>` : ''}</p>`);
@@ -2381,8 +2381,8 @@ function vPaths(){
       <div id="pKpi" class="col"></div>
       <section class="glass panel">${ph('search', T('Path'), T('the selected input → output'))}<div id="pInsp"></div></section>
     </div>
-    <section class="glass panel s7">${ph('conv', T('Paths'), T('input → output interface · click to filter'))}<div id="pTable" class="loading"></div></section>
-    <section class="glass panel s5">${ph('ip', T('Interfaces'), T('traffic entering and leaving each interface'))}<div id="pIfs" class="loading"></div></section>
+    <section class="glass panel s7 pwide">${ph('conv', T('Paths'), T('input → output interface · click to filter'))}<div id="pTable" class="loading"></div></section>
+    <section class="glass panel s5 pwide">${ph('ip', T('Interfaces'), T('traffic entering and leaving each interface'))}<div id="pIfs" class="loading"></div></section>
     <section class="glass panel s12">${ph('pulse', T('Interface load'), T('all traffic through each interface against its capacity · 5-minute averages · the fullest first'))}<div id="pLoad" class="loading" data-wait="line"></div></section></div>`;
   wireSeg('pMetricSeg', m => { if (m === state.metric) return; state.metric = m; render(); });
   wireSeg('pColorSeg', m => { if (m === (state.ringColor || 'dir')) return; state.ringColor = m; render(); });
@@ -2407,6 +2407,9 @@ function vPaths(){
     if (!dev) { fill('cPaths', `<div class="empty">${T('No device has sent data yet')}</div>`); const pl = fill('pLoad', ''); if (pl) pl.classList.remove('loading'); return; }
     ifLoadPanel(ip, seq);
     const ifs = new Map(dev.interfaces.map(i => [i.index, i]));
+    // (2.14.1, Yegor 16.12) a VPN client's sessions (a new index each) come folded into one interface by name: the answer names it
+    const addFolded = d => Object.entries((d && d.folded) || {}).forEach(([k, g]) => { const i = +k, x = ifs.get(i);
+      ifs.set(i, {...(x || {index:i, role:'lan', addrs:[], seen_addrs:[]}), name:g.name || T('earlier sessions'), custom_name:x ? x.custom_name : '', snmp_name:g.name, sessions:g.sessions}); });     // '' = sessions nobody named
     const extra = df ? [] : [{k:'device', v:ip}];
     const load = () => api('paths', {t:state.traffic, metric:state.metric, live:live ? 1 : 0, win:120}, extra);
     const color = new Map();
@@ -2421,6 +2424,7 @@ function vPaths(){
     const ifRole = idx => { const r = (ifs.get(idx) || {}).role || 'lan'; return r === 'wan' ? 'WAN' : r === 'local' ? T('device itself') : r === 'mgmt' ? T('management') : 'LAN'; };
     const unit = state.metric === 'bytes' ? fmtB : fmtN;
     const draw = d => {
+      addFolded(d);
       const rows = d.rows.filter(r => r.v > 0), total = rows.reduce((a, r) => a + r.v, 0);
       // (1.17.0) without traffic the tables stayed «loading» for ever: they say there is none and stop waiting
       if (!rows.length) {
@@ -2444,11 +2448,11 @@ function vPaths(){
         + kc('globe', T('Internet'), fmtB(by(r => isWan(r.in_if) || isWan(r.out_if))), `${pct(by(r => isWan(r.in_if) || isWan(r.out_if)), totB)}`)
         + kc('nodes', T('Between inside networks'), fmtB(by(r => !isWan(r.in_if) && !isWan(r.out_if) && !isLocal(r.in_if) && !isLocal(r.out_if))), '')
         + kc('dev', T('To / from the device itself'), fmtB(by(r => isLocal(r.in_if) || isLocal(r.out_if))), ''));
-      const pill = i => `<span class="idot" style="background:${ifColor(i)};box-shadow:0 0 8px ${ifColor(i)}"></span><b class="mono">${esc(ifName(i))}</b>${ifNamed(i) ? ` <span class="nat">${i}</span>` : ''}`;
+      const pill = i => `<span class="ifp"><span class="idot" style="background:${ifColor(i)};box-shadow:0 0 8px ${ifColor(i)}"></span><b class="mono ifn">${esc(ifName(i))}</b>${(ifs.get(i) || {}).sessions ? `<span class="nat ifsub">${esc(Tn(ifs.get(i).sessions, '{n} session', '{n} sessions'))}</span>` : ifNamed(i) ? ` <span class="nat">${i}</span>` : ''}</span>`;
       const max = rows.length ? rows[0].v : 1;
       const tb = fill('pTable', `<div class="tw"><table class="compact"><thead><tr><th>${T('Input')}</th><th></th><th>${T('Output')}</th><th style="width:26%">${T('Volume')}</th><th class="num">%</th><th class="num">Flows</th><th class="num">${T('Hosts')}</th><th>${T('Main services')}</th></tr></thead><tbody>
         ${rows.slice(0, 15).map(r => `<tr class="click" data-path="${r.in_if}|${r.out_if}"><td>${pill(r.in_if)}</td><td class="nat">→</td><td>${pill(r.out_if)}</td>
-          <td><b class="mono">${unit(r.v)}</b><div class="vbar"><i style="width:${(100 * r.v / max).toFixed(1)}%;background:linear-gradient(90deg,${ifColor(r.in_if)},${ifColor(r.out_if)})"></i></div></td>
+          <td><b class="mono num">${unit(r.v)}</b><div class="vbar"><i style="width:${(100 * r.v / max).toFixed(1)}%;background:linear-gradient(90deg,${ifColor(r.in_if)},${ifColor(r.out_if)})"></i></div></td>
           <td class="num mono">${pct(r.v, total)}</td><td class="num mono">${fmtN(r.fl)}</td><td class="num mono">${r.hosts}</td><td class="nat">${esc(r.services.map(dv).join(', '))}</td></tr>`).join('')}</tbody></table></div>`);
       if (tb) { tb.classList.remove('loading'); tb.querySelectorAll('tr[data-path]').forEach(tr => tr.onclick = () => { const [a, b] = tr.dataset.path.split('|');
         putFilter({k:'in_if', v:a, neg:false}); putFilter({k:'out_if', v:b, neg:false}); if (!df) putFilter({k:'device', v:ip, neg:false}); render(); }); }
@@ -2476,7 +2480,7 @@ function vPaths(){
       if (!df) putFilter({k:'device', v:ip, neg:false});
       render(); };
     const mapEl = document.getElementById('cPaths'); let wb = null;
-    if (mapEl) createDevMap(mapEl, {ifs, dev, refreshMs:live ? 10000 : 0, onPick:pickMap, onData:() => { if (wb) wb.stop(); },
+    if (mapEl) createDevMap(mapEl, {ifs, dev, refreshMs:live ? 10000 : 0, onPick:pickMap, onData:d => { addFolded(d); if (wb) wb.stop(); },
       fetchData:() => api('devmap', {t:state.traffic, metric:state.metric, live:live ? 1 : 0, win:120, top:6}, extra)});
     if (mapEl && mapEl.querySelector('canvas')) wb = waitBig(mapEl, 'device', sketchDevice(dev, ifs));   // (1.8.5) a sketch until the first answer
     try { draw(await load()); } catch (e) { fill('pTable', errBox(e)); }

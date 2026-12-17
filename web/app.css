@@ -1471,3 +1471,14 @@ body.bdmode .foot-note{margin:4px 0 0}
 .tw td .ipl,.tw td.ipl,.tw td .mono:not(.num){overflow-wrap:anywhere}
 /* (2.14.1) Settings: every tab seen on a laptop (the last one was cut at 1366 px) */
 @media (max-width:1500px){ .settabs button{padding:9px 11px;gap:6px} }
+
+/* (2.14.1) Through device: an interface name never breaks (the address rule above broke «<sstp-yegor>» letter by letter at 1366 px);
+   a folded VPN client's «37 sessions» goes under it */
+.tw td .mono.ifn{overflow-wrap:normal;white-space:nowrap}
+.tw td .ifsub{display:block;margin-left:14px;white-space:nowrap}
+.tw td .ifp{white-space:nowrap}
+/* (2.14.1, Yegor 16.12) Through device on a laptop: Paths and Interfaces side by side had no room (services and addresses cut, a
+   scroll bar at 1366 px) — under 1500 px each takes the whole width */
+@media (max-width:1500px){ .grid > section.pwide{grid-column:1 / -1} }
+/* (2.14.1) Capacity → All links at 1366 px was 26 px wider than its panel: the sparkline gives the room on a laptop */
+@media (max-width:1500px){ .capspark{width:150px} }

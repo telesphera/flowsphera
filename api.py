@@ -590,6 +590,21 @@ def scope(q):
             params[f'f{i}n'] = n
             cond = f'dscp = {{f{i}n:UInt8}}'
             fcols.add('dscp')
+        elif k in ('in_if', 'out_if', 'iface') and v.isascii() and v.isdigit() and int(v) < 1 << 32 and dyn_members(int(v)):
+            # (2.14.1) a folded dynamic interface (a MikroTik VPN client's sessions): every index of its name on its device
+            cols = ('in_if', 'out_if') if k == 'iface' else (k,)
+            parts = [f'{c} = {{f{i}:UInt32}}' for c in cols]
+            for n, (dev, members) in enumerate(dyn_members(int(v))):
+                params[f'f{i}d{n}'] = device_ips(dev)
+                if members is None:        # the unnamed sessions: every index from DYN_INDEX on without a name
+                    params[f'f{i}m{n}'], params[f'f{i}x{n}'] = dyn_folds()[dev]['named'] or [0], DYN_INDEX
+                    one = lambda c: f'({c} >= {{f{i}x{n}:UInt32}} AND {c} NOT IN {{f{i}m{n}:Array(UInt32)}})'      # noqa: E731
+                else:
+                    params[f'f{i}m{n}'] = members
+                    one = lambda c: f'{c} IN {{f{i}m{n}:Array(UInt32)}}'      # noqa: E731
+                parts.append(f"(exporter IN {{f{i}d{n}:Array(String)}} AND ({' OR '.join(one(c) for c in cols)}))")
+            cond = '(' + ' OR '.join(parts) + ')'
+            fcols |= {'exporter', *cols}
         elif k == 'iface':
             if v.isascii() and v.isdigit():
                 cond = f'(in_if = {{f{i}:UInt32}} OR out_if = {{f{i}:UInt32}})'
@@ -1576,10 +1591,10 @@ def _live_window(q, where, p):
     return where, live, win, wend
 
 
-def _path_hosts(p, where, live):
-    """{(in_if, out_if): inside hosts on the path}"""
-    rows = ch(f"SELECT in_if, out_if, uniqExact(int_ip) AS h FROM {iface_from(p, where, live, ['in_if', 'out_if', 'int_ip'])} GROUP BY in_if, out_if", p, fmt='JSON')
-    return {(int(r['in_if']), int(r['out_if'])): int(r['h']) for r in rows}
+def _path_hosts(p, where, live, fi='in_if', fo='out_if'):
+    """{(in_if, out_if): inside hosts on the path}; (2.14.1) fi / fo = the interface columns, folded (if_fold_sql)"""
+    rows = ch(f"SELECT {fi} AS a, {fo} AS z, uniqExact(int_ip) AS h FROM {iface_from(p, where, live, ['in_if', 'out_if', 'int_ip'])} GROUP BY a, z", p, fmt='JSON')
+    return {(int(r['a']), int(r['z'])): int(r['h']) for r in rows}
 
 
 METRIC = {'bytes': 'bytes', 'packets': 'packets', 'flows': 'flows'}
@@ -1595,21 +1610,22 @@ def api_paths(q):
     where, p, rng, step = scope(q)
     metric = METRIC.get(q1(q, 'metric', 'bytes'), 'bytes')
     where, live, win, wend = _live_window(q, where, p)
+    fi, fo = if_fold_sql(q, p, 'in_if'), if_fold_sql(q, p, 'out_if')      # (2.14.1) a VPN client's sessions = one interface
     # (2.13.0) the three biggest services of each path exactly: summed per service first (topKWeighted is approximate —
     # its third place changed with the order the rows came in; Yegor: numbers and lists are exact)
-    rows = ch(f"""SELECT in_if, out_if, sum(sv) AS v, sum(sb) AS b, sum(spk) AS pk, sum(sfl) AS fl, {TOP3_SERVICES} AS services,
+    rows = ch(f"""SELECT a AS in_if, z AS out_if, sum(sv) AS v, sum(sb) AS b, sum(spk) AS pk, sum(sfl) AS fl, {TOP3_SERVICES} AS services,
             sum(sinet) AS internet, sum(sint) AS internal
-        FROM (SELECT in_if, out_if, service, sum({metric}) AS sv, sum(bytes) AS sb, sum(bytes) AS w, sum(packets) AS spk, sum(flows) AS sfl,
+        FROM (SELECT {fi} AS a, {fo} AS z, service, sum({metric}) AS sv, sum(bytes) AS sb, sum(bytes) AS w, sum(packets) AS spk, sum(flows) AS sfl,
                 sumIf(bytes, dir IN ('up', 'down')) AS sinet, sumIf(bytes, dir IN ('internal', 'internal_back')) AS sint
-            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if, service)
-        GROUP BY in_if, out_if ORDER BY v DESC LIMIT 80""", p, fmt='JSON')
-    hosts = _path_hosts(p, where, live) if rows else {}
+            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY a, z, service)
+        GROUP BY a, z ORDER BY v DESC LIMIT 80""", p, fmt='JSON')
+    hosts = _path_hosts(p, where, live, fi, fo) if rows else {}
     for r in rows:
         for k in ('in_if', 'out_if', 'b', 'pk', 'fl', 'internet', 'internal'):
             r[k] = int(r[k])
         r['v'] = float(r['v'])
         r['hosts'] = hosts.get((r['in_if'], r['out_if']), 0)
-    return {'rows': rows, 'live': live, 'window_end': wend, 'window': win if live else rng, 'range': rng}
+    return {'rows': rows, 'live': live, 'window_end': wend, 'window': win if live else rng, 'range': rng, 'folded': dyn_info(q)}
 
 
 def api_devmap(q):
@@ -1620,20 +1636,21 @@ def api_devmap(q):
     metric = METRIC.get(q1(q, 'metric', 'bytes'), 'bytes')
     where, live, win, wend = _live_window(q, where, p)
     p['n'] = max(3, min(q1(q, 'top', '10', int), 20))
-    paths = ch(f"""SELECT in_if, out_if, sum(sv) AS v, sum(sup) AS up, sum(sdn) AS dn, sum(soth) AS other, sum(sfl) AS fl, {TOP3_SERVICES} AS services
-        FROM (SELECT in_if, out_if, service, sum({metric}) AS sv, sum({metric}) AS w, sumIf({metric}, dir = 'up') AS sup,
+    fi, fo = if_fold_sql(q, p, 'in_if'), if_fold_sql(q, p, 'out_if')      # (2.14.1) a VPN client's sessions = one interface
+    paths = ch(f"""SELECT a AS in_if, z AS out_if, sum(sv) AS v, sum(sup) AS up, sum(sdn) AS dn, sum(soth) AS other, sum(sfl) AS fl, {TOP3_SERVICES} AS services
+        FROM (SELECT {fi} AS a, {fo} AS z, service, sum({metric}) AS sv, sum({metric}) AS w, sumIf({metric}, dir = 'up') AS sup,
                 sumIf({metric}, dir = 'down') AS sdn, sumIf({metric}, dir NOT IN ('up', 'down')) AS soth, sum(flows) AS sfl
-            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY in_if, out_if, service)
-        GROUP BY in_if, out_if ORDER BY v DESC LIMIT 20""", p, fmt='JSON')
-    hosts = _path_hosts(p, where, live) if paths else {}
+            FROM {iface_from(p, where, live, ['in_if', 'out_if', 'service'])} GROUP BY a, z, service)
+        GROUP BY a, z ORDER BY v DESC LIMIT 20""", p, fmt='JSON')
+    hosts = _path_hosts(p, where, live, fi, fo) if paths else {}
     # an inside host enters the box through: in_if when it sends (up; between inside hosts 'internal' = int_ip sends,
     # 'internal_back' = ext_ip (peer_ip) sends), out_if when it receives (down; the other end of an inside record)
     hs = lambda: iface_from(p, where, live, ['in_if', 'out_if', 'int_ip', 'peer_ip'])      # noqa: E731
     inside = ch(f"""SELECT host, iface, sum(u) AS up, sum(d) AS dn, sum(u) + sum(d) AS v FROM (
-            SELECT int_ip AS host, if(dir IN ('down', 'internal_back'), out_if, in_if) AS iface, if(dir IN ('down', 'internal_back'), 0, {metric}) AS u,
+            SELECT int_ip AS host, if(dir IN ('down', 'internal_back'), {fo}, {fi}) AS iface, if(dir IN ('down', 'internal_back'), 0, {metric}) AS u,
                    if(dir IN ('down', 'internal_back'), {metric}, 0) AS d
                 FROM {hs()} AND dir IN ('up', 'down', 'internal', 'internal_back')
-            UNION ALL SELECT peer_ip, if(dir = 'internal', out_if, in_if), if(dir = 'internal', 0, {metric}), if(dir = 'internal', {metric}, 0)
+            UNION ALL SELECT peer_ip, if(dir = 'internal', {fo}, {fi}), if(dir = 'internal', 0, {metric}), if(dir = 'internal', {metric}, 0)
                 FROM {hs()} AND dir IN ('internal', 'internal_back'))
         GROUP BY host, iface ORDER BY v DESC LIMIT {{n:UInt8}} BY iface LIMIT 60""", p, fmt='JSON')
     # the outside addresses beyond the WAN ports: a busy network has hundreds of thousands a day — the biggest few per
@@ -1641,10 +1658,10 @@ def api_devmap(q):
     # 2,400 records/s), then counted exactly; (2.12.4, forum #89) the biggest few of EACH port, as inside — one limit for
     # all ports left a quieter WAN without a single card (its dot alone, as if there were no room)
     ext = lambda: iface_from(p, where, live, ['in_if', 'out_if', 'out_ip', 'service', 'country', 'city'])      # noqa: E731
-    cand = ch(f"""SELECT if(dir = 'up', out_if, in_if) AS iface, topKWeighted({{k:UInt8}})(out_ip, toUInt64({metric})) AS top
+    cand = ch(f"""SELECT if(dir = 'up', {fo}, {fi}) AS iface, topKWeighted({{k:UInt8}})(out_ip, toUInt64({metric})) AS top
         FROM {ext()} AND dir IN ('up', 'down') GROUP BY iface""", {**p, 'k': 3 * p['n']}, fmt='JSON')
     p['cand'] = sorted({h for r in cand for h in r['top']})
-    outside = ch(f"""SELECT out_ip AS host, if(dir = 'up', out_if, in_if) AS iface, sumIf({metric}, dir = 'up') AS up, sumIf({metric}, dir = 'down') AS dn,
+    outside = ch(f"""SELECT out_ip AS host, if(dir = 'up', {fo}, {fi}) AS iface, sumIf({metric}, dir = 'up') AS up, sumIf({metric}, dir = 'down') AS dn,
             sum({metric}) AS v, any(service) AS service, any(country) AS country, any(city) AS city
         FROM {ext()} AND dir IN ('up', 'down') AND has({{cand:Array(String)}}, out_ip)
         GROUP BY host, iface ORDER BY v DESC LIMIT {{n:UInt8}} BY iface LIMIT 60""", p, fmt='JSON') if p['cand'] else []
@@ -1660,7 +1677,8 @@ def api_devmap(q):
         r['hosts'] = hosts.get((r['in_if'], r['out_if']), 0)
     for r in inside:
         r['name'] = NAMES.get(r['host'])
-    return {'paths': paths, 'inside': inside, 'outside': outside, 'live': live, 'window_end': wend, 'window': win if live else rng, 'range': rng}
+    return {'paths': paths, 'inside': inside, 'outside': outside, 'live': live, 'window_end': wend, 'window': win if live else rng, 'range': rng,
+            'folded': dyn_info(q)}
 
 
 def network_q(q):
@@ -1936,6 +1954,105 @@ def iface_dynamic(c, idx, name):
     if name == f'if {idx}' and idx >= DYN_INDEX and 'mikrotik' in str(c.get('vendor', '')).lower():
         return ''
     return None
+
+
+_DYN = {'key': None, 'v': {}}
+
+
+def dyn_folds():
+    """(2.14.1, Yegor 16.12) The dynamic interfaces of every device folded by name: a MikroTik VPN client gets a new
+    ifIndex each session (hap_ac2: 32 indexes of «<sstp-yegor>» in 30 days), so Through device drew 32 interfaces
+    called «if 15731994». -> {device: {'fold': {index: rep}, 'groups': {rep: {'name', 'members'}}}}, rep = the
+    smallest index of the name (stable while its sessions come and go). Only names the device told us (SNMP now or
+    remembered, or typed by hand); an unnamed index stays itself. Read again when the settings or SNMP names change."""
+    def mt(path):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            return 0
+    key = (exporters_mtime(), snmp.data_mtime(), mt(snmp.SEEN), mt(snmp.SETTINGS))
+    if _DYN['key'] == key:
+        return _DYN['v']
+    sset, sdata = snmp.load_settings(), snmp.load_data()
+    out = {}
+    for dev, c in exporters_cfg(raw=True).items():
+        sn = sdata.get(dev) if sset.get(dev, {}).get('enabled') else None
+        if not sn:
+            continue
+        names = c.get('if_names') or {}
+        by, named = {}, set()
+        for k in set((sn.get('ifs') or {})) | set((sn.get('past') or {})):
+            if not str(k).isdigit():
+                continue
+            idx = int(k)
+            name = names.get(str(idx)) or (sn.get('ifs') or {}).get(str(idx), {}).get('name') or (sn.get('past') or {}).get(str(idx), '')
+            if name:
+                named.add(idx)
+            dn = iface_dynamic(c, idx, name)
+            if dn:
+                by.setdefault(dn, []).append(idx)
+        fold, groups = {}, {}
+        # a MikroTik's session indexes nobody named (a session shorter than the minute between SNMP reads) = one line
+        # «earlier sessions», as Capacity has it: index DYN_INDEX stands for them (RouterOS numbers sessions from ~15 M)
+        unnamed = sorted(named) if 'mikrotik' in str(c.get('vendor', '')).lower() else None
+        for dn, idxs in by.items():
+            if len(idxs) < 2:
+                continue
+            rep = min(idxs)
+            groups[rep] = {'name': dn, 'members': sorted(idxs)}
+            fold.update({i: rep for i in idxs})
+        if unnamed is not None:
+            groups[DYN_INDEX] = {'name': '', 'members': []}
+        if fold or unnamed is not None:
+            out[dev] = {'fold': fold, 'groups': groups, 'named': unnamed}
+    _DYN.update(key=key, v=out)
+    return out
+
+
+def dyn_members(idx):
+    """(2.14.1) [(device, [indexes] | None)] of the folded interfaces `idx` stands for (any of its sessions' indexes);
+    None = the unnamed sessions (DYN_INDEX): every index from DYN_INDEX on that has no name."""
+    return [(dev, None if idx == DYN_INDEX else d['groups'][d['fold'][idx]]['members']) for dev, d in dyn_folds().items()
+            if idx in d['fold'] or idx == DYN_INDEX and d.get('named') is not None]
+
+
+def dyn_fold_one(d, i):
+    """(2.14.1) index `i` of a device folded (d = its dyn_folds() entry)."""
+    if i in d['fold']:
+        return d['fold'][i]
+    return DYN_INDEX if d.get('named') is not None and i >= DYN_INDEX and i not in d['named'] else i
+
+
+def one_device(q):
+    """(2.14.1) The device a request is about: its one positive device filter, else None."""
+    try:
+        flt = json.loads(q.get('f', ['[]'])[0])
+    except ValueError:
+        return None
+    devs = {str(f.get('v', '')) for f in flt if isinstance(f, dict) and f.get('k') == 'device' and not f.get('neg')} if isinstance(flt, list) else set()
+    return devs.pop() if len(devs) == 1 else None
+
+
+def if_fold_sql(q, p, col):
+    """(2.14.1) `col` (in_if / out_if) with a device's dynamic interfaces folded into one index each (the request's one
+    device); the column itself when there is nothing to fold."""
+    d = dyn_folds().get(one_device(q) or '')
+    if not d:
+        return col
+    e = col
+    if d['fold']:
+        p['dynk'], p['dynv'] = list(d['fold']), list(d['fold'].values())
+        e = f'transform({col}, {{dynk:Array(UInt32)}}, {{dynv:Array(UInt32)}}, {col})'
+    if d.get('named') is not None:
+        p['dynn'], p['dyni'] = d['named'] or [0], DYN_INDEX
+        e = f'if({col} >= {{dyni:UInt32}} AND {col} NOT IN {{dynn:Array(UInt32)}}, {{dyni:UInt32}}, {e})'
+    return e
+
+
+def dyn_info(q):
+    """(2.14.1) {rep: {name, sessions}} of the request's device, for the page to name the folded interfaces."""
+    d = dyn_folds().get(one_device(q) or '')
+    return {str(r): {'name': g['name'], 'sessions': len(g['members'])} for r, g in d['groups'].items()} if d else {}     # '' = earlier sessions
 
 
 def if_capacity(c, idx, auto_mbps):
@@ -2285,10 +2402,16 @@ def api_ifload(q):
     t0 = p['_t0'] // 300 * 300
     n = max(1, (p['t1'] - t0 + 299) // 300)
     acc = {}
+    dyn = dyn_folds().get(dev, {'fold': {}, 'groups': {}})      # (2.14.1) a VPN client's sessions = one interface
+    unnamed = set()
     for r in rows:
         k = (int(r['t']) - t0) // 300
         if 0 <= k < n:
-            acc.setdefault(int(r['i']), [[0] * n, [0] * n])[int(r['d'])][k] += int(r['b'])
+            i = int(r['i'])
+            f = dyn_fold_one(dyn, i)
+            if f == DYN_INDEX and i != f:
+                unnamed.add(i)
+            acc.setdefault(f, [[0] * n, [0] * n])[int(r['d'])][k] += int(r['b'])
     c = exporters_cfg(raw=True).get(dev, {})
     sset, sdata = snmp.load_settings(), snmp.load_data()
     sn = sdata.get(dev) if sset.get(dev, {}).get('enabled') else None
@@ -2306,8 +2429,11 @@ def api_ifload(q):
             st.update({f'{k}_pct': round(100 * st[k] / (cap * 1e6), 1) if cap else None for k in ('avg', 'p95', 'peak')})
             d[name] = st
         pts = [[t0 + i * 300, max(series[0][i:i + chunk]) * 8 / 300, max(series[1][i:i + chunk]) * 8 / 300] for i in range(0, n, chunk)]
+        if idx == DYN_INDEX and unnamed:
+            info['name'] = ''          # (2.14.1) the page says «earlier sessions»
         out.append({'index': idx, 'name': info['name'], 'role': info['role'], 'cap_in': info['cap_in'], 'cap_out': info['cap_out'],
-                    'cap_own': info['cap_own'], 'cap_auto': info['cap_auto'], 'in': d['in'], 'out': d['out'], 'series': pts})
+                    'cap_own': info['cap_own'], 'cap_auto': info['cap_auto'], 'in': d['in'], 'out': d['out'], 'series': pts,
+                    'sessions': len(unnamed) if idx == DYN_INDEX and unnamed else len(dyn['groups'][idx]['members']) if idx in dyn['groups'] else 0})
     # the fullest first (by peak share of capacity), then the busiest of those without a known capacity
     out.sort(key=lambda i: (-max(i['in']['peak_pct'] or -1, i['out']['peak_pct'] or -1), -(i['in']['bytes'] + i['out']['bytes'])))
     return {'device': dev, 'from': t0, 'to': p['t1'], 'step': 300, 'chart_step': 300 * chunk, 'interfaces': out}
