@@ -4262,10 +4262,13 @@ async function licSizeOffer(pro){
   const el = document.getElementById('licSize'); if (!el) return;
   el.hidden = true; if (!pro) return;
   let c; try { const r = await fetch('api/chmemory'); if (!r.ok) return; c = await r.json(); } catch (e) { return; }
-  const fit = (c.sizes || []).filter(x => x.fits === true); if (!fit.length || !el.isConnected) return;
+  // (2.14.1, Yegor 17.12) only the sizes the license's records/s allow (a Pro license may name its own number)
+  const fit = (c.sizes || []).filter(x => x.fits === true && x.licensed !== false); if (!fit.length || !el.isConnected) return;
   const big = fit[fit.length - 1], cur = (c.sizes || []).findIndex(x => x.name === c.size);
   if ((cur >= 0 && (c.sizes || []).indexOf(big) <= cur) || big.ch_mb <= (c.mb || 0)) return;
-  el.innerHTML = `<section class="glass panel"><p class="note" style="margin:0">${T('FlowSphera Pro takes any number of records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).', {s:big.name, r:big.rate.toLocaleString(LANG), n:gib(big.ch_mb), m:gib(c.mb || 0)})}
+  const say = {s:big.name, r:big.rate.toLocaleString(LANG), n:gib(big.ch_mb), m:gib(c.mb || 0), l:(c.lic_rps || 0).toLocaleString(LANG)};
+  el.innerHTML = `<section class="glass panel"><p class="note" style="margin:0">${c.lic_rps ? T('Your license allows {l} records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).', say)
+    : T('FlowSphera Pro takes any number of records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).', say)}
     <button class="lnk" id="toChm">${T('Database memory')} →</button></p></section>`;
   el.hidden = false;
   document.getElementById('toChm').onclick = () => { state.setTab = 'general'; state.goChm = true; render(); };
@@ -4890,13 +4893,14 @@ async function chmPanel(){
   const sizes = c.sizes || [], forRate = sizes.find(x => x.name === c.for_rate), rate = (c.rate || 0).toLocaleString(LANG);
   const short = need && mb < need, fits = forRate ? forRate.fits !== false : true;
   // (2.13.1) the server sizes measured in the Lab: the current one, the one for this server's records/s, those it has no RAM for
-  const tile = x => { const mine = x.name === c.for_rate, no = x.fits === false;
+  // (2.14.1, Yegor 17.12) a size above the license's records/s is shown but not offered: it is for FlowSphera Pro with more
+  const tile = x => { const mine = x.name === c.for_rate, lic = x.licensed === false, no = x.fits === false || lic;
     return `<button class="chmsize${c.size === x.name ? ' cur' : ''}${mine ? ' mine' : ''}${no ? ' no' : ''}" data-size="${x.name}" ${no || busy || !c.can_change ? 'disabled' : ''}
-      title="${esc(no ? T('Needs a server with {r} of RAM and {c} processors', {r:gib(x.ram_mb), c:x.vcpu}) : T('Give the database {n}', {n:gib(x.ch_mb)}))}">
+      title="${esc(lic ? T('Your license allows up to {r} records/s: size {s} is for FlowSphera Pro with more', {r:(c.lic_rps || 0).toLocaleString(LANG), s:x.name}) : no ? T('Needs a server with {r} of RAM and {c} processors', {r:gib(x.ram_mb), c:x.vcpu}) : T('Give the database {n}', {n:gib(x.ch_mb)}))}">
       <span class="hd"><b>${x.name}</b>${c.size === x.name ? `<span class="pill ok">${T('now')}</span>` : mine ? `<span class="pill info">${T('for your records/s')}</span>` : ''}</span>
       <span class="k">${T('up to {r} records/s', {r:x.rate.toLocaleString(LANG)})}</span>
       <span class="nat">${T('server {r} · {c} processors', {r:gib(x.ram_mb), c:x.vcpu})}</span>
-      <span class="nat">${T('database {n}', {n:gib(x.ch_mb)})}</span>${no ? `<span class="nat warn">${T('needs a bigger server')}</span>` : ''}</button>`; };
+      <span class="nat">${T('database {n}', {n:gib(x.ch_mb)})}</span>${lic ? `<span class="nat warn">${T('needs FlowSphera Pro')}</span>` : no ? `<span class="nat warn">${T('needs a bigger server')}</span>` : ''}</button>`; };
   el.innerHTML = `${ram ? `<div class="chmbar" role="img" aria-label="${esc(T('Database {db} of {ram} RAM', {db:gib(mb), ram:gib(ram)}))}">
       <span class="db${short ? ' short' : ''}" style="width:${pct(mb)}%">${T('Database')} · ${gib(mb)}</span><span class="sys">${T('System and FlowSphera')} · ${gib(Math.max(0, ram - mb))}</span>
       ${need ? `<i class="need" style="left:${pct(Math.min(need, ram))}%" title="${esc(T('size {s} for {r} records/s', {s:c.for_rate, r:rate}))}"></i>` : ''}</div>
@@ -4904,6 +4908,7 @@ async function chmPanel(){
     ${sizes.length ? `<div class="chmsizes">${sizes.map(tile).join('')}</div>` : ''}
     <p class="note">${ram ? T('The server has {n} of RAM and {c} processors.', {n:gib(ram), c:c.vcpu || '?'}) + ' ' : ''}${c.size ? T('Size {s}: {n} for the database, kept through upgrades.', {s:c.size, n:gib(mb)}) : c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
       ${c.rate != null ? ' ' + T('The devices send {r} records/s now.', {r:rate}) : ''}
+      ${c.cap_size ? ' ' + T('Your license allows {r} records/s: the database gets at most size {s} ({n}).', {r:(c.lic_rps || 0).toLocaleString(LANG), s:c.cap_size, n:gib(c.cap_mb)}) + ` <button class="lnk" id="chmLic">${T('License')} →</button>` : ''}
       ${c.above ? ` <span class="warn">${T('More than {r} records/s was not measured in our Lab: write to flowsphera@telesphera.net about the server for it.', {r:(sizes.length ? sizes[sizes.length - 1].rate : 0).toLocaleString(LANG)})}</span>`
         : short ? (fits ? ` <span class="warn">${T('That is less than size {s} was measured with: pages of a day may fail with «Not enough memory» when several people open them.', {s:c.for_rate})}</span>`
         : ` <span class="warn">${T('This server is smaller than size {s} needs for this rate: {r} of RAM and {c} processors. Add RAM and processors to the server.', {s:c.for_rate, r:gib(forRate.ram_mb), c:forRate.vcpu})}</span>`) : ''}</p>
@@ -4920,6 +4925,7 @@ async function chmPanel(){
   const b = document.getElementById('chmSet'); if (b) b.onclick = () => { const v = Math.round(parseFloat(document.getElementById('chmVal').value) * 1024);
     if (!(v >= c.min_mb && v <= c.max_mb)) { const m = document.getElementById('chmMsg'); m.textContent = T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb)}); m.classList.add('warn'); return; } go(v); };
   const a = document.getElementById('chmAuto'); if (a) a.onclick = () => go('auto');
+  const l = document.getElementById('chmLic'); if (l) l.onclick = () => { state.setTab = 'license'; render(); };
 }
 function chmConfirm(want, mb, name){
   const md = openModal(T('Database memory'), name ? T('Size {s}: {n} for the database', {s:name, n:gib(mb || 0)}) : T('{n} for the database', {n:gib(mb || 0)}), `<form class="form" id="chmForm" novalidate style="padding:4px 2px">

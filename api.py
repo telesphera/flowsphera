@@ -5405,17 +5405,25 @@ def records_rate():
         return None
 
 
+def lic_rps():
+    """(2.14.1) The records/s the license allows (Community 5,000; a Pro license its own; None = no limit)."""
+    return edition().get('rps') or None
+
+
 def get_chmemory():
-    return chmemory.status(records_rate())
+    return chmemory.status(records_rate(), lic_rps())
 
 
 def post_chmemory_set(body, user, ip):
     """(2.13.1) Settings → General → Database memory: a size in MiB or 'auto', confirmed with the admin's own password
     (ClickHouse restarts), handed to the root unit flowsphera-chmem.path."""
     want = body.get('mb')
-    why = chmemory.check(want)
+    why = chmemory.check(want, lic_rps=lic_rps())
     if why:
-        st = chmemory.status()
+        st = chmemory.status(lic_rps=lic_rps())
+        if why == 'license':      # (2.14.1, Yegor 17.12) more memory is for a license with more records/s
+            raise BadRequest(tr('Your license allows the database at most size {s} ({n} MiB) for {r} records/s. A bigger size is for FlowSphera Pro with more records/s.',
+                                s=st['cap_size'], n=st['cap_mb'], r=f"{st['lic_rps']:,}"))
         raise BadRequest(tr('From {lo} to {hi} MiB on this server', lo=st['min_mb'], hi=st['max_mb']) if why == 'out of range'
                          else tr('This server has too little RAM or too few processors for size {n}', n=str(want).upper()) if why == 'too small'
                          else tr('A size in MiB or auto is expected'))

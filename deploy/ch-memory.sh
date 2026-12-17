@@ -5,6 +5,8 @@
 #   ch-memory.sh info            writes STATE/chmem_info.json for the web page (RAM, sizes, limits) and prints it
 #   ch-memory.sh set MB|auto|XS|S|M|L   keeps the administrator's choice (FT_CH_MEMORY_SET; a server size also FT_SIZE) —
 #                                checked first, nothing changed if wrong; a size gives its measured memory (deploy/sizes.json)
+#   ch-memory.sh cap             (2.14.1) an own size above what the license allows is lowered to it (the installer and the
+#                                upgrade run it; prints what it did)
 #   ch-memory.sh sizes           the sizes, one a line: NAME RATE RAM_MB VCPU CH_MB FITS(1/0) — FITS = this server has the RAM
 #                                (95 %) and the processors the size was measured with
 #   ch-memory.sh apply           gives ClickHouse the size now: env, the container's limit, ClickHouse restarted while the
@@ -16,10 +18,30 @@ SYSTEM=1024         # what the system keeps at least (an own size above RAM − 
 ram_mb() { [ -n "${FT_RAM_MB:-}" ] && echo "$FT_RAM_MB" || awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo; }   # FT_RAM_MB / FT_VCPU: tests
 envget() { [ -f "$ETC/env" ] && sed -n "s/^$1=//p" "$ETC/env" | tail -1; }
 setenv() { sed -i "/^$1=/d" "$ETC/env"; [ -n "$2" ] && echo "$1=$2" >> "$ETC/env"; return 0; }
-# the size from the RAM: half of it, 1-8 GiB (until 1.3.1: a quarter in whole GiB)
-auto_mb() { local r; r=$(ram_mb); r=$((r / 2)); [ "$r" -lt $MIN ] && r=$MIN; [ "$r" -gt 8192 ] && r=8192; echo $r; }
-max_mb() { local m; m=$(( $(ram_mb) - SYSTEM )); [ "$m" -lt $MIN ] && m=$MIN; echo $m; }
 SIZES=${FT_SIZES:-$(dirname "$(readlink -f "$0")")/sizes.json}
+APP=$(dirname "$(dirname "$(readlink -f "$0")")")
+# (2.14.1, Yegor 17.12) the database memory follows the LICENSE: at most the size measured for the records/s it allows
+# (Community 5,000 → M); more only with FlowSphera Pro for more records/s. The compiled core reads the license (as the
+# collector does); when it cannot be read the server counts as Community. FT_LIC_RPS: tests (0 = no limit)
+lic_rps() {
+  [ -n "${FT_LIC_RPS:-}" ] && { echo "$FT_LIC_RPS"; return; }
+  local py=${FT_PY:-$(dirname "$APP")/venv/bin/python} r
+  r=$(cd "$APP" 2>/dev/null && "$py" -c 'import sys, ftcore; e = ftcore.edition(sys.argv[1]); print(int(e.get("rps") or 0))' "$STATE" 2>/dev/null)
+  case "$r" in ''|*[!0-9]*) echo 5000 ;; *) echo "$r" ;; esac
+}
+# the cap: «NAME MB» of the smallest size holding the licensed rate; nothing = no cap (no limit, or above every measured size)
+cap() {
+  local r; r=$(lic_rps); [ "$r" -gt 0 ] 2>/dev/null || return 0
+  python3 -c 'import json, sys
+r = int(sys.argv[2])
+x = next((z for z in json.load(open(sys.argv[1]))["sizes"] if r <= z["rate"]), None)
+print(x["name"], x["ch_mb"]) if x else None' "$SIZES" "$r"
+}
+cap_mb() { local c; c=$(cap); [ -n "$c" ] && echo "${c#* }"; return 0; }      # '' = no cap
+# the size from the RAM: half of it, 1-8 GiB (until 1.3.1: a quarter in whole GiB) — (2.14.1) and at most the license's
+auto_mb() { local r c; r=$(ram_mb); r=$((r / 2)); [ "$r" -lt $MIN ] && r=$MIN; [ "$r" -gt 8192 ] && r=8192
+  c=$(cap_mb); [ -n "$c" ] && [ "$r" -gt "$c" ] && r=$c; echo $r; }
+max_mb() { local m; m=$(( $(ram_mb) - SYSTEM )); [ "$m" -lt $MIN ] && m=$MIN; echo $m; }
 vcpu() { [ -n "${FT_VCPU:-}" ] && echo "$FT_VCPU" || nproc 2>/dev/null || echo 1; }
 # the sizes with whether this server fits each (system python3: the installer has it before FlowSphera's own Python)
 sizes() {
@@ -31,8 +53,16 @@ for x in json.load(open(f))['sizes']:
 EOF
 }
 size() {
-  local s; s=$(envget FT_CH_MEMORY_SET)
-  if [ -n "$s" ] && [ "$s" -ge $MIN ] 2>/dev/null && [ "$s" -le "$(max_mb)" ]; then echo "$s"; else auto_mb; fi
+  local s c; s=$(envget FT_CH_MEMORY_SET); c=$(cap_mb)
+  if [ -n "$s" ] && [ "$s" -ge $MIN ] 2>/dev/null && [ "$s" -le "$(max_mb)" ]; then
+    [ -n "$c" ] && [ "$s" -gt "$c" ] && s=$c        # (2.14.1) never more than the license allows
+    echo "$s"
+  else auto_mb; fi
+}
+too_big() {      # (2.14.1) MB above the license's cap → the reason (exit 0), else nothing (exit 1)
+  local c n; c=$(cap); [ -n "$c" ] || return 1; n=${c% *}; c=${c#* }
+  [ "$1" -gt "$c" ] || return 1
+  echo "the license allows the database at most size $n ($c MiB) for $(lic_rps) records/s: a bigger size needs FlowSphera Pro for more records/s"
 }
 case "${1:-}" in
   size) size ;;
@@ -40,8 +70,9 @@ case "${1:-}" in
     s=$(envget FT_CH_MEMORY_SET)
     lim=$(docker inspect -f '{{.HostConfig.Memory}}' "$CH_NAME" 2>/dev/null || echo 0)
     z=$(envget FT_SIZE); sz=$(sizes | awk 'BEGIN {printf "["} {printf "%s{\"name\":\"%s\",\"rate\":%s,\"ram_mb\":%s,\"vcpu\":%s,\"ch_mb\":%s,\"fits\":%s}", (NR > 1 ? "," : ""), $1, $2, $3, $4, $5, ($6 == 1 ? "true" : "false")} END {printf "]"}')
-    j=$(printf '{"ram_mb":%s,"vcpu":%s,"auto_mb":%s,"min_mb":%s,"max_mb":%s,"mb":%s,"own":%s,"size":%s,"container_mb":%s,"sizes":%s}' \
-        "$(ram_mb)" "$(vcpu)" "$(auto_mb)" $MIN "$(max_mb)" "$(size)" "${s:-null}" "$([ -n "$z" ] && echo "\"$z\"" || echo null)" $(( ${lim:-0} / 1048576 )) "${sz:-[]}")
+    c=$(cap_mb)
+    j=$(printf '{"ram_mb":%s,"vcpu":%s,"auto_mb":%s,"min_mb":%s,"max_mb":%s,"mb":%s,"own":%s,"size":%s,"container_mb":%s,"lic_rps":%s,"cap_mb":%s,"sizes":%s}' \
+        "$(ram_mb)" "$(vcpu)" "$(auto_mb)" $MIN "$(max_mb)" "$(size)" "${s:-null}" "$([ -n "$z" ] && echo "\"$z\"" || echo null)" $(( ${lim:-0} / 1048576 )) "$(lic_rps)" "${c:-null}" "${sz:-[]}")
     if [ -d "$STATE" ]; then printf '%s\n' "$j" > "$STATE/chmem_info.json.tmp" && chmod 644 "$STATE/chmem_info.json.tmp" && mv -f "$STATE/chmem_info.json.tmp" "$STATE/chmem_info.json"; fi
     printf '%s\n' "$j" ;;
   set)
@@ -55,12 +86,20 @@ case "${1:-}" in
         if [ "$6" != 1 ] || [ "$5" -gt "$(max_mb)" ]; then
           echo "size $v needs a server with $3 MiB of RAM and $4 processors: this one has $(ram_mb) MiB and $(vcpu)" >&2; exit 2
         fi
+        if why=$(too_big "$5"); then echo "size $v: $why" >&2; exit 3; fi      # 3 = the license (the installer goes on)
         setenv FT_CH_MEMORY_SET "$5"; setenv FT_SIZE "$v" ;;
       ''|*[!0-9]*) echo "a number of MiB, a size (XS, S, M, L) or auto is expected: $v" >&2; exit 2 ;;
       *) if [ "$v" -lt $MIN ] || [ "$v" -gt "$(max_mb)" ]; then echo "from $MIN to $(max_mb) MiB on this server: $v" >&2; exit 2; fi
+         if why=$(too_big "$v"); then echo "$v MiB: $why" >&2; exit 3; fi
          setenv FT_CH_MEMORY_SET "$v"; setenv FT_SIZE "" ;;
     esac ;;
   sizes) sizes ;;
+  cap)      # (2.14.1) an own size above the license's cap → lowered to it (kept as the cap's size, so the page says so)
+    s=$(envget FT_CH_MEMORY_SET); c=$(cap)
+    if [ -n "$s" ] && [ -n "$c" ] && [ "$s" -gt "${c#* }" ] 2>/dev/null; then
+      setenv FT_CH_MEMORY_SET "${c#* }"; setenv FT_SIZE "${c% *}"
+      echo "database memory lowered from $s to ${c#* } MiB (size ${c% *}): the license allows $(lic_rps) records/s"
+    fi ;;
   apply)
     mb=$(size)
     setenv FT_CH_MEMORY_MB "$mb"          # the web API and the detector size their queries by it

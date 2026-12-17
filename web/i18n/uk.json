@@ -2744,5 +2744,10 @@
  "a thin string of lights over the top bar from 20 December to 7 January · it blinks with the records received": "тонка нитка вогників над верхньою панеллю з 20 грудня до 7 січня · блимає в такт прийнятим записам",
  "On in its season": "Увімкнена у свій сезон",
  "Off for everyone": "Вимкнена для всіх",
- "Never on a kiosk screen, in reports or when the system asks for reduced motion; no sound. Each user can hide it for themself until next year with the ✶ at its end.": "Ніколи не з'являється на екрані-кіоску, у звітах і коли система просить менше руху; без звуку. Кожен користувач може сховати її для себе до наступного року зірочкою ✶ у її кінці."
+ "Never on a kiosk screen, in reports or when the system asks for reduced motion; no sound. Each user can hide it for themself until next year with the ✶ at its end.": "Ніколи не з'являється на екрані-кіоску, у звітах і коли система просить менше руху; без звуку. Кожен користувач може сховати її для себе до наступного року зірочкою ✶ у її кінці.",
+ "Your license allows up to {r} records/s: size {s} is for FlowSphera Pro with more": "Ваша ліцензія дозволяє до {r} записів/с: розмір {s} — для FlowSphera Pro з більшою кількістю",
+ "needs FlowSphera Pro": "потрібна FlowSphera Pro",
+ "Your license allows {r} records/s: the database gets at most size {s} ({n}).": "Ваша ліцензія дозволяє {r} записів/с: база даних отримує щонайбільше розмір {s} ({n}).",
+ "Your license allows the database at most size {s} ({n} MiB) for {r} records/s. A bigger size is for FlowSphera Pro with more records/s.": "Ваша ліцензія дозволяє базі даних щонайбільше розмір {s} ({n} MiB) для {r} записів/с. Більший розмір — для FlowSphera Pro з більшою кількістю записів/с.",
+ "Your license allows {l} records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).": "Ваша ліцензія дозволяє {l} записів/с. Цей сервер вміщує розмір {s}: до {r} записів/с з {n} для бази даних (зараз {m})."
 }
