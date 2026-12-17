@@ -157,7 +157,9 @@ class Shell(unittest.TestCase):
         self.assertIn('flock -n -E 75 "$S/backup.lock" bash "$M" apply', fs, 'the apply holds the backups lock')
         self.assertIn('kill -0 "$ip"', fs, 'the installer running (web, CLI or a curl pipe) postpones it')
         src = open(os.path.join(ROOT, 'install.sh')).read()
-        self.assertIn('if [ -d "$STATE" ] && [ ! -L "$STATE" ]; then echo $$ > "$STATE/installer.pid"', src)
+        self.assertIn('if [ -d "$STATE" ] && [ ! -L "$STATE" ]; then { echo $$ > "$STATE/installer.pid"; } 2>/dev/null', src)
+        self.assertIn('rm -f "$STATE/installer.pid"', src[src.index('# ------------------------------------------------------------------ done'):], 'removed when done')
+        self.assertIn("awk '/^btime/ {print $2}' /proc/stat", fs, 'a pid file from before this boot is ignored')
         self.assertNotIn('mkdir -p "$STATE" 2>/dev/null && echo $$', src, 'never made before the 1.x migration moves its folder there')
         self.assertIn('if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want"', fs)
 

@@ -218,7 +218,7 @@ ok_tcp() { is_port "$1" && { [ "$1" = "$WEB_OWN" ] || ! tcp_busy "$1"; }; }
 # (2.14.1) the installer runs: the web service's database-memory follow waits (deploy/flowsphera web-chmem reads this pid —
 # a pipe `curl … | sudo bash` has no «install.sh» on its command line; a pid left by a power cut is a dead one, ignored)
 # — only into a folder that exists (never made here: a 1.x migration below moves /var/lib/flowtrack TO this name)
-if [ -d "$STATE" ] && [ ! -L "$STATE" ]; then echo $$ > "$STATE/installer.pid" 2>/dev/null || true; fi
+if [ -d "$STATE" ] && [ ! -L "$STATE" ]; then { echo $$ > "$STATE/installer.pid"; } 2>/dev/null || true; fi
 : > "$LOG" 2>/dev/null || LOG=/tmp/flowsphera-install.log
 echo "=== FlowSphera installer $(date -Is) mode=${MODE:-auto} ===" >> "$LOG"
 
@@ -1068,6 +1068,7 @@ if [ -n "$EDITION" ]; then
     say "  $(printf '%s\n' "$EDITION" | sed -n 3p)" ;;
   esac
 fi
+rm -f "$STATE/installer.pid" 2>/dev/null || true      # (2.14.1) the installer's work is done (web-chmem may apply again)
 # (2.14.1) the database memory under the license (the size steps write to the log only)
 mem_now=$(envget FT_CH_MEMORY_MB)
 [ -n "$mem_now" ] && say "  $(t 'Database memory' "Пам'ять бази даних"): ${B}$mem_now MiB${N}"
