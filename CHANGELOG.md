@@ -4,6 +4,28 @@ FlowSphera follows [semantic versioning](https://semver.org): MAJOR.MINOR.PATCH.
 in Settings → General, at the bottom of every page, in the collector log and by the installer. Fixes may also come as
 a new **build** of a version (`BUILD`, shown as «2.0.0 build 2»); `flowsphera upgrade` installs a newer build too.
 
+## 2.14.1 — 2026-12-17
+### Changed
+- **The database memory follows the license.** A server gives its database at most the size measured for the records per
+  second its license allows: Community (5,000 records/s) — size **M**, 4 GiB; FlowSphera Pro — the size for its records/s,
+  never less than 8 GiB; Pro without a limit — any size the server fits, as before. *Settings → General → Database
+  memory* shows the larger sizes as *needs FlowSphera Pro*, and the installer offers only the sizes the license allows. A
+  Community server that had more gets size M at this upgrade; an administrator's own size is kept and comes back with a
+  license that allows it. When a license ends or Pro is activated, the database memory follows within about an hour —
+  never during a backup or an upgrade.
+
+### Fixed
+- **MikroTik VPN and PPPoE clients in Through device.** RouterOS gives every SSTP / PPPoE / L2TP session a new interface
+  number; Through device now shows each client as one interface by its name (`<sstp-user>` · *37 sessions*) in the
+  paths, the device picture, the Interfaces table and Interface load, and a filter on it takes every session. Sessions the
+  device never named are one line, *earlier sessions*, as on the Capacity page.
+- **Events by site.** The site filter now works on the Events page (since 2.13.0 it listed the events of every site), and
+  the Sites widget counts a site's events exactly as Events does — *310 events* beside a site, a click opens them.
+- **Dashboards.** Chart tooltips are no longer hidden under neighbouring widgets; a tile's long name (a top service, a top
+  host) takes two lines instead of being cut.
+- **Laptop screens (1366 px).** No horizontal scroll bar under any table: Path analysis links, Through device paths and
+  interfaces, Capacity → All links — text wraps, numbers keep one line; every Settings tab is visible.
+
 ## 2.14.0 — 2026-12-16
 ### Added
 - **Dashboards — the Overview becomes yours** (GitHub #21). *Change board* on the Overview: every panel can move, grow or

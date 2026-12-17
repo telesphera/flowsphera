@@ -64,15 +64,21 @@ measured: write to flowsphera@telesphera.net and we size the server with you. On
 server smaller than its size a busy network gets slow pages and «Not enough memory»; more memory for the database on the
 same server does not help — the system needs its share too.
 
-- The installer shows the sizes your server fits and offers the largest; `--size XS|S|M|L` (or `FT_SIZE`) chooses one
-  without the question. Without a choice the database gets half of the RAM (at most 8 GiB), which matches the size of
-  the server it runs on.
+- **The license sets the largest size** (2.14.1): Community (5,000 records/s) — size **M**, 4 GiB of database memory;
+  FlowSphera Pro — the size for its records/s, never less than 8 GiB; Pro without a limit — any size the server fits.
+  Larger sizes are shown as *needs FlowSphera Pro*. A size chosen earlier above it is kept and given again once the
+  license allows it; when a license ends or Pro is activated, the database memory follows within about an hour (never
+  during a backup or an upgrade).
+- The installer shows the sizes your server fits and the license allows, and offers the largest; `--size XS|S|M|L` (or
+  `FT_SIZE`) chooses one without the question (with `--license` a larger one is given once the license is active).
+  Without a choice the database gets half of the RAM (at most 8 GiB, and at most the license's size), which matches the
+  size of the server it runs on.
 - `--ch-memory MB` sets your own amount instead; `--size auto` or `--ch-memory auto` goes back to half of the RAM. Your
   choice is kept through every upgrade.
 - On a running server: **Settings → General → Database memory** shows the RAM, the sizes and the one for the records/s
   your devices send now, and changes it with your password — the database restarts for about half a minute while the
   collector keeps the records and writes them when it is back. Or on the server: `sudo flowsphera upgrade --size M`.
-- After activating FlowSphera Pro (no records/s limit) the License page tells you when your server fits a bigger size.
+- After activating FlowSphera Pro the License page tells you when your server fits a bigger size the license allows.
 
 ## Upgrade
 

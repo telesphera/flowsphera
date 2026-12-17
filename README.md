@@ -433,7 +433,7 @@ we measured — **XS** up to 500 records/s (4 GB, 2 vCPU), **S** up to 2,500 (8 
 (8 GB, 4 vCPU), **L** up to 10,000 (16 GB, 6 vCPU) — and which one fits the records per second your devices send now.
 A size is applied with your password: the database restarts for about half a minute while the collector keeps every
 record. The installer asks the same question and offers the largest size your server fits; your choice is kept through
-upgrades.
+upgrades. Community runs up to size **M**; the larger sizes come with FlowSphera Pro for more records per second (2.14.1).
 
 <p align="center"><img src="docs/media/en/db-memory.webp" alt="Database memory: database 4 GiB of 7.75 GiB; sizes XS, S (for your 2,384 records/s), M (now), L (needs a bigger server)" width="100%"></p>
 
