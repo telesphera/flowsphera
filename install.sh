@@ -47,7 +47,7 @@ BACKUP_DIR_OPT=""
 CH_MEMORY_OPT=${FT_CH_MEMORY:-}     # (2.13.1) --ch-memory: the database's memory chosen by the administrator
 SIZE_OPT=${FT_SIZE:-}               # (2.13.1) --size: a server size (deploy/sizes.json)
 COMMUNITY_RPS=5000                  # (2.14.1) = ftcore.COMMUNITY_RPS: the sizes a Community server may get (deploy/ch-memory.sh reads the core)
-SIZE_AFTER_LICENSE=""
+SIZE_AFTER_LICENSE=""; MEM_NOTES=""    # (2.14.1) notes about the database memory, shown in the summary
 LOG=/var/log/flowsphera-install.log
 CH_IMAGE=clickhouse/clickhouse-server:24.8
 CH_NAME=flowsphera-ch
@@ -610,9 +610,10 @@ else
     lic_ok() { [ -n "$LIC_KEY" ] || [ "$1" -le "$COMMUNITY_RPS" ]; }
     while read -r n r m c k; do
       if [ "$ram" -ge $((m * 95 / 100)) ] && [ "$cpu" -ge "$c" ] && lic_ok "$r"; then ok=1; fit=$n; else ok=0; fi
-      say "    $([ $ok = 1 ] && printf '%s' "${G}✓${N}" || printf '%s' "${D}·${N}") ${B}$n${N}  $(t "up to $r records/s · server $((m / 1024)) GB, $c processors · database $((k / 1024)) GiB" "до $r записів/с · сервер $((m / 1024)) GB, $c процесорів · база даних $((k / 1024)) GiB")$([ $ok = 1 ] || t ' — needs a bigger server' ' — потрібен більший сервер')"
+      pro=0; lic_ok "$r" || pro=1
+      say "    $([ $ok = 1 ] && printf '%s' "${G}✓${N}" || printf '%s' "${D}·${N}") ${B}$n${N}  $(t "up to $r records/s · server $((m / 1024)) GB, $c processors · database $((k / 1024)) GiB" "до $r записів/с · сервер $((m / 1024)) GB, $c процесорів · база даних $((k / 1024)) GiB")$([ $ok = 1 ] || { [ $pro = 1 ] && t ' — needs FlowSphera Pro' ' — потрібна FlowSphera Pro'; } || t ' — needs a bigger server' ' — потрібен більший сервер')"
     done <<< "$SIZES_TABLE"
-    say "    ${D}$(t "More than 10,000 records/s was not measured: ask flowsphera@telesphera.net. auto = half of the RAM." "Понад 10 000 записів/с не вимірювали: напишіть на flowsphera@telesphera.net. auto — половина пам'яті.")${N}"
+    say "    ${D}$(t "More than 10,000 records/s was not measured: ask flowsphera@telesphera.net. auto = half of the RAM$([ -n "$LIC_KEY" ] || t ", at most size M without FlowSphera Pro" ", без FlowSphera Pro щонайбільше розмір M")." "Понад 10 000 записів/с не вимірювали: напишіть на flowsphera@telesphera.net. auto — половина пам'яті$([ -n "$LIC_KEY" ] || printf '%s' ", без FlowSphera Pro щонайбільше розмір M").")${N}"
     ok_size() { [ "$1" = auto ] && return 0; printf '%s\n' "$SIZES_TABLE" | awk -v n="$(printf '%s' "$1" | tr a-z A-Z)" -v ram="$ram" -v cpu="$cpu" -v lim="$([ -n "$LIC_KEY" ] && echo 0 || echo "$COMMUNITY_RPS")" \
       '$1 == n && ram >= $3 * 95 / 100 && cpu >= $4 && (lim == 0 || $2 <= lim) {f = 1} END {exit !f}'; }
     ask a "$(t 'Size (XS, S, M, L or auto)' 'Розмір (XS, S, M, L або auto)')" "${fit:-auto}" ok_size "$(t 'One of the sizes marked ✓, or auto.' 'Один із розмірів із ✓ або auto.')"
@@ -791,12 +792,14 @@ clickhouse_up() {
     # with --license asks for it again once the license is active); any other refusal stops it as before
     rc=0; bash "$PREFIX/app/deploy/ch-memory.sh" set "$CH_MEMORY_OPT" || rc=$?      # set -e: the code kept, not the install stopped
     if [ "$rc" = 3 ]; then
+      # (step() sends this function's output to the log: the notes are shown in the summary, MEM_NOTES)
       if [ -n "$LIC_KEY" ]; then SIZE_AFTER_LICENSE=$CH_MEMORY_OPT
-        say "  $(t "Size $CH_MEMORY_OPT: given once the license is active" "Розмір $CH_MEMORY_OPT: буде після активації ліцензії")"
-      else say "  ${Y}$(t "Size $CH_MEMORY_OPT needs FlowSphera Pro for more records/s: the database gets the largest size Community allows" "Розмір $CH_MEMORY_OPT потребує FlowSphera Pro з більшою кількістю записів/с: база даних отримує найбільший розмір, який дозволяє Community")${N}"; fi
+      else MEM_NOTES="$(t "Size $CH_MEMORY_OPT needs FlowSphera Pro for more records/s: the database got the largest size Community allows" "Розмір $CH_MEMORY_OPT потребує FlowSphera Pro з більшою кількістю записів/с: база даних отримала найбільший розмір, який дозволяє Community")"; fi
     elif [ "$rc" != 0 ]; then die "--ch-memory: $CH_MEMORY_OPT"; fi
   fi
-  bash "$PREFIX/app/deploy/ch-memory.sh" cap || true      # (2.14.1) never more than the license allows (says so when it lowers)
+  # (2.14.1) the license holds the database below the administrator's own size: said in the summary (the own size is kept)
+  n=$(bash "$PREFIX/app/deploy/ch-memory.sh" cap 2>/dev/null || true); [ -n "$n" ] && MEM_NOTES="${MEM_NOTES:+$MEM_NOTES
+}$n"
   mem=$(bash "$PREFIX/app/deploy/ch-memory.sh" size)
   sed -i '/^FT_CH_MEMORY_MB=/d' "$ETC/env"; echo "FT_CH_MEMORY_MB=$mem" >> "$ETC/env"   # the web API sizes its queries by it
   # backups: a folder of the host that ClickHouse sees as /backups (BACKUP … TO File(…)); only root and ClickHouse read it
@@ -994,15 +997,26 @@ print("licensed to", lic.get("customer"))'
 }
 # (2.14.1) a size the license allows only now (asked with --size / --ch-memory together with --license)
 size_after_license() {
-  bash "$PREFIX/app/deploy/ch-memory.sh" set "$SIZE_AFTER_LICENSE" && bash "$PREFIX/app/deploy/ch-memory.sh" apply
+  if ! bash "$PREFIX/app/deploy/ch-memory.sh" set "$SIZE_AFTER_LICENSE"; then
+    MEM_NOTES="$(t "The license does not allow size $SIZE_AFTER_LICENSE: the database has the largest size it allows (Settings → General → Database memory)" "Ліцензія не дозволяє розмір $SIZE_AFTER_LICENSE: база даних має найбільший дозволений розмір (Налаштування → Загальні → Пам'ять бази даних)")"
+    return 0
+  fi
+  bash "$PREFIX/app/deploy/ch-memory.sh" apply
+}
+# (2.14.1, review) a license activated here may allow more than the Community size the database got before it: given now
+memory_after_license() {
+  [ "$(bash "$PREFIX/app/deploy/ch-memory.sh" size)" = "$(envget FT_CH_MEMORY_MB)" ] || bash "$PREFIX/app/deploy/ch-memory.sh" apply
 }
 if [ -n "$LIC_KEY" ] && ! step "$(t 'FlowSphera license' 'Ліцензія FlowSphera')" install_license; then
   die "$(t 'The license was not activated' 'Ліцензію не активовано'): $(tail -n 1 "$LOG")
   $(t 'FlowSphera is installed and running with its previous edition. Check the code and run the command again, or enter it in Settings → License.' 'FlowSphera встановлено й запущено з попередньою редакцією. Перевірте код і запустіть команду ще раз або введіть його у «Налаштування → Ліцензія».')"
 fi
 
-if [ -n "${SIZE_AFTER_LICENSE:-}" ] && ! step "$(t "Database size $SIZE_AFTER_LICENSE" "Розмір бази даних $SIZE_AFTER_LICENSE")" size_after_license; then
-  say "  ${Y}$(t "The license does not allow size $SIZE_AFTER_LICENSE: the database keeps the largest size it allows (Settings → General → Database memory)" "Ліцензія не дозволяє розмір $SIZE_AFTER_LICENSE: база даних лишається з найбільшим дозволеним розміром (Налаштування → Загальні → Пам'ять бази даних)")${N}"
+if [ -n "${SIZE_AFTER_LICENSE:-}" ]; then
+  step "$(t "Database size $SIZE_AFTER_LICENSE" "Розмір бази даних $SIZE_AFTER_LICENSE")" size_after_license \
+    || MEM_NOTES="$(t "Size $SIZE_AFTER_LICENSE could not be given now (see $LOG); it is kept and given at the next start of the database" "Розмір $SIZE_AFTER_LICENSE зараз не вдалося дати (див. $LOG); його збережено, він буде при наступному запуску бази даних")"
+elif [ -n "$LIC_KEY" ]; then
+  step "$(t 'Database memory under the license' "Пам'ять бази даних за ліцензією")" memory_after_license || true
 fi
 
 # ------------------------------------------------------------------ done
@@ -1046,6 +1060,10 @@ if [ -n "$EDITION" ]; then
     say "  $(printf '%s\n' "$EDITION" | sed -n 3p)" ;;
   esac
 fi
+# (2.14.1) the database memory under the license (the size steps write to the log only)
+mem_now=$(envget FT_CH_MEMORY_MB)
+[ -n "$mem_now" ] && say "  $(t 'Database memory' "Пам'ять бази даних"): ${B}$mem_now MiB${N}"
+[ -n "${MEM_NOTES:-}" ] && printf '%s\n' "$MEM_NOTES" | while IFS= read -r l; do say "  ${Y}$l${N}"; done
 say ""
 if [ "$MODE" != upgrade ]; then
   CIP=$(bind_ips "$NF_BIND" | head -1); CIP=${CIP:-${LAN_IP:-<collector-ip>}}

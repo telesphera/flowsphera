@@ -51,10 +51,31 @@ def need_mb(rate):
     return x['ch_mb'] if x else None
 
 
+COMMUNITY_RPS = 5000        # = ftcore.COMMUNITY_RPS (a test ties them); deploy/ch-memory.sh and install.sh hold the same
+PRO_FLOOR_MB = 8192         # (Yegor 17.12) a Pro license never gets less than «auto» gave every server before 2.14.1
+
+
 def cap_size(lic_rps):
-    """(2.14.1, Yegor 17.12) The biggest size the LICENSE allows: the one measured for its records/s (Community 5,000 → M;
-    Pro 10,000 → L). None = no cap: a license without a limit (rps None / 0), or more records/s than any measured size."""
-    return size_for(lic_rps) if lic_rps else None
+    """(2.14.1, Yegor 17.12) The biggest database memory the LICENSE allows: the size measured for its records/s (Community
+    5,000 → M, 4,096 MiB), for a Pro license never below PRO_FLOOR_MB (Pro 10,000 → L, 8,192 MiB). -> dict(size, ch_mb=the cap)
+    or None = no cap: a license without a limit (rps None / 0), or more records/s than any measured size."""
+    x = size_for(lic_rps) if lic_rps else None
+    if x and lic_rps > COMMUNITY_RPS:
+        x = dict(x, ch_mb=max(x['ch_mb'], PRO_FLOOR_MB))
+    return x
+
+
+def auto_ram(info):
+    """Half the RAM, 1–8 GiB: «auto» before the license's cap (as deploy/ch-memory.sh auto_mb)."""
+    return max(info.get('min_mb', 1024), min(8192, (info.get('ram_mb') or 0) // 2))
+
+
+def wanted_mb(info, lic_rps):
+    """(2.14.1) What ClickHouse should have now: the administrator's own size (kept even while the license caps it) or
+    «auto», at most the license's cap — the same rule as deploy/ch-memory.sh size."""
+    own, cap = info.get('own'), cap_size(lic_rps)
+    mb = own if own and info.get('min_mb', 1024) <= own <= (info.get('max_mb') or own) else auto_ram(info)
+    return min(mb, cap['ch_mb']) if cap else mb
 
 
 def change_state(now=None):
@@ -81,6 +102,7 @@ def status(rate=None, lic_rps=None):
             'min_mb': info.get('min_mb', 1024), 'rate': rate,
             'max_mb': min(info.get('max_mb') or cap_mb, cap_mb) if cap_mb else info.get('max_mb'), 'server_max_mb': info.get('max_mb'),
             'lic_rps': lic_rps, 'cap_mb': cap_mb, 'cap_size': cap['name'] if cap else None,
+            'limited': bool(cap_mb and info.get('own') and info['own'] > cap_mb),       # the own size waits for a license allowing it
             'need_mb': need_mb(rate), 'for_rate': for_rate['name'] if for_rate else None,
             'above': bool(sizes()) and rate is not None and for_rate is None,
             'sizes': [dict(x, fits=fit.get(x['name']), licensed=not cap_mb or x['ch_mb'] <= cap_mb) for x in sizes()],
@@ -109,6 +131,38 @@ def check(want, info=None, lic_rps=None):
     if cap and want > cap['ch_mb']:
         return 'license'
     return None
+
+
+REAPPLY = os.path.join(STATE_DIR, 'chmem_reapply.json')
+REAPPLY_AGAIN = 86400        # the same size is not asked again within a day (an apply that could not give it)
+
+
+def follow_license(lic_rps, seen, now=None):
+    """(2.14.1, review) The license changed (a trial or a license ended, Pro activated, also right after an install with
+    --license): ClickHouse gets what it should have now. Called every few minutes by the web service with `seen` (its own
+    dict); asks the root unit to apply again only when the same difference was seen twice in a row (a license being renewed
+    or a clock being fixed is not followed) and not again for the same size within a day. -> the size asked or None."""
+    info = _read(INFO, {})
+    if not info or not info.get('mb') or not os.path.exists(PATH_UNIT):
+        return None
+    want = wanted_mb(info, lic_rps)
+    if want == info['mb']:
+        seen.clear()
+        return None
+    if seen.get('want') != want:
+        seen['want'] = want
+        return None
+    last = _read(REAPPLY, {})
+    now = now or time.time()
+    if last.get('want') == want and now - (last.get('t') or 0) < REAPPLY_AGAIN:
+        return None
+    if change_state().get('state') in ('asked', 'running'):
+        return None
+    ask('reapply')
+    with open(REAPPLY + '.tmp', 'w') as f:
+        json.dump({'want': want, 'had': info['mb'], 't': int(now)}, f)
+    os.replace(REAPPLY + '.tmp', REAPPLY)
+    return want
 
 
 def ask(want):

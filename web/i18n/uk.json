@@ -2749,5 +2749,8 @@
  "needs FlowSphera Pro": "потрібна FlowSphera Pro",
  "Your license allows {r} records/s: the database gets at most size {s} ({n}).": "Ваша ліцензія дозволяє {r} записів/с: база даних отримує щонайбільше розмір {s} ({n}).",
  "Your license allows the database at most size {s} ({n} MiB) for {r} records/s. A bigger size is for FlowSphera Pro with more records/s.": "Ваша ліцензія дозволяє базі даних щонайбільше розмір {s} ({n} MiB) для {r} записів/с. Більший розмір — для FlowSphera Pro з більшою кількістю записів/с.",
- "Your license allows {l} records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).": "Ваша ліцензія дозволяє {l} записів/с. Цей сервер вміщує розмір {s}: до {r} записів/с з {n} для бази даних (зараз {m})."
+ "Your license allows {l} records/s. This server fits size {s}: up to {r} records/s with {n} for the database (now {m}).": "Ваша ліцензія дозволяє {l} записів/с. Цей сервер вміщує розмір {s}: до {r} записів/с з {n} для бази даних (зараз {m}).",
+ "Sized from the RAM and your license: {n}.": "Розмір за пам'яттю сервера та вашою ліцензією: {n}.",
+ "from {lo} to {hi} with your license": "від {lo} до {hi} з вашою ліцензією",
+ "Your own size {n} is kept: it comes back with a license that allows it.": "Ваш власний розмір {n} збережено: він повернеться з ліцензією, яка його дозволяє."
 }

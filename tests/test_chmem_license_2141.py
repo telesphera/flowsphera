@@ -25,8 +25,33 @@ for x, m in zip(BIG['sizes'], (2048, 4096, 4096, 6144)):
 class Python(unittest.TestCase):
     def test_cap_by_license(self):
         self.assertEqual(M.cap_size(5000)['name'], 'M')
+        self.assertEqual(M.cap_size(5000)['ch_mb'], 4096)
         self.assertEqual(M.cap_size(7500)['name'], 'L')
         self.assertEqual(M.cap_size(10000)['name'], 'L')
+        self.assertEqual(M.cap_size(10000)['ch_mb'], 8192, 'Yegor 17.12: Pro never below the old auto (8 GiB)')
+        self.assertEqual(M.cap_size(500)['ch_mb'], 2048, 'below Community: its own measured size, no Pro floor')
+
+    def test_community_constant_is_the_cores(self):
+        import ftcore
+        self.assertEqual(M.COMMUNITY_RPS, ftcore.COMMUNITY_RPS)
+        for f in ('install.sh', 'deploy/ch-memory.sh'):
+            self.assertIn(f'COMMUNITY_RPS={ftcore.COMMUNITY_RPS}', open(os.path.join(ROOT, f)).read(), f)
+
+    def test_follow_license(self):
+        info = dict(BIG, mb=4096, own=None)          # a Community server, auto 4 GiB; then Pro without a limit
+        d = tempfile.mkdtemp()
+        real = M._read
+        with mock.patch.object(M, '_read', lambda path, dflt: info if path == M.INFO else real(path, dflt)), mock.patch.object(M, 'PATH_UNIT', '/'), \
+                mock.patch.object(M, 'REAPPLY', os.path.join(d, 'r.json')), mock.patch.object(M, 'change_state', lambda: {}), \
+                mock.patch.object(M, 'ask', lambda w: asked.append(w)):
+            asked, seen = [], {}
+            self.assertIsNone(M.follow_license(5000, seen), 'nothing to do while it has what it should')
+            self.assertIsNone(M.follow_license(None, seen), 'first sight of a difference: wait (a license being renewed)')
+            self.assertEqual(M.follow_license(None, seen), 8192)
+            self.assertEqual(asked, ['reapply'])
+            self.assertIsNone(M.follow_license(None, seen), 'not asked again for the same size within a day')
+        self.assertEqual(M.wanted_mb(dict(BIG, own=12288), 5000), 4096, 'an own size above the cap: the cap meanwhile')
+        self.assertEqual(M.wanted_mb(dict(BIG, own=12288), None), 12288, 'and back with a license allowing it')
         self.assertIsNone(M.cap_size(None), 'no limit → no cap')
         self.assertIsNone(M.cap_size(20000), 'above every measured size → no cap')
 
@@ -66,6 +91,7 @@ class Shell(unittest.TestCase):
     def test_auto_capped(self):
         self.assertEqual(self.sh('size').stdout.strip(), '4096', 'Community on 32 GB: size M, not half the RAM')
         self.assertEqual(self.sh('size', lic='0').stdout.strip(), '8192', 'no limit: half the RAM up to 8 GiB as before')
+        self.assertEqual(self.sh('size', lic='10000').stdout.strip(), '8192', 'Pro 10,000: never below the old auto')
         self.assertEqual(self.sh('size', ram='4096').stdout.strip(), '2048', 'a small server stays small')
 
     def test_set_refused_above_license(self):
@@ -78,14 +104,17 @@ class Shell(unittest.TestCase):
         self.assertEqual(self.sh('set', 'L', lic='10000').returncode, 0)
         self.assertIn('FT_SIZE=L', self.env())
 
-    def test_upgrade_lowers(self):
+    def test_upgrade_lowers_but_keeps_the_choice(self):
+        """(review) the license back to Community: the database gets M, the administrator's L is KEPT (a license ending for a
+        day — renewal, lease, clock — must not lose it) and comes back with Pro"""
         self.sh('set', 'L', lic='10000')
-        self.assertEqual(self.sh('size').stdout.strip(), '4096', 'the license back to Community: L is not given')
+        self.assertEqual(self.sh('size').stdout.strip(), '4096')
         r = self.sh('cap')
-        self.assertIn('lowered from 6144 to 4096', r.stdout)
-        self.assertIn('FT_CH_MEMORY_SET=4096', self.env())
-        self.assertIn('FT_SIZE=M', self.env())
-        self.assertEqual(self.sh('cap').stdout, '', 'nothing to lower the second time')
+        self.assertIn('database memory 4096 MiB (size M)', r.stdout)
+        self.assertIn('FT_CH_MEMORY_SET=6144', self.env())
+        self.assertIn('FT_SIZE=L', self.env())
+        self.assertEqual(self.sh('size', lic='10000').stdout.strip(), '6144', 'Pro again: L again')
+        self.assertEqual(self.sh('cap', lic='10000').stdout, '', 'nothing to say under Pro')
 
     def test_info_tells_the_page(self):
         j = json.loads(self.sh('info').stdout)
@@ -102,8 +131,13 @@ class Shell(unittest.TestCase):
         src = open(os.path.join(ROOT, 'install.sh')).read()
         self.assertIn('rc=0; bash "$PREFIX/app/deploy/ch-memory.sh" set "$CH_MEMORY_OPT" || rc=$?', src, 'set -e must not stop on exit 3')
         self.assertIn('if [ "$rc" = 3 ]; then', src)
-        self.assertLess(src.index("install_license; then"), src.index('size_after_license; then'), 'the asked size once the license is active')
+        self.assertLess(src.index("install_license; then"), src.index('size_after_license \\\n'), 'the asked size once the license is active')
         self.assertIn('lic_ok "$r"', src, 'the interactive question offers no size above Community without --license')
+        self.assertIn('needs FlowSphera Pro', src)
+        self.assertLess(src.index("install_license; then"), src.index('memory_after_license || true'), 'a license at install: memory under it')
+        self.assertIn('$MEM_NOTES', src[src.index('# ------------------------------------------------------------------ done'):], 'notes on screen')
+        fs = open(os.path.join(ROOT, 'deploy', 'flowsphera')).read()
+        self.assertIn('if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want"', fs)
 
     def test_installer_runs_cap(self):
         src = open(os.path.join(ROOT, 'install.sh')).read()

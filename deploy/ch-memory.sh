@@ -5,8 +5,8 @@
 #   ch-memory.sh info            writes STATE/chmem_info.json for the web page (RAM, sizes, limits) and prints it
 #   ch-memory.sh set MB|auto|XS|S|M|L   keeps the administrator's choice (FT_CH_MEMORY_SET; a server size also FT_SIZE) —
 #                                checked first, nothing changed if wrong; a size gives its measured memory (deploy/sizes.json)
-#   ch-memory.sh cap             (2.14.1) an own size above what the license allows is lowered to it (the installer and the
-#                                upgrade run it; prints what it did)
+#   ch-memory.sh cap             (2.14.1) says when the license holds the database below the administrator's own size (the
+#                                installer and the upgrade show it); the own size itself is kept for a license allowing it
 #   ch-memory.sh sizes           the sizes, one a line: NAME RATE RAM_MB VCPU CH_MB FITS(1/0) — FITS = this server has the RAM
 #                                (95 %) and the processors the size was measured with
 #   ch-memory.sh apply           gives ClickHouse the size now: env, the container's limit, ClickHouse restarted while the
@@ -29,13 +29,14 @@ lic_rps() {
   r=$(cd "$APP" 2>/dev/null && "$py" -c 'import sys, ftcore; e = ftcore.edition(sys.argv[1]); print(int(e.get("rps") or 0))' "$STATE" 2>/dev/null)
   case "$r" in ''|*[!0-9]*) echo 5000 ;; *) echo "$r" ;; esac
 }
-# the cap: «NAME MB» of the smallest size holding the licensed rate; nothing = no cap (no limit, or above every measured size)
+COMMUNITY_RPS=5000; PRO_FLOOR=8192      # = ftcore.COMMUNITY_RPS / chmemory.PRO_FLOOR_MB (Yegor: Pro never below the old auto)
+# the cap: «NAME MB» of the smallest size holding the licensed rate (a Pro license: at least PRO_FLOOR); nothing = no cap
 cap() {
   local r; r=$(lic_rps); [ "$r" -gt 0 ] 2>/dev/null || return 0
   python3 -c 'import json, sys
-r = int(sys.argv[2])
+r, community, floor = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 x = next((z for z in json.load(open(sys.argv[1]))["sizes"] if r <= z["rate"]), None)
-print(x["name"], x["ch_mb"]) if x else None' "$SIZES" "$r"
+print(x["name"], max(x["ch_mb"], floor) if r > community else x["ch_mb"]) if x else None' "$SIZES" "$r" "$COMMUNITY_RPS" "$PRO_FLOOR"
 }
 cap_mb() { local c; c=$(cap); [ -n "$c" ] && echo "${c#* }"; return 0; }      # '' = no cap
 # the size from the RAM: half of it, 1-8 GiB (until 1.3.1: a quarter in whole GiB) — (2.14.1) and at most the license's
@@ -94,11 +95,11 @@ case "${1:-}" in
          setenv FT_CH_MEMORY_SET "$v"; setenv FT_SIZE "" ;;
     esac ;;
   sizes) sizes ;;
-  cap)      # (2.14.1) an own size above the license's cap → lowered to it (kept as the cap's size, so the page says so)
+  cap)      # (2.14.1) the license holds the database below the own size: said (the own size is kept: a license ending for a
+            # day — renewal, a lease, the clock — must not lose the administrator's choice; size gives the cap meanwhile)
     s=$(envget FT_CH_MEMORY_SET); c=$(cap)
     if [ -n "$s" ] && [ -n "$c" ] && [ "$s" -gt "${c#* }" ] 2>/dev/null; then
-      setenv FT_CH_MEMORY_SET "${c#* }"; setenv FT_SIZE "${c% *}"
-      echo "database memory lowered from $s to ${c#* } MiB (size ${c% *}): the license allows $(lic_rps) records/s"
+      echo "database memory ${c#* } MiB (size ${c% *}): the license allows $(lic_rps) records/s; your own $s MiB comes back with a license allowing it"
     fi ;;
   apply)
     mb=$(size)

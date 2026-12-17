@@ -4906,8 +4906,9 @@ async function chmPanel(){
       ${need ? `<i class="need" style="left:${pct(Math.min(need, ram))}%" title="${esc(T('size {s} for {r} records/s', {s:c.for_rate, r:rate}))}"></i>` : ''}</div>
     ${need ? `<div class="chmscale nat"><span class="needl${Math.min(need, ram) / ram > .6 ? ' end' : ''}" style="left:${pct(Math.min(need, ram))}%">${T('size {s} for {r} records/s: {n}', {s:c.for_rate, r:rate, n:gib(need)})}</span></div>` : '<div class="chmscale"></div>'}` : ''}
     ${sizes.length ? `<div class="chmsizes">${sizes.map(tile).join('')}</div>` : ''}
-    <p class="note">${ram ? T('The server has {n} of RAM and {c} processors.', {n:gib(ram), c:c.vcpu || '?'}) + ' ' : ''}${c.size ? T('Size {s}: {n} for the database, kept through upgrades.', {s:c.size, n:gib(mb)}) : c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)})}
+    <p class="note">${ram ? T('The server has {n} of RAM and {c} processors.', {n:gib(ram), c:c.vcpu || '?'}) + ' ' : ''}${c.size ? T('Size {s}: {n} for the database, kept through upgrades.', {s:c.size, n:gib(mb)}) : c.own ? T('Your own size: {n}. It is kept through upgrades.', {n:gib(mb)}) : (c.cap_mb && c.auto_mb >= c.cap_mb ? T('Sized from the RAM and your license: {n}.', {n:gib(mb)}) : T('Sized from the RAM: {n} (half of it, at most 8 GiB).', {n:gib(mb)}))}
       ${c.rate != null ? ' ' + T('The devices send {r} records/s now.', {r:rate}) : ''}
+      ${c.limited ? ' ' + T('Your own size {n} is kept: it comes back with a license that allows it.', {n:gib(c.own)}) : ''}
       ${c.cap_size ? ' ' + T('Your license allows {r} records/s: the database gets at most size {s} ({n}).', {r:(c.lic_rps || 0).toLocaleString(LANG), s:c.cap_size, n:gib(c.cap_mb)}) + ` <button class="lnk" id="chmLic">${T('License')} →</button>` : ''}
       ${c.above ? ` <span class="warn">${T('More than {r} records/s was not measured in our Lab: write to flowsphera@telesphera.net about the server for it.', {r:(sizes.length ? sizes[sizes.length - 1].rate : 0).toLocaleString(LANG)})}</span>`
         : short ? (fits ? ` <span class="warn">${T('That is less than size {s} was measured with: pages of a day may fail with «Not enough memory» when several people open them.', {s:c.for_rate})}</span>`
@@ -4918,12 +4919,12 @@ async function chmPanel(){
       : `<details class="chmown"${c.own && !c.size ? ' open' : ''}><summary>${T('Your own size')}</summary><div class="dnsrow"><label>${T('Size, GiB')} <input id="chmVal" type="number" step="0.25" min="${(c.min_mb / 1024).toFixed(2)}" max="${((c.max_mb || 0) / 1024).toFixed(2)}" value="${(Math.max(mb, need && fits ? need : 0) / 1024).toFixed(2)}"></label>
           <button class="btn primary" id="chmSet">${T('Apply…')}</button>
           ${c.own ? `<button class="btn" id="chmAuto">${T('Back to the size from the RAM ({n})…', {n:gib(c.auto_mb || 0)})}</button>` : ''}
-          <span class="nat" id="chmMsg" role="status">${T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb || 0)})}</span></div></details>`}`;
+          <span class="nat" id="chmMsg" role="status">${(c.cap_mb && c.cap_mb <= (c.server_max_mb || c.max_mb) ? T('from {lo} to {hi} with your license', {lo:gib(c.min_mb), hi:gib(c.max_mb || 0)}) : T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb || 0)}))}</span></div></details>`}`;
   if (busy) { setTimeout(chmWait, 2000); return; }
   const go = (want, n, name) => chmConfirm(want, want === 'auto' ? c.auto_mb : n || want, name);
   el.querySelectorAll('.chmsize[data-size]:not([disabled])').forEach(t => t.onclick = () => { const x = sizes.find(z => z.name === t.dataset.size); go(x.name, x.ch_mb, x.name); });
   const b = document.getElementById('chmSet'); if (b) b.onclick = () => { const v = Math.round(parseFloat(document.getElementById('chmVal').value) * 1024);
-    if (!(v >= c.min_mb && v <= c.max_mb)) { const m = document.getElementById('chmMsg'); m.textContent = T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb)}); m.classList.add('warn'); return; } go(v); };
+    if (!(v >= c.min_mb && v <= c.max_mb)) { const m = document.getElementById('chmMsg'); m.textContent = (c.cap_mb && c.cap_mb <= (c.server_max_mb || c.max_mb) ? T('from {lo} to {hi} with your license', {lo:gib(c.min_mb), hi:gib(c.max_mb)}) : T('from {lo} to {hi} on this server', {lo:gib(c.min_mb), hi:gib(c.max_mb)})); m.classList.add('warn'); return; } go(v); };
   const a = document.getElementById('chmAuto'); if (a) a.onclick = () => go('auto');
   const l = document.getElementById('chmLic'); if (l) l.onclick = () => { state.setTab = 'license'; render(); };
 }

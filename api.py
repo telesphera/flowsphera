@@ -5414,6 +5414,19 @@ def get_chmemory():
     return chmemory.status(records_rate(), lic_rps())
 
 
+def chmem_follow_license():
+    """(2.14.1, review) A thread of the web service: when the license changes, ClickHouse's memory follows it (chmemory)."""
+    seen = {}
+    while True:
+        time.sleep(300)
+        try:
+            n = chmemory.follow_license(lic_rps(), seen)
+            if n:
+                print(f'[flowsphera-api] database memory: the license now allows / needs {n} MiB — asked to apply it again', flush=True)
+        except Exception as e:      # never stop the web service for it
+            print(f'[flowsphera-api] database memory follow: {e}', flush=True)
+
+
 def post_chmemory_set(body, user, ip):
     """(2.13.1) Settings → General → Database memory: a size in MiB or 'auto', confirmed with the admin's own password
     (ClickHouse restarts), handed to the root unit flowsphera-chmem.path."""
@@ -5619,6 +5632,7 @@ if __name__ == '__main__':
     # (2.10.0) the operator's own event rules, every 10 minutes
     threading.Thread(target=updates.checker, kwargs={'log': lambda m: print(f'[flowsphera-api] {m}', flush=True)}, daemon=True).start()   # (2.11.0)
     threading.Thread(target=custom_rules.Runner(custom_measure, lambda m: print(f'[flowsphera-api] {m}', flush=True)).run, daemon=True).start()
+    threading.Thread(target=chmem_follow_license, daemon=True).start()       # (2.14.1) the database memory follows the license
     for srv in servers[1:]:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     servers[0].serve_forever()
