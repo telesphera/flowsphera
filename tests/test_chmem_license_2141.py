@@ -159,7 +159,7 @@ class Shell(unittest.TestCase):
         src = open(os.path.join(ROOT, 'install.sh')).read()
         self.assertIn('if [ -d "$STATE" ] && [ ! -L "$STATE" ]; then { echo $$ > "$STATE/installer.pid"; } 2>/dev/null', src)
         self.assertIn('rm -f "$STATE/installer.pid"', src[src.index('# ------------------------------------------------------------------ done'):], 'removed when done')
-        self.assertIn("awk '/^btime/ {print $2}' /proc/stat", fs, 'a pid file from before this boot is ignored')
+        self.assertIn('[ "$ps0" -le "$fm" ] || ip=""', fs, 'the pid counts only if its process started before the file was written')
         self.assertNotIn('mkdir -p "$STATE" 2>/dev/null && echo $$', src, 'never made before the 1.x migration moves its folder there')
         self.assertIn('if [ "$want" != reapply ] && ! err=$(bash "$M" set "$want"', fs)
 

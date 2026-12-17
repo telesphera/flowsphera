@@ -120,10 +120,14 @@ case "${1:-}" in
     # while the installer runs (an upgrade from the web or `sudo flowsphera upgrade`: the process itself, not a status file a
     # power cut may leave behind) nor while a backup runs — the apply holds the backups' lock, a backup starting meanwhile
     # waits. Postponed = asked again by the web service later
-    # (review) only a pid written since this boot and still a bash (a pid reused after a reboot is not the installer)
-    ip=""; bt=$(awk '/^btime/ {print $2}' /proc/stat)
-    [ -f "$S/installer.pid" ] && [ "$(stat -c %Y "$S/installer.pid")" -ge "${bt:-0}" ] && ip=$(tr -dc 0-9 < "$S/installer.pid")
-    [ -n "$ip" ] && ! { tr '\0' ' ' < "/proc/$ip/cmdline"; } 2>/dev/null | grep -q bash && ip=""
+    # (review) the installer's pid only if that process STARTED before the file was written (a pid reused later — the
+    # installer died without removing it — starts after it): start = btime + /proc/PID/stat field 22 / clock ticks
+    ip=$({ tr -dc 0-9 < "$S/installer.pid"; } 2>/dev/null)
+    if [ -n "$ip" ]; then
+      fm=$(stat -c %Y "$S/installer.pid" 2>/dev/null); ps0=$(awk -v t="$(getconf CLK_TCK)" -v b="$(awk '/^btime/ {print $2}' /proc/stat)" \
+        '{ sub(/^.*\) /, ""); print int(b + $20 / t) }' "/proc/$ip/stat" 2>/dev/null)
+      [ -n "$fm" ] && [ -n "$ps0" ] && [ "$ps0" -le "$fm" ] || ip=""
+    fi
     if [ "$want" = reapply ] && { { [ -n "$ip" ] && kill -0 "$ip" 2>/dev/null; } || pgrep -f '/install\.sh' >/dev/null 2>&1; }; then
       st postponed "$(date +%s)" 0; exit 0
     fi
