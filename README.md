@@ -542,7 +542,8 @@ sent — and the check can be turned off for an offline server. An installation 
 - **Runs on** Debian / Ubuntu and Fedora / RHEL / Rocky / Alma, x86_64 or arm64.
 - **Server size**: 4 GB / 2 vCPU up to 500 records/s, 8 GB / 4 vCPU up to 5,000, 16 GB / 6 vCPU up to 10,000
   ([measured sizes](docs/install.md#server-size)).
-- **Disk**: about 25 MB per million flow records; a small office needs a few hundred MB for 30 days.
+- **Disk**: about 35–60 MB per million flow records, summary tables included; a small office sending 100 records/s
+  needs 9–15 GB for 30 days ([by records per second](docs/install.md#requirements)).
 - **Speed**: one decoding worker handles about 40,000 records/s, four about 100,000 — on a 4-core laptop-class CPU.
   A day on screen with 216 million records in it opens in 1–8 s ([performance](docs/performance.md)).
 
